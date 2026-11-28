@@ -6958,7 +6958,7 @@ else:
         st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
 
     msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
-    w_c1, w_c2, w_c3, w_c4, w_c5 = st.columns([1.2, 1.2, 1.3, 1.3, 1.2], gap="small")
+    w_c1, w_c2, w_c3, w_c4, w_c5, w_c6 = st.columns([1.15, 1.15, 1.2, 1.2, 1.15, 1.25], gap="small")
     with w_c1:
         if can_add:
             st.markdown(
@@ -7039,6 +7039,34 @@ else:
             use_container_width=True,
         ):
             internal_messages_dialog(current_user=current_user, role="worker")
+    with w_c6:
+        st.markdown(
+            '<span class="admin-btn-4" style="display:none;"></span>',
+            unsafe_allow_html=True,
+        )
+        if st.button(
+            "📊 My Visa Summary",
+            key="w_btn_visa_summary",
+            use_container_width=True,
+        ):
+            df_w_tmp = all_sheets_map_w.get(current_sheet, pd.DataFrame()).copy()
+            df_w_tmp = reorder_dataframe_columns(df_w_tmp)
+            lc_tmp = find_login_user_column(df_w_tmp) if not df_w_tmp.empty else ""
+            vc_tmp = find_visa_type_column(df_w_tmp) if not df_w_tmp.empty else None
+            u_rows_tmp = (
+                df_w_tmp[
+                    df_w_tmp[lc_tmp].astype(str).str.strip().str.lower()
+                    == current_user.lower()
+                ].copy()
+                if not df_w_tmp.empty
+                else pd.DataFrame()
+            )
+            worker_visa_summary_dialog(
+                worker_name=current_user,
+                sheet_name=current_sheet,
+                worker_df=u_rows_tmp,
+                visa_col_name=vc_tmp,
+            )
 
     w_visible_sheets = [s for s in sheets if str(s).strip() not in SYSTEM_SHEETS]
     if w_visible_sheets:
