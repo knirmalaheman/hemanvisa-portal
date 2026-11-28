@@ -4779,7 +4779,7 @@ def admin_active_worker_cases_dialog():
         f"**📊 Total Cases:** `{total_cases_count}`"
     )
     st.text_area(
-        "Copy-Ready Case Worker Wise Cases, Visa Types & Usernames (Sorted: Lowest to Highest)",
+        "Copy-Ready Case Worker Wise Cases, Visa Types & Usernames (Sorted: Highest to Lowest)",
         value=ready_copy_text,
         height=340,
         key="admin_active_worker_cases_copy_area",
