@@ -5735,7 +5735,8 @@ def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None
 
         worker_rows_data.append((w_name, tot_cnt, v_counts_row))
 
-    worker_rows_data.sort(key=lambda item: (item[1], item[0].lower()))
+    # Ekkuva cases unna worker mundu (Highest to Lowest), same count unte alphabetical
+    worker_rows_data.sort(key=lambda item: (-item[1], item[0].lower()))
 
     st.markdown(
         f"**📂 Sheet:** `{active_s_name}` &nbsp;|&nbsp; "
