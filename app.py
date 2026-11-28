@@ -5650,6 +5650,32 @@ def search_data_dialog(current_user=None, allow_edit=True):
                 allow_edit=allow_edit,
                 restrict_edit_to_user=None,
             )
+@st.dialog("📊 My Case & Visa Type Count", width="medium")
+def worker_visa_summary_dialog(worker_name, sheet_name, worker_df, visa_col_name):
+    w_tot = len(worker_df) if worker_df is not None else 0
+    st.markdown(f"### 👷 {worker_name} ({w_tot})")
+    st.markdown(f"**Total Cases ({sheet_name}):** `{w_tot}`")
+
+    lines_out = [f"{worker_name} ({w_tot})"]
+    if worker_df is not None and not worker_df.empty and visa_col_name and visa_col_name in worker_df.columns:
+        v_ser = worker_df[visa_col_name].astype(str).str.strip()
+        v_ser = v_ser[(~v_ser.str.lower().isin(["", "nan", "none", "null", "-"]))]
+        if not v_ser.empty:
+            vc_map = v_ser.value_counts().to_dict()
+            for v_k, v_c in vc_map.items():
+                st.write(f"• **{v_k}:** `{v_c}`")
+                lines_out.append(f"{v_k}: {v_c}")
+        else:
+            st.info("Visa type data ledhu.")
+    else:
+        st.info("Visa type column dorakaledhu.")
+
+    st.text_area(
+        "Copy-Ready Summary",
+        value="\n".join(lines_out),
+        height=130,
+        key=f"worker_copy_visa_cnt_{sheet_name}",
+    )
 MSG_COLS = [
     "Msg_ID",
     "Sender",
@@ -7241,7 +7267,37 @@ else:
         st.caption(
             f"ℹ️ Booked Cases lo existing booked records ({len(user_rows_w)}) untayi. Reschedule chesinappudu kotha Case ID tho **{act_s_name_info}** sheet lo assign chesina Case Worker ki veltundi (Meeku {act_s_name_info} lo Rescheduled cases: **{resched_in_active_cnt}**)."
         )
-
+w_sum_col1, w_sum_col2 = st.columns([5.8, 2.2], gap="small")
+        with w_sum_col1:
+            if not user_rows_w.empty:
+                w_total_cnt = len(user_rows_w)
+                w_visa_parts = []
+                if visa_col_w and visa_col_w in user_rows_w.columns:
+                    v_s = user_rows_w[visa_col_w].astype(str).str.strip()
+                    v_s = v_s[(~v_s.str.lower().isin(["", "nan", "none", "null", "-"]))]
+                    if not v_s.empty:
+                        v_counts = v_s.value_counts().to_dict()
+                        w_visa_parts = [f"{k}: {v}" for k, v in v_counts.items()]
+                visa_summary_str = ", ".join(w_visa_parts) if w_visa_parts else "No Visa Type"
+                st.info(
+                    f"👷 **{current_user} ({w_total_cnt})** &nbsp;|&nbsp; **Visa Type Wise:** {visa_summary_str}"
+                )
+        with w_sum_col2:
+            st.markdown(
+                '<span class="admin-btn-4" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "📊 My Visa Summary",
+                key=f"worker_visa_summary_btn_{current_sheet}",
+                use_container_width=True,
+            ):
+                worker_visa_summary_dialog(
+                    worker_name=current_user,
+                    sheet_name=current_sheet,
+                    worker_df=user_rows_w,
+                    visa_col_name=visa_col_w,
+                )
     st.markdown(
         f"<div class='section-banner'>📋 Your Assigned Cases — {current_sheet} ({len(user_rows_w)})</div>",
         unsafe_allow_html=True,
