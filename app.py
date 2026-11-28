@@ -7269,19 +7269,18 @@ else:
         )
         w_sum_col1, w_sum_col2 = st.columns([5.8, 2.2], gap="small")
         with w_sum_col1:
-            if not user_rows_w.empty:
-                w_total_cnt = len(user_rows_w)
-                w_visa_parts = []
-                if visa_col_w and visa_col_w in user_rows_w.columns:
-                    v_s = user_rows_w[visa_col_w].astype(str).str.strip()
-                    v_s = v_s[(~v_s.str.lower().isin(["", "nan", "none", "null", "-"]))]
-                    if not v_s.empty:
-                        v_counts = v_s.value_counts().to_dict()
-                        w_visa_parts = [f"{k}: {v}" for k, v in v_counts.items()]
-                visa_summary_str = ", ".join(w_visa_parts) if w_visa_parts else "No Visa Type"
-                st.info(
-                    f"👷 **{current_user} ({w_total_cnt})** &nbsp;|&nbsp; **Visa Type Wise:** {visa_summary_str}"
-                )
+            w_total_cnt = len(user_rows_w) if not user_rows_w.empty else 0
+            w_visa_parts = []
+            if not user_rows_w.empty and visa_col_w and visa_col_w in user_rows_w.columns:
+                v_s = user_rows_w[visa_col_w].astype(str).str.strip()
+                v_s = v_s[(~v_s.str.lower().isin(["", "nan", "none", "null", "-"]))]
+                if not v_s.empty:
+                    v_counts = v_s.value_counts().to_dict()
+                    w_visa_parts = [f"{k}: {v}" for k, v in v_counts.items()]
+            visa_summary_str = ", ".join(w_visa_parts) if w_visa_parts else "No Visa Type"
+            st.info(
+                f"👷 **{current_user} ({w_total_cnt})** &nbsp;|&nbsp; **Visa Type Wise:** {visa_summary_str}"
+            )
         with w_sum_col2:
             st.markdown(
                 '<span class="admin-btn-4" style="display:none;"></span>',
