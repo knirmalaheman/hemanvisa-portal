@@ -4697,7 +4697,7 @@ def admin_worker_wise_report_dialog():
 @st.dialog("📋 Active Worker Cases", width="large")
 def admin_active_worker_cases_dialog():
     st.info(
-        "💡 **Active Cases** sheet nunchi prathi Case Worker ki unna total cases count + case usernames format lo chupistundi."
+        "💡 **Active Cases** sheet nunchi takkuva cases unna Case Workers nundi ekkuva cases unna valla varaku Case Username + Visa Type format lo chupistundi."
     )
 
     sheets_all = get_sheet_names()
@@ -4716,6 +4716,7 @@ def admin_active_worker_cases_dialog():
 
     worker_col = find_login_user_column(df_work)
     user_col = find_display_username_column(df_work)
+    visa_col = find_visa_type_column(df_work)
 
     if worker_col not in df_work.columns or user_col not in df_work.columns:
         st.warning(f"'{target_sheet_name}' sheet lo Case Worker / Username columns dorakaledhu.")
@@ -4723,9 +4724,12 @@ def admin_active_worker_cases_dialog():
 
     df_work[worker_col] = df_work[worker_col].astype(str).str.strip()
     df_work[user_col] = df_work[user_col].astype(str).str.strip()
+    if visa_col and visa_col in df_work.columns:
+        df_work[visa_col] = df_work[visa_col].astype(str).str.strip()
 
     invalid_worker_vals = {"", "nan", "none", "null", "not assigned", "unassigned", "-"}
     invalid_user_vals = {"", "nan", "none", "null", "-"}
+    invalid_visa_vals = {"", "nan", "none", "null", "-"}
 
     df_valid = df_work[
         (~df_work[worker_col].str.lower().isin(invalid_worker_vals))
@@ -4736,27 +4740,48 @@ def admin_active_worker_cases_dialog():
         st.info(f"'{target_sheet_name}' sheet lo valid Case Worker + Case Username records levu.")
         return
 
-    summary_lines = []
+    worker_groups = []
     total_cases_count = 0
 
-    for worker_name, grp in df_valid.groupby(worker_col, sort=True):
-        usernames = [u for u in grp[user_col].tolist() if u]
-        case_cnt = len(usernames)
-        total_cases_count += case_cnt
-        users_text = ", ".join(usernames)
-        summary_lines.append(f"{worker_name} ({case_cnt}): {users_text}")
+    for worker_name, grp in df_valid.groupby(worker_col, sort=False):
+        case_items = []
+        for _, r_row in grp.iterrows():
+            u_name = str(r_row.get(user_col, "")).strip()
+            if not u_name or u_name.lower() in invalid_user_vals:
+                continue
+            v_val = str(r_row.get(visa_col, "")).strip() if (visa_col and visa_col in grp.columns) else ""
+            if v_val and v_val.lower() not in invalid_visa_vals:
+                case_items.append(f"{u_name} - {v_val}")
+            else:
+                case_items.append(u_name)
 
-    ready_copy_text = "\n".join(summary_lines)
+        case_cnt = len(case_items)
+        if case_cnt == 0:
+            continue
+        total_cases_count += case_cnt
+        worker_groups.append((worker_name, case_cnt, case_items))
+
+    # Takkuva cases unna worker mundu (ascending count), same count unte alphabetical
+    worker_groups.sort(key=lambda x: (x[1], x[0].lower()))
+
+    worker_blocks = []
+    for worker_name, case_cnt, case_items in worker_groups:
+        numbered_users = "\n".join(
+            [f"    {i}. {item_txt}" for i, item_txt in enumerate(case_items, start=1)]
+        )
+        worker_blocks.append(f"{worker_name} ({case_cnt})\n\n{numbered_users}")
+
+    ready_copy_text = "\n\n".join(worker_blocks)
 
     st.markdown(
         f"**📂 Sheet:** `{target_sheet_name}` &nbsp;|&nbsp; "
-        f"**👷 Workers:** `{len(summary_lines)}` &nbsp;|&nbsp; "
+        f"**👷 Workers:** `{len(worker_groups)}` &nbsp;|&nbsp; "
         f"**📊 Total Cases:** `{total_cases_count}`"
     )
     st.text_area(
-        "Copy-Ready Case Worker Wise Cases & Usernames",
+        "Copy-Ready Case Worker Wise Cases, Visa Types & Usernames (Sorted: Lowest to Highest)",
         value=ready_copy_text,
-        height=260,
+        height=340,
         key="admin_active_worker_cases_copy_area",
     )
 
