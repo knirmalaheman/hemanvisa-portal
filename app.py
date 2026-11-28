@@ -7267,7 +7267,7 @@ else:
         st.caption(
             f"ℹ️ Booked Cases lo existing booked records ({len(user_rows_w)}) untayi. Reschedule chesinappudu kotha Case ID tho **{act_s_name_info}** sheet lo assign chesina Case Worker ki veltundi (Meeku {act_s_name_info} lo Rescheduled cases: **{resched_in_active_cnt}**)."
         )
-w_sum_col1, w_sum_col2 = st.columns([5.8, 2.2], gap="small")
+        w_sum_col1, w_sum_col2 = st.columns([5.8, 2.2], gap="small")
         with w_sum_col1:
             if not user_rows_w.empty:
                 w_total_cnt = len(user_rows_w)
