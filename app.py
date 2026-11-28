@@ -7191,7 +7191,7 @@ else:
             unsafe_allow_html=True,
         )
         if st.button(
-            "📊 My Visa Summary",
+            "📋 All Worker Cases",
             key="w_btn_visa_summary",
             use_container_width=True,
         ):
@@ -7461,7 +7461,7 @@ else:
                 unsafe_allow_html=True,
             )
             if st.button(
-                "📊 My Visa Summary",
+                "📋 All Worker Cases",
                 key=f"worker_visa_summary_btn_{current_sheet}",
                 use_container_width=True,
             ):
