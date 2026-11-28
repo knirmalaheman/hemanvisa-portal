@@ -5650,32 +5650,177 @@ def search_data_dialog(current_user=None, allow_edit=True):
                 allow_edit=allow_edit,
                 restrict_edit_to_user=None,
             )
-@st.dialog("📊 My Case & Visa Type Count", width="medium")
-def worker_visa_summary_dialog(worker_name, sheet_name, worker_df, visa_col_name):
-    w_tot = len(worker_df) if worker_df is not None else 0
-    st.markdown(f"### 👷 {worker_name} ({w_tot})")
-    st.markdown(f"**Total Cases ({sheet_name}):** `{w_tot}`")
-
-    lines_out = [f"{worker_name} ({w_tot})"]
-    if worker_df is not None and not worker_df.empty and visa_col_name and visa_col_name in worker_df.columns:
-        v_ser = worker_df[visa_col_name].astype(str).str.strip()
-        v_ser = v_ser[(~v_ser.str.lower().isin(["", "nan", "none", "null", "-"]))]
-        if not v_ser.empty:
-            vc_map = v_ser.value_counts().to_dict()
-            for v_k, v_c in vc_map.items():
-                st.write(f"• **{v_k}:** `{v_c}`")
-                lines_out.append(f"{v_k}: {v_c}")
-        else:
-            st.info("Visa type data ledhu.")
-    else:
-        st.info("Visa type column dorakaledhu.")
-
-    st.text_area(
-        "Copy-Ready Summary",
-        value="\n".join(lines_out),
-        height=130,
-        key=f"worker_copy_visa_cnt_{sheet_name}",
+@st.dialog("📊 Active Cases — Worker & Visa Type Table", width="large")
+def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None, visa_col_name=None):
+    sheets_all = get_sheet_names()
+    active_s_name = next(
+        (s for s in sheets_all if str(s).strip().lower() == "active cases"),
+        "Active Cases",
     )
+
+    df_act = load_data(sheet_name=active_s_name)
+    if df_act is None or df_act.empty:
+        st.warning(f"'{active_s_name}' sheet lo data emi ledhu.")
+        return
+
+    df_work = df_act.copy()
+    df_work.columns = df_work.columns.str.strip()
+
+    w_col = find_login_user_column(df_work)
+    v_col = find_visa_type_column(df_work)
+
+    if not w_col or w_col not in df_work.columns:
+        st.warning(f"'{active_s_name}' sheet lo Case Worker column dorakaledhu.")
+        return
+
+    df_work[w_col] = df_work[w_col].astype(str).str.strip()
+    invalid_workers = {"", "nan", "none", "null", "not assigned", "unassigned", "-"}
+    df_valid = df_work[~df_work[w_col].str.lower().isin(invalid_workers)].copy()
+
+    if df_valid.empty:
+        st.info(f"'{active_s_name}' sheet lo valid Case Worker records levu.")
+        return
+
+    def _norm_visa_key(raw_v):
+        s = "" if raw_v is None else str(raw_v).strip().upper()
+        if not s or s in {"NAN", "NONE", "NULL", "-"}:
+            return ""
+        compact = re.sub(r"[^A-Z0-9]", "", s)
+        alias_map = {
+            "B1B2": "B1B2",
+            "B1": "B1",
+            "B2": "B2",
+            "H1B": "H1B",
+            "B4": "B4",
+        }
+        return alias_map.get(compact, compact or s)
+
+    priority_visas = ["B1B2", "B1", "B2", "H1B", "B4"]
+    discovered_visas = []
+    if v_col and v_col in df_valid.columns:
+        for val in df_valid[v_col].tolist():
+            nk = _norm_visa_key(val)
+            if nk and nk not in priority_visas and nk not in discovered_visas:
+                discovered_visas.append(nk)
+
+    visa_cols_order = priority_visas + sorted(discovered_visas)
+
+    all_workers_set = set(df_valid[w_col].unique().tolist())
+    for w_known in get_all_workers_list():
+        w_k_clean = str(w_known).strip()
+        if w_k_clean and w_k_clean.lower() not in invalid_workers:
+            matched_existing = next(
+                (x for x in all_workers_set if x.lower() == w_k_clean.lower()),
+                None,
+            )
+            if not matched_existing:
+                all_workers_set.add(w_k_clean)
+
+    worker_rows_data = []
+    grand_total_cases = 0
+    visa_grand_totals = {vc: 0 for vc in visa_cols_order}
+
+    for w_name in sorted(all_workers_set, key=lambda x: x.lower()):
+        grp = df_valid[df_valid[w_col].str.lower() == w_name.lower()]
+        tot_cnt = len(grp)
+        grand_total_cases += tot_cnt
+
+        v_counts_row = {vc: 0 for vc in visa_cols_order}
+        if v_col and v_col in grp.columns and not grp.empty:
+            for val in grp[v_col].tolist():
+                nk = _norm_visa_key(val)
+                if nk in v_counts_row:
+                    v_counts_row[nk] += 1
+                    visa_grand_totals[nk] += 1
+
+        worker_rows_data.append((w_name, tot_cnt, v_counts_row))
+
+    worker_rows_data.sort(key=lambda item: (item[1], item[0].lower()))
+
+    st.markdown(
+        f"**📂 Sheet:** `{active_s_name}` &nbsp;|&nbsp; "
+        f"**👷 Total Case Workers:** `{len(worker_rows_data)}` &nbsp;|&nbsp; "
+        f"**📊 Grand Total Active Cases:** `{grand_total_cases}`"
+    )
+
+    th_visa_cells = "".join(
+        [
+            f'<th style="padding: 9px 10px; border: 1px solid #cbd5e1; text-align: center; background: #1e293b; color: #ffffff; white-space: nowrap;">{vc}</th>'
+            for vc in visa_cols_order
+        ]
+    )
+
+    body_html_parts = []
+    copy_lines = [
+        "\t".join(["S.No", "Case worker", "Total Count"] + visa_cols_order)
+    ]
+
+    for idx_r, (w_name, tot_cnt, v_map) in enumerate(worker_rows_data, start=1):
+        row_bg = "#ffffff" if idx_r % 2 == 1 else "#f8fafc"
+        v_td_cells = "".join(
+            [
+                f'<td style="padding: 8px 10px; border: 1px solid #e2e8f0; text-align: center; font-weight: {"700" if v_map[vc] > 0 else "400"}; color: {"#0f172a" if v_map[vc] > 0 else "#94a3b8"};">{v_map[vc]}</td>'
+                for vc in visa_cols_order
+            ]
+        )
+        body_html_parts.append(
+            f'<tr style="background:{row_bg};">'
+            f'<td style="padding: 8px 10px; border: 1px solid #e2e8f0; text-align: center; font-weight: 700; color: #475569;">{idx_r}</td>'
+            f'<td style="padding: 8px 10px; border: 1px solid #e2e8f0; font-weight: 700; color: #0f172a; white-space: nowrap;">{w_name}</td>'
+            f'<td style="padding: 8px 10px; border: 1px solid #e2e8f0; text-align: center; font-weight: 800; color: #1d4ed8; background: #eff6ff;">{tot_cnt}</td>'
+            f'{v_td_cells}'
+            f'</tr>'
+        )
+        copy_lines.append(
+            "\t".join([str(idx_r), w_name, str(tot_cnt)] + [str(v_map[vc]) for vc in visa_cols_order])
+        )
+
+    tot_visa_td_cells = "".join(
+        [
+            f'<td style="padding: 9px 10px; border: 1px solid #cbd5e1; text-align: center; font-weight: 800; color: #0f172a; background: #e2e8f0;">{visa_grand_totals[vc]}</td>'
+            for vc in visa_cols_order
+        ]
+    )
+    body_html_parts.append(
+        f'<tr style="background:#e2e8f0;">'
+        f'<td style="padding: 9px 10px; border: 1px solid #cbd5e1; text-align: center; font-weight: 800;">-</td>'
+        f'<td style="padding: 9px 10px; border: 1px solid #cbd5e1; font-weight: 800; color: #0f172a;">Total</td>'
+        f'<td style="padding: 9px 10px; border: 1px solid #cbd5e1; text-align: center; font-weight: 800; color: #047857; background: #d1fae5;">{grand_total_cases}</td>'
+        f'{tot_visa_td_cells}'
+        f'</tr>'
+    )
+    copy_lines.append(
+        "\t".join(["-", "Total", str(grand_total_cases)] + [str(visa_grand_totals[vc]) for vc in visa_cols_order])
+    )
+
+    visa_span = max(1, len(visa_cols_order))
+    table_html = (
+        '<div style="max-height: 420px; overflow: auto; border: 1px solid #cbd5e1; border-radius: 10px; margin-top: 8px;">'
+        '<table style="width: 100%; border-collapse: collapse; font-size: 13px;">'
+        '<thead>'
+        '<tr>'
+        '<th rowspan="2" style="padding: 9px 10px; border: 1px solid #cbd5e1; text-align: center; background: #0f172a; color: #ffffff;">S.No</th>'
+        '<th rowspan="2" style="padding: 9px 10px; border: 1px solid #cbd5e1; text-align: left; background: #0f172a; color: #ffffff;">Case worker</th>'
+        '<th rowspan="2" style="padding: 9px 10px; border: 1px solid #cbd5e1; text-align: center; background: #0f172a; color: #ffffff;">Total Count</th>'
+        f'<th colspan="{visa_span}" style="padding: 8px 10px; border: 1px solid #cbd5e1; text-align: center; background: #1e3a8a; color: #ffffff;">Visa type count</th>'
+        '</tr>'
+        f'<tr>{th_visa_cells}</tr>'
+        '</thead>'
+        f'<tbody>{"".join(body_html_parts)}</tbody>'
+        '</table>'
+        '</div>'
+    )
+    st.markdown(table_html, unsafe_allow_html=True)
+
+    tsv_copy_text = "\n".join(copy_lines)
+    st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+    with st.expander("📋 Copy-Ready Table Text (Excel / Sheet Paste)", expanded=False):
+        st.text_area(
+            "Copy Table Data",
+            value=tsv_copy_text,
+            height=150,
+            key="worker_visa_table_copy_area",
+        )
 MSG_COLS = [
     "Msg_ID",
     "Sender",
