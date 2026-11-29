@@ -9,6 +9,7 @@ import datetime
 import base64
 import json
 import math
+import time
 import re
 import urllib.parse
 
@@ -28,6 +29,31 @@ PDF_BASE_DIR = "uploaded_appointment_pdfs"
 LOGO_FILES = ["logo.jpg", "logo.png", "logo.jpeg", "pngTShirtPrintCricket.jpg"]
 WORKER_SESSION_MAX_HOURS = 10
 WORKER_SESSION_MAX_SECONDS = WORKER_SESSION_MAX_HOURS * 3600
+AUTO_REFRESH_SECONDS = 300  # 5 minutes
+
+
+def clear_all_portal_caches():
+    try:
+        st.cache_data.clear()
+    except Exception:
+        pass
+    try:
+        st.cache_resource.clear()
+    except Exception:
+        pass
+
+
+def handle_five_minute_auto_refresh():
+    now_ts = time.time()
+    last_refresh_ts = st.session_state.get("_last_5m_auto_refresh_ts")
+    if last_refresh_ts is None:
+        st.session_state["_last_5m_auto_refresh_ts"] = now_ts
+        return False
+    if (now_ts - float(last_refresh_ts)) >= AUTO_REFRESH_SECONDS:
+        st.session_state["_last_5m_auto_refresh_ts"] = now_ts
+        clear_all_portal_caches()
+        return True
+    return False
 DS160_STATUS_OPTIONS = [
     "",
     "Application started",
@@ -6310,6 +6336,8 @@ if not st.session_state["logged_in"]:
             if st.session_state.get("session_expired_msg"):
                 st.warning(st.session_state["session_expired_msg"])
                 st.session_state["session_expired_msg"] = ""
+            if handle_five_minute_auto_refresh():
+                st.rerun()
             with st.container(border=True):
                 st.markdown(
                     "<h3 style='text-align:center; color:#1e293b;'>🔐 Portal Login</h3>",
