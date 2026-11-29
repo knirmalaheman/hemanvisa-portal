@@ -817,11 +817,21 @@ def get_worker_shift_schedule(worker_name):
     for r in rows:
         k = str(r.get("Key", "")).strip()
         if k == "default_shift":
-            default_start = str(r.get("Value1", "")).strip() or default_start
-            default_end = str(r.get("Value2", "")).strip() or default_end
+            s_raw = _normalize_time_ist(str(r.get("Value1", "")).strip())
+            e_raw = _normalize_time_ist(str(r.get("Value2", "")).strip())
+            t_s = _parse_time_12_or_24(s_raw)
+            t_e = _parse_time_12_or_24(e_raw)
+            if t_s:
+                default_start = t_s.strftime("%H:%M")
+            if t_e:
+                default_end = t_e.strftime("%H:%M")
         elif k.lower() == f"shift_{w_low}":
-            s_v = str(r.get("Value1", "")).strip() or default_start
-            e_v = str(r.get("Value2", "")).strip() or default_end
+            s_raw = _normalize_time_ist(str(r.get("Value1", "")).strip())
+            e_raw = _normalize_time_ist(str(r.get("Value2", "")).strip())
+            t_s = _parse_time_12_or_24(s_raw)
+            t_e = _parse_time_12_or_24(e_raw)
+            s_v = t_s.strftime("%H:%M") if t_s else default_start
+            e_v = t_e.strftime("%H:%M") if t_e else default_end
             return s_v, e_v, True
     return default_start, default_end, has_custom
 
@@ -833,22 +843,32 @@ def save_worker_shift_schedule(worker_name, start_hhmm, end_hhmm):
         if str(worker_name).strip().lower() == "all (default)"
         else f"shift_{str(worker_name).strip().lower()}"
     )
+    s_clean = str(start_hhmm).strip()[:5]
+    e_clean = str(end_hhmm).strip()[:5]
     updated = False
     for r in rows:
         if str(r.get("Key", "")).strip().lower() == target_key:
-            r["Value1"] = str(start_hhmm).strip()
-            r["Value2"] = str(end_hhmm).strip()
+            r["Value1"] = s_clean
+            r["Value2"] = e_clean
             updated = True
     if not updated:
         rows.append({
             "Key": target_key,
-            "Value1": str(start_hhmm).strip(),
-            "Value2": str(end_hhmm).strip(),
+            "Value1": s_clean,
+            "Value2": e_clean,
         })
     _write_sheet_records("App_Config", ["Key", "Value1", "Value2"], rows)
 
 
-def _format_hhmm_to_12h(hhmm_str):
+def _format_hhmm_to_12h(time_or_iso_str):
+    raw = str(time_or_iso_str or "").strip()
+    if not raw or raw == "-":
+        return "-"
+    norm_str = _normalize_time_ist(raw)
+    t_obj = _parse_time_12_or_24(norm_str) or _parse_time_12_or_24(raw)
+    if t_obj:
+        return datetime.datetime.combine(datetime.date.today(), t_obj).strftime("%I:%M %p")
+    return norm_str or raw
     try:
         t_obj = datetime.datetime.strptime(str(hhmm_str).strip(), "%H:%M").time()
         return datetime.datetime.combine(datetime.date.today(), t_obj).strftime("%I:%M %p")
@@ -7678,15 +7698,29 @@ elif st.session_state["role"] == "admin":
                 )
                 if selected_sys_s == "App_Attendance":
                     att_rows_view = load_attendance()
-                    df_sys_view = (
-                        pd.DataFrame([
-                            {k: v for k, v in r.items() if not str(k).startswith("_")}
-                            for r in att_rows_view
+                    neat_cols = [
+                        "Worker",
+                        "Date",
+                        "Login_Time",
+                        "Lunch_Out",
+                        "Lunch_In",
+                        "Lunch_Duration",
+                        "Logout_Time",
+                        "Duration",
+                        "Status",
+                        "Login_Remark",
+                        "Lunch_Remark",
+                        "Logout_Remark",
+                        "Variance_Status",
+                    ]
+                    if att_rows_view:
+                        df_sys_view = pd.DataFrame([
+                            {col: r.get(col, "-") for col in neat_cols}
+                            for r in reversed(att_rows_view)
                         ])
-                        if att_rows_view
-                        else pd.DataFrame()
-                    )
-                elif selected_sys_s == "App_Logins":
+                        df_sys_view.index = range(1, len(df_sys_view) + 1)
+                    else:
+                        df_sys_view = pd.DataFrame(columns=neat_cols)
                     log_map_view = load_login_tracking()
                     log_rows_view = [
                         {
@@ -8334,7 +8368,69 @@ else:
         """,
         unsafe_allow_html=True,
     )
+    exp_s_w, exp_e_w, has_custom_shift = get_worker_shift_schedule(current_user)
+    from_12h = _format_hhmm_to_12h(exp_s_w)
+    to_12h = _format_hhmm_to_12h(exp_e_w)
 
+    try:
+        def_from_t = datetime.datetime.strptime(exp_s_w[:5], "%H:%M").time()
+    except Exception:
+        def_from_t = datetime.time(10, 0)
+    try:
+        def_to_t = datetime.datetime.strptime(exp_e_w[:5], "%H:%M").time()
+    except Exception:
+        def_to_t = datetime.time(19, 0)
+
+    with st.expander(
+        f"🕒 Shift Time ({from_12h} — {to_12h}) | 30+ mins diff = Reason Mandatory",
+        expanded=(not has_custom_shift),
+    ):
+        sh_c1, sh_c2, sh_c3 = st.columns([1.4, 1.4, 1.2], gap="small")
+        with sh_c1:
+            picked_from_t = st.time_input(
+                f"From Time (Login) — {from_12h}",
+                value=def_from_t,
+                key="w_shift_from_t",
+            )
+            st.caption(f"Selected: **{_format_hhmm_to_12h(picked_from_t.strftime('%H:%M'))}**")
+        with sh_c2:
+            picked_to_t = st.time_input(
+                f"To Time (Logout) — {to_12h}",
+                value=def_to_t,
+                key="w_shift_to_t",
+            )
+            st.caption(f"Selected: **{_format_hhmm_to_12h(picked_to_t.strftime('%H:%M'))}**")
+        with sh_c3:
+            st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+            if st.button("💾 Save Shift Time", key="w_save_shift_btn", type="primary", use_container_width=True):
+                save_worker_shift_schedule(
+                    current_user,
+                    picked_from_t.strftime("%H:%M"),
+                    picked_to_t.strftime("%H:%M"),
+                )
+                st.success(
+                    f"✅ Shift saved: **{_format_hhmm_to_12h(picked_from_t.strftime('%H:%M'))}** to **{_format_hhmm_to_12h(picked_to_t.strftime('%H:%M'))}**"
+                )
+                st.rerun()
+
+    st.markdown(
+        f"""
+        <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:5px solid #0284c7;
+                    border-radius:10px; padding:10px 16px; margin:6px 0 8px 0;
+                    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="font-weight:800; color:#0f172a; font-size:13.5px;">
+                🕒 Daily Attendance &nbsp;|&nbsp;
+                <span style="color:#0284c7; font-weight:700;">Shift: {from_12h} – {to_12h}</span>
+            </div>
+            <div style="font-size:12.5px; font-weight:700; color:#1e293b;">
+                🟢 Log In: <code>{in_t_disp}</code> &nbsp;|&nbsp;
+                🍽️ Lunch: <code>{lunch_out_disp}</code> → <code>{lunch_in_disp}</code> &nbsp;|&nbsp;
+                🔴 Log Out: <code>{out_t_disp}</code>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
     att_c1, att_c2, att_c3 = st.columns(3, gap="small")
     with att_c1:
         st.markdown('<span class="qa-tile qa-blue" style="display:none;"></span>', unsafe_allow_html=True)
