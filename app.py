@@ -6245,7 +6245,7 @@ if not st.session_state["logged_in"]:
                     "⚠️ Your session was terminated because Admin blocked your account."
                 )
                 st.session_state["force_logged_out_msg"] = False
-                if st.session_state.get("session_expired_msg"):
+            if st.session_state.get("session_expired_msg"):
                 st.warning(st.session_state["session_expired_msg"])
                 st.session_state["session_expired_msg"] = ""
             with st.container(border=True):
