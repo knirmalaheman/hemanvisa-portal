@@ -26,7 +26,8 @@ LOGINS_FILE = "worker_logins_status.json"
 ATTENDANCE_FILE = "worker_attendance.json"
 PDF_BASE_DIR = "uploaded_appointment_pdfs"
 LOGO_FILES = ["logo.jpg", "logo.png", "logo.jpeg", "pngTShirtPrintCricket.jpg"]
-
+WORKER_SESSION_MAX_HOURS = 10
+WORKER_SESSION_MAX_SECONDS = WORKER_SESSION_MAX_HOURS * 3600
 SYSTEM_SHEETS = {
     "App_Logins",
     "App_Attendance",
@@ -1018,7 +1019,37 @@ def record_worker_logout(worker_name):
         st.session_state.get("_gsheet_sync_version", 0) + 1
     )
     st.session_state.pop("_parsed_meta_cache", None)
+def get_worker_login_dt(worker_name):
+    if not worker_name:
+        return None
+    w_low = str(worker_name).strip().lower()
+    logins = load_login_tracking()
+    for k, info in logins.items():
+        if k.strip().lower() == w_low:
+            if str(info.get("status", "")).strip() != "Logged In":
+                return None
+            raw_last = str(info.get("last_login", "-")).strip()
+            if not raw_last or raw_last == "-":
+                return None
+            for fmt in ("%Y-%m-%d %I:%M:%S %p", "%Y-%m-%d %H:%M:%S"):
+                try:
+                    return datetime.datetime.strptime(raw_last, fmt)
+                except Exception:
+                    continue
+    return None
 
+
+def is_worker_session_expired(worker_name, login_dt=None):
+    if not worker_name:
+        return True
+    now_ist = get_ist_now()
+    dt_in = login_dt if login_dt is not None else get_worker_login_dt(worker_name)
+    if dt_in is None:
+        return False
+    if dt_in.date() != now_ist.date():
+        return True
+    elapsed_sec = (now_ist - dt_in).total_seconds()
+    return elapsed_sec >= WORKER_SESSION_MAX_SECONDS
 
 def build_attendance_summary_tables(attendance_data):
     if not attendance_data:
@@ -1989,6 +2020,12 @@ if not st.session_state["logged_in"] and qp.get("logged_in") == "true":
     if qp_role == "worker" and is_worker_blocked(qp_user):
         qp.clear()
         st.session_state["force_logged_out_msg"] = True
+    elif qp_role == "worker" and is_worker_session_expired(qp_user):
+        record_worker_logout(qp_user)
+        qp.clear()
+        st.session_state["session_expired_msg"] = (
+            "⏰ Mee 10-hour login session mugisindi (or marusari roju start ayyindi). Dayachesi malli fresh ga login avvandi."
+        )
     else:
         st.session_state["logged_in"] = True
         st.session_state["username"] = qp_user
@@ -2009,6 +2046,18 @@ if st.session_state.get("logged_in") and st.session_state.get("role") == "worker
         st.session_state["attendance_recorded"] = False
         close_case_popup_state()
         st.session_state["force_logged_out_msg"] = True
+        st.rerun()
+    elif is_worker_session_expired(curr_w):
+        record_worker_logout(curr_w)
+        st.query_params.clear()
+        st.session_state["logged_in"] = False
+        st.session_state["username"] = ""
+        st.session_state["role"] = ""
+        st.session_state["attendance_recorded"] = False
+        close_case_popup_state()
+        st.session_state["session_expired_msg"] = (
+            "⏰ Mee 10-hour login session mugisindi (or marusari roju start ayyindi). Dayachesi malli fresh ga login avvandi."
+        )
         st.rerun()
 
 if "open_dialog" not in st.session_state:
@@ -4456,6 +4505,9 @@ def admin_login_status_dialog():
         last_time = rec.get("last_login", "-")
 
         item = {"worker": w, "status": status, "time": last_time}
+        if status == "Logged In" and is_worker_session_expired(w):
+            status = "Not Logged In"
+            item["status"] = "Not Logged In"
         if status == "Logged In":
             logged_in_list.append(item)
         else:
@@ -6193,6 +6245,9 @@ if not st.session_state["logged_in"]:
                     "⚠️ Your session was terminated because Admin blocked your account."
                 )
                 st.session_state["force_logged_out_msg"] = False
+                if st.session_state.get("session_expired_msg"):
+                st.warning(st.session_state["session_expired_msg"])
+                st.session_state["session_expired_msg"] = ""
             with st.container(border=True):
                 st.markdown(
                     "<h3 style='text-align:center; color:#1e293b;'>🔐 Portal Login</h3>",
