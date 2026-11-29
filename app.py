@@ -5563,7 +5563,10 @@ def worker_password_dialog(worker_name):
 
 @st.dialog("➕ Add New Case", width="large")
 def add_case_dialog(worker_name):
-    sheets = get_sheet_names()
+    all_visible_sheets = get_sheet_names()
+    sheets = [s for s in all_visible_sheets if "booked" not in str(s).strip().lower()]
+    if not sheets:
+        sheets = all_visible_sheets
     default_idx = 0
     for idx_s, s_nm in enumerate(sheets):
         if "booked" not in s_nm.lower() and "issue" not in s_nm.lower():
