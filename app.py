@@ -8485,7 +8485,9 @@ else:
     with w_top3:
         st.markdown('<span class="ctrl-btn-logout" style="display:none;"></span>', unsafe_allow_html=True)
         if st.button("🚪 Logout", key="worker_logout"):
-            w_logout_name = st.session_state.get("username", "") or qp.get("username", "")
+            w_logout_name = (
+                st.session_state.get("username", "") or qp.get("username", "")
+            ).strip()
             if w_logout_name:
                 record_worker_logout(w_logout_name)
             st.query_params.clear()
