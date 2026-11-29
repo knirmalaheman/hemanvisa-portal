@@ -8280,7 +8280,7 @@ else:
             close_case_popup_state()
             st.rerun()
     st.markdown("</div>", unsafe_allow_html=True)
-# --- DAILY ATTENDANCE: SHIFT TIME SELECTION + LOG IN / LUNCH BREAK / LOG OUT ---
+    # --- DAILY ATTENDANCE: SHIFT TIME SELECTION + LOG IN / LUNCH BREAK / LOG OUT ---
         att_state, att_rec = get_today_worker_attendance_state(current_user)
         in_t_disp = att_rec.get("Login_Time", "-") if att_rec else "-"
         lunch_out_disp = att_rec.get("Lunch_Out", "-") if att_rec else "-"
