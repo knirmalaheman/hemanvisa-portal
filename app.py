@@ -6361,22 +6361,16 @@ if not st.session_state["logged_in"]:
                         u_in = username_input.strip()
                         p_in = password_input.strip()
                         admin_u, admin_p = get_admin_creds()
-                        sheets = get_sheet_names()
-                        default_act_sheet = get_default_active_sheet(sheets)
 
                         if u_in.lower() == admin_u.lower() and p_in == admin_p:
                             st.session_state["logged_in"] = True
                             st.session_state["username"] = admin_u
                             st.session_state["role"] = "admin"
-                            st.session_state["active_sheet"] = default_act_sheet
-                            st.session_state["dash_sheet"] = default_act_sheet
-                            st.session_state["records_sheet"] = default_act_sheet
                             st.session_state["admin_active_view"] = "dashboard"
                             st.query_params.clear()
                             st.query_params["logged_in"] = "true"
                             st.query_params["username"] = admin_u
                             st.query_params["role"] = "admin"
-                            st.query_params["active_sheet"] = default_act_sheet
                             st.rerun()
                         elif is_worker_blocked(u_in):
                             st.error(
@@ -6385,6 +6379,7 @@ if not st.session_state["logged_in"]:
                         else:
                             logged_in_success = False
                             actual_matched_username = ""
+                            u_low = u_in.lower()
                             all_sheets_chk = load_all_sheets_cached(
                                 _get_file_mtime()
                             )
@@ -6394,16 +6389,14 @@ if not st.session_state["logged_in"]:
                                 if df_check is not None and not df_check.empty:
                                     login_c = find_login_user_column(df_check)
                                     p_col = find_password_column(df_check)
-                                    for _, r in df_check.iterrows():
-                                        db_user = str(r[login_c]).strip()
-                                        db_pass = str(r[p_col]).strip()
-                                        if (
-                                            db_user.lower() == u_in.lower()
-                                            and db_pass == p_in
-                                        ):
-                                            logged_in_success = True
-                                            actual_matched_username = db_user
-                                            break
+                                    if login_c and p_col and login_c in df_check.columns and p_col in df_check.columns:
+                                        u_vals = df_check[login_c].astype(str).str.strip()
+                                        p_vals = df_check[p_col].astype(str).str.strip()
+                                        for db_user, db_pass in zip(u_vals, p_vals):
+                                            if db_user.lower() == u_low and db_pass == p_in:
+                                                logged_in_success = True
+                                                actual_matched_username = db_user
+                                                break
                                 if logged_in_success:
                                     break
 
