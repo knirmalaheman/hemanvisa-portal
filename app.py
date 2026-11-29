@@ -5033,7 +5033,7 @@ def worker_attendance_report_dialog(worker_name):
     w_clean = str(worker_name or "").strip()
     w_low = w_clean.lower()
     st.info(
-        f"👷 **Case Worker:** `{w_clean}` — Mee Day-Wise work hours, Overall total hours, Log In, Lunch Break, Log Out timings & reasons ikkada clear ga chudochu:"
+        f"👷 **Case Worker:** `{w_clean}` — Mee **All Days** attendance report, day-wise hours, overall total, & reasons ikkada chudochu:"
     )
 
     all_att = load_attendance()
@@ -5061,7 +5061,7 @@ def worker_attendance_report_dialog(worker_name):
             r0 = df_my_overall_clean.iloc[0]
             st.success(
                 f"⏱️ **Overall Worked Hours:** `{r0['Total_Duration']}` ({r0['Total_Hours']} hrs) &nbsp;|&nbsp; "
-                f"📅 **Days Worked:** `{r0['Days_Worked']}` &nbsp;|&nbsp; "
+                f"📅 **All Days Worked:** `{r0['Days_Worked']}` &nbsp;|&nbsp; "
                 f"🔢 **Total Sessions:** `{r0['Total_Sessions']}`"
             )
 
@@ -5079,26 +5079,26 @@ def worker_attendance_report_dialog(worker_name):
         "Logout_Remark",
         "Variance_Status",
     ]
-    df_my_logs = pd.DataFrame([
+    df_my_all_days = pd.DataFrame([
         {col: r.get(col, "-") for col in display_cols}
         for r in reversed(my_att)
     ])
-    df_my_logs.index = range(1, len(df_my_logs) + 1)
+    df_my_all_days.index = range(1, len(df_my_all_days) + 1)
 
-    t_day, t_ov, t_logs = st.tabs([
-        "📅 Day-Wise Summary",
-        "📈 Overall Total Summary",
-        "🕒 Detailed Sessions (Log In / Lunch / Log Out)",
+    t_all_days, t_day_sum, t_overall = st.tabs([
+        "📅 All Days Report (Sessions)",
+        "📆 Day-Wise Summary",
+        "📈 Overall Total",
     ])
-    with t_day:
-        st.markdown("#### 📅 Day-Wise Work Hours & Sessions")
+    with t_all_days:
+        st.markdown("#### 📅 All Days Attendance Sessions (Log In, Lunch Break, Log Out & Remarks)")
+        st.dataframe(df_my_all_days, use_container_width=True)
+    with t_day_sum:
+        st.markdown("#### 📆 Day-Wise Total Work Hours")
         st.dataframe(df_my_day, use_container_width=True)
-    with t_ov:
-        st.markdown("#### 📈 Overall Attendance & Total Hours Summary")
+    with t_overall:
+        st.markdown("#### 📈 Overall Total Hours Summary")
         st.dataframe(df_my_overall_clean, use_container_width=True)
-    with t_logs:
-        st.markdown("#### 🕒 All Sessions — Log In, Lunch Break, Log Out & Remarks")
-        st.dataframe(df_my_logs, use_container_width=True)
 
 @st.dialog("📊 Case Worker Attendance, Timings & Reasons Report", width="large")
 def admin_attendance_dialog():
@@ -5157,48 +5157,103 @@ def admin_attendance_dialog():
                 f"⏱️ Overall Total Logged Hours: **{ov_last['Total_Duration']}** ({ov_last['Total_Hours']} hrs) | Total Sessions: **{ov_last['Total_Sessions']}**"
             )
 
-        tab_lg, tab_reasons, tab_dy, tab_ov = st.tabs([
-            "🕒 Daily Login / Logout & Reasons",
-            "⚠️ Late / Early / Overtime Reasons Only",
-            "📅 Day-wise Worker Hours",
-            "👷 Worker Wise Overall Total",
+        all_workers_att = sorted(
+            list({str(r.get("Worker", "")).strip() for r in attendance_data if str(r.get("Worker", "")).strip()})
+        )
+        all_dates_att = sorted(
+            list({_normalize_date_ist(r.get("Date", "")) for r in attendance_data if _normalize_date_ist(r.get("Date", ""))}),
+            reverse=True,
+        )
+
+        f_a1, f_a2 = st.columns([1.5, 1.5], gap="small")
+        with f_a1:
+            sel_att_worker = st.selectbox(
+                "👷 Filter by Case Worker:",
+                options=["All Workers"] + all_workers_att,
+                key="adm_att_worker_filter",
+            )
+        with f_a2:
+            sel_att_date = st.selectbox(
+                "📅 Filter by Date:",
+                options=["All Days"] + all_dates_att,
+                key="adm_att_date_filter",
+            )
+
+        filtered_att = attendance_data
+        if sel_att_worker != "All Workers":
+            filtered_att = [
+                r for r in filtered_att
+                if str(r.get("Worker", "")).strip().lower() == sel_att_worker.lower()
+            ]
+        if sel_att_date != "All Days":
+            filtered_att = [
+                r for r in filtered_att
+                if _normalize_date_ist(r.get("Date", "")) == sel_att_date
+            ]
+
+        df_day_f, df_overall_f = build_attendance_summary_tables(filtered_att if filtered_att else attendance_data)
+        if not df_day_f.empty:
+            df_day_f = df_day_f.iloc[::-1].reset_index(drop=True)
+            df_day_f.index = range(1, len(df_day_f) + 1)
+
+        df_att_f = pd.DataFrame([
+            {k: v for k, v in r.items() if not str(k).startswith("_")}
+            for r in reversed(filtered_att)
+        ])
+        if not df_att_f.empty:
+            df_att_f.index = range(1, len(df_att_f) + 1)
+
+        if not df_overall_f.empty:
+            ov_last = df_overall_f.iloc[-1]
+            st.success(
+                f"⏱️ Total Logged Hours: **{ov_last['Total_Duration']}** ({ov_last['Total_Hours']} hrs) | "
+                f"Total Sessions: **{ov_last['Total_Sessions']}** | Days Shown: **{len(all_dates_att)}**"
+            )
+
+        tab_all_d, tab_reasons, tab_dy, tab_ov = st.tabs([
+            "📅 All Days Report",
+            "⚠️ Late / Early / Overtime Reasons",
+            "📆 Day-Wise Worker Hours",
+            "📈 Worker Wise Overall Total",
         ])
 
-        with tab_lg:
-            st.markdown("#### Daily Attendance Logs (Actual vs Expected Time & Remarks)")
-            st.dataframe(df_att, use_container_width=True)
+        with tab_all_d:
+            st.markdown("#### 📅 All Days Attendance Report (Actual vs Expected Time & Remarks)")
+            st.dataframe(df_att_f, use_container_width=True)
 
         with tab_reasons:
-            st.markdown("#### Cases Where Login/Logout Differed from Regular Shift Time")
-            if not df_att.empty and "Variance_Status" in df_att.columns:
-                df_var = df_att[df_att["Variance_Status"].astype(str).str.strip() != "On Time"].copy()
+            st.markdown("#### ⚠️ Cases Where Login/Logout/Lunch Differed")
+            if not df_att_f.empty and "Variance_Status" in df_att_f.columns:
+                df_var = df_att_f[df_att_f["Variance_Status"].astype(str).str.strip() != "On Time"].copy()
                 if df_var.empty:
-                    st.success("✅ No late logins or early/overtime logouts recorded.")
+                    st.success("✅ No late logins, early/overtime logouts, or extended lunches recorded.")
                 else:
                     df_var.index = range(1, len(df_var) + 1)
                     st.dataframe(df_var, use_container_width=True)
+            else:
+                st.info("No variance records found.")
 
         with tab_dy:
-            st.markdown("#### Day-wise Hours per Case Worker")
-            st.dataframe(df_day, use_container_width=True)
+            st.markdown("#### 📆 Day-Wise Hours per Case Worker")
+            st.dataframe(df_day_f, use_container_width=True)
 
         with tab_ov:
-            st.markdown("#### Case Worker Wise & Overall Hours Summary")
-            st.dataframe(df_overall, use_container_width=True)
+            st.markdown("#### 📈 Case Worker Wise & Overall Hours Summary")
+            st.dataframe(df_overall_f, use_container_width=True)
 
         att_buffer = io.BytesIO()
         with pd.ExcelWriter(att_buffer, engine="openpyxl") as writer:
-            if not df_att.empty:
-                df_att.to_excel(writer, sheet_name="Daily_Logs_Reasons", index=False)
-            if not df_day.empty:
-                df_day.to_excel(writer, sheet_name="Day_Wise_Hours", index=False)
-            if not df_overall.empty:
-                df_overall.to_excel(writer, sheet_name="Worker_Wise_Overall", index=False)
+            if not df_att_f.empty:
+                df_att_f.to_excel(writer, sheet_name="All_Days_Report", index=False)
+            if not df_day_f.empty:
+                df_day_f.to_excel(writer, sheet_name="Day_Wise_Hours", index=False)
+            if not df_overall_f.empty:
+                df_overall_f.to_excel(writer, sheet_name="Worker_Wise_Overall", index=False)
 
         st.download_button(
-            label="📥 Download Attendance & Reasons Report (.xlsx)",
+            label="📥 Download All Days Attendance Report (.xlsx)",
             data=att_buffer.getvalue(),
-            file_name="Case_Worker_Attendance_Reasons.xlsx",
+            file_name="Case_Worker_All_Days_Attendance.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             use_container_width=True,
             key="download_attendance_excel",
