@@ -1182,12 +1182,12 @@ def get_today_worker_attendance_state(worker_name):
             lo_out = _normalize_time_ist(entry.get("Logout_Time", "-"))
             lu_out = _normalize_time_ist(entry.get("Lunch_Out", "-"))
             lu_in = _normalize_time_ist(entry.get("Lunch_In", "-"))
+            if lo_out != "-":
+                return "logged_out", entry
             if l_in != "-" and lo_out == "-":
                 if lu_out != "-" and lu_in == "-":
                     return "on_lunch", entry
                 return "active", entry
-            elif l_in != "-" and lo_out != "-":
-                return "logged_out", entry
     return "not_logged_in", None
 
 
@@ -8446,25 +8446,24 @@ else:
 
     if is_extra_work_mode:
         shift_header_disp = f"Extra Work — {exp_e_w}"
-        expander_title_txt = f"⚡ Work Mode: Extra Work ({exp_e_w}) | Click to Switch Shift / Extra Work"
+        expander_title_txt = f"⚡ Work Mode: Extra Work ({exp_e_w}) | Change Shift or Extra Work Purpose"
     else:
         from_12h = _format_hhmm_to_12h(exp_s_w)
         to_12h = _format_hhmm_to_12h(exp_e_w)
         shift_header_disp = f"Shift: {from_12h} – {to_12h}"
-        expander_title_txt = f"🕒 Shift Time ({from_12h} — {to_12h}) | 30+ mins diff = Reason Mandatory"
+        expander_title_txt = f"🕒 Shift Time ({from_12h} — {to_12h}) | Switch to Extra Work if needed"
 
-    # Duty ayipoyaka (logged_out) malli login ayinappudu mode selector auto-open avuthundi
     auto_expand_shift = (not has_custom_shift) or (att_state == "logged_out")
 
     with st.expander(expander_title_txt, expanded=auto_expand_shift):
         if att_state == "logged_out":
-            st.info(
-                "ℹ️ Mee mundu duty **Log Out** ayipoyindi. Kotha session / **Extra Work** start cheyadaniki kindha Shift Time leda Extra Work Purpose select chesi **🟢 Log In** click cheyandi:"
+            st.warning(
+                "🔴 Mee mundu duty **Log Out** ayipoyindi. Kotha login kosam **Regular Shift** time leda **Extra Work Purpose** select chesi **Save** cheyandi, taruvatha **🟢 Log In** click cheyandi:"
             )
 
         work_mode_choice = st.radio(
-            "Select Work Schedule Type:",
-            options=["🕒 Regular Shift (From – To Time)", "⚡ Extra Work / Overtime (Select Purpose)"],
+            "Select Work Type:",
+            options=["🕒 Regular Shift (From – To Time)", "⚡ Extra Work (Select Purpose)"],
             index=1 if is_extra_work_mode else 0,
             horizontal=True,
             key="w_work_mode_radio",
@@ -8550,7 +8549,7 @@ else:
                 custom_extra_note = st.text_input(
                     "Extra Work Details / Note (Optional)",
                     value="" if curr_purpose_val in extra_purpose_opts else curr_purpose_val,
-                    placeholder="e.g., Night slot monitoring / US shift support...",
+                    placeholder="e.g., Night slot booking / Pending cases...",
                     key="w_extra_work_custom_note",
                 )
             with ex_c3:
