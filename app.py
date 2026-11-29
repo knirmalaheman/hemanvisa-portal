@@ -26,6 +26,8 @@ NOTICE_FILE = "admin_notice.txt"
 LOGINS_FILE = "worker_logins_status.json"
 ATTENDANCE_FILE = "worker_attendance.json"
 PDF_BASE_DIR = "uploaded_appointment_pdfs"
+WORKER_FILES_DIR = "worker_admin_files"
+LOGO_FILES = ["logo.jpg", "logo.png", "logo.jpeg", "pngTShirtPrintCricket.jpg"]
 LOGO_FILES = ["logo.jpg", "logo.png", "logo.jpeg", "pngTShirtPrintCricket.jpg"]
 WORKER_SESSION_MAX_HOURS = 10
 WORKER_SESSION_MAX_SECONDS = WORKER_SESSION_MAX_HOURS * 3600
@@ -88,6 +90,8 @@ SYSTEM_SHEETS = {
 
 if not os.path.exists(PDF_BASE_DIR):
     os.makedirs(PDF_BASE_DIR)
+if not os.path.exists(WORKER_FILES_DIR):
+    os.makedirs(WORKER_FILES_DIR)
 
 APP_ICON_64_B64 = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgICAgMCAgIDAwMDBAYEBAQEBAgGBgUGCQgKCgkICQkKDA8MCgsOCwkJDRENDg8QEBEQCgwSExIQEw8QEBD/2wBDAQMDAwQDBAgEBAgQCwkLEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBD/wAARCABAAEADASIAAhEBAxEB/8QAHQABAAEEAwEAAAAAAAAAAAAAAAQFBgcIAQIJA//EAC0QAAEDAwMDAwQBBQAAAAAAAAECAwQABREGEiEHMVETFCIIQWFxFiMyQmKB/8QAGgEBAAIDAQAAAAAAAAAAAAAAAAUGAQIDB//EACsRAAECBQMDAwQDAAAAAAAAAAECEQADBCExBRJBBlFhFHGBEyIy4SOhsf/aAAwDAQACEQMRAD8A8qqUpSEKUpSEKUpSEKUpSEdmVIQ6hbjYcSlQKkEkBQz2yOa2RH0kt9VdLp6hfTdqeLqCEtAXM07cJKGbpa3sfJhSjhDgBztWdm4YIzWtgGSBnFbDfS/1uh6DuTOjtVCyKsct9bzNwmGVEkW15QAPpzIyS622vaNwIUgEBRA+RqvdRp1OVS+r0pX8ku5SwIUnkbXBJ7MpJzc4MnpRpFzvoVg+1XOCDwXuw7uCP9jDmsenGven0xUHW2j7vZXQraPexFtpWf8AVZG1Q/IJFUa3Wq5XaQItsgvynTzsaQVEDycdh+TXrOOqfTy0aXkXTVHUK23SzBoq9ku9Qr0ZOezbSQ2l1wnP+WfJwMmtMNZ9TNLXjWEq4dNNE2TSUNBKlw4jKFlxRPDrycFtK+OEoSAOe/etOgNW1Lq+oVJqaQoQixmAjbuZ9v3MXbITvbJtGOqKSl0KSJkmeFKVhJF272cN77X4jAY6f30xC7sQZO7aIqfk4TnGOOM/9q3pUSVBfVFmR3WHkHCm3EFKk/sGtkrvY9XacjW/qdqCE23BuL7jjbr7YQ287yMg4CcpVzgZwQMjmqRcLSvWs1US4zLMzfbdFU83FMcJeykDK1NDhI5CikkcZUlPFep1ug0ydqZStpYC5Bc8jg/LN7Zik0+rTw6pidwubAhh35Hxn3xGv/alS7s5OcuUlVyGJQcUl4bQMKBwRgeMVEqpLSEqKRx3t/UWJB3JBjlJwoHnjwcGqxYYsq9XFq129UoyHQtSAJO0HakqI/tPOEnH5qjVNst1kWW5NXGKratsKTkAE7VJKVYz98KOD9jXammJlzUmZ+Lh2y3LeWjnUIUuWoS/yYs+H4fxF2xrDfbUZMxUK4+6btokMJUkvKZLhUCVfEbFbUK4POMnnFVzTGnZVjthkyokpL0lIekLcaUEpH2Ge3GeT5NQLrr7TaLLCiafk6iMlTBjzxPTGWgBIIbUypACgoBbgKleU+KpitX3F0l5uZgOh1SiSylQLiG2yQM8fFtP6xmrRp2qUKQmegKcOAFM4csTY9gGNnEV+roq5TylFLFrh7sHAx3fveMiagjRtS2C0wdTv6xefS7IUm3W+O04GW0FDaFuBZHKhwDk8ccYqWxK0SrXcLXTP8l9ymNCylbUcNvb2xF2qAUVb1FKwpIHBCsfasbyNaXOTguSGEHelxXppYSCv1UvE4B7laQSf35r4/yy4D27Huv6MOYLg18mN3rblL58p3KJCftk1rPVRTpxmrKi9+M8Y4H6tmMS0VyJQQkJHycc/J/d4j6ps14v2o37na7DPDFyUp9gKZwpaUgb1Y8Zyc/kVa8uJJgyXIcxhbL7KihxtYwpKh3BHmrrRr+QIrMZRyhphbPpqitKQsKxkKB5UMpBHI5Gatu8XF273SVc31bnJTqnVHaE5JOew4FQ2o+lW86Uolai5w1w5x5x4iVoBVIaVNSAlIYM72sM+M+Yh0pSoqJKFKUpCFKUpCFKUpCP/9k="
 APP_ICON_192_B64 = "/9j/4AAQSkZJRgABAQAAAQABAAD/2wBDAAMCAgMCAgMDAwMEAwMEBQgFBQQEBQoHBwYIDAoMDAsKCwsNDhIQDQ4RDgsLEBYQERMUFRUVDA8XGBYUGBIUFRT/2wBDAQMEBAUEBQkFBQkUDQsNFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBT/wAARCADAAMADASIAAhEBAxEB/8QAHQABAAEEAwEAAAAAAAAAAAAAAAYDBAUHAQgJAv/EAEQQAAEDAwIDBQYCBgYLAQAAAAEAAgMEBREGEgchMRNBUWFxCBQiMoGRFdEJI1JigqEWQlWSscEXJDNDcnODhJSVorL/xAAcAQEAAgMBAQEAAAAAAAAAAAAABAYCAwUHAQj/xAA3EQABAwIDBQUGBgIDAAAAAAABAAIDBBEFEiETMUFRYQYicYGRMrHB0fDxB0JSobLhFGIVksL/2gAMAwEAAhEDEQA/APKpEREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREREVxb7fVXaugoqKnlq6uoeIoYIGF75Hk4DWtHMknoAqU0ElPK+KVjo5GOLXseCC0jkQQehVa2XKps9ypa+jldBV0srJ4ZWdWPa4Oa4eYIBXpKOFfDf23eGlBrEQNseq5o+xrbhbWtEsNU0DeyZnSVucOBOHFrhhwVYxnHGYG6OWpYTC42LhrlPC44g67tRbcbrr0GHuxEPZE4ZxqAeI42PMLzRRb24vexpxF4TunqhbTqSxsJIuVoY6UNb4yRfPH55BH7y0U5paSCMEciuzR11LiEQmpJA9vMH38j0Oqgz001K/JM0tPVcIiKcoyIiIiIiIiIvuGF9RK2ONjpJHHAa0ZJKzbNEXd8e73drT+y6RoP2ypEVPNPfZMLrchdaZJo4vbcB4lYFFcV1uqbZN2VVC6GTGcO7x4hW60ua5hLXCxC2ghwuDcIiIsV9RERERERERERERERERbS9n72gb9wB1b+JW0e+2uq2suFrkeRHUsHQg/wBV7cna7uyQcgkLVqq0tTJR1MU8TtksTw9jvAg5B+6i1VLDWwOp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jYWSNkftjIacsZtGHOPjknOM9PBWr7haAAWUZyC7k5uepOO/p09MLltfZzvLqQjOMNDeQw718MArISAANBZoOXT4+9YlhJuQ76KuYhZoKmqkc+mlYZdwZteQIufws6fH069FcRS6f/VN2wksYQXPa4ZdtaOfjzLjnyWLjuVtbI2T3TbI1zCNgwOvxcs+AGPUr6bXWf4S6ndnsi1wDORd49c581k2do3ZPQ818MRO/N69F8UdXRNirRLDTF75WiIuYTtaT8RGO4D/ABWUil09vmc1sY+J5a2YEjq0NxgdMAnn4rEU1VbYooWvjL3N3bnOizk88OPxcxzHw+XVfclwtRjexlHtBDsEjLhnfjnnx2fYrVFNkaLlh8R5/GyzfHmJtm8lcWg2aalPvpZFM6SRgw0naHAbXejSDj1Vdk1ilYCWQxRyOwWkP7Rh38jnpt2jn4klRZFEbWlrQ3ZtPkt7qbMb5z6qT1/4LVxONO6CmJdGebXA7ee4AYODzA88LH6ikt75oxQtjGC7cYQ4NIz8I59+OpWIRYy1e1aW5Gi/IeayZBkIOYm3VERFAUpERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERERf/9k="
@@ -5962,6 +5966,10 @@ def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None
             height=150,
             key="worker_visa_table_copy_area",
         )
+WORKER_FILES_DIR = "worker_admin_files"
+if not os.path.exists(WORKER_FILES_DIR):
+    os.makedirs(WORKER_FILES_DIR)
+
 MSG_COLS = [
     "Msg_ID",
     "Sender",
@@ -5969,9 +5977,70 @@ MSG_COLS = [
     "Receiver",
     "Case_ID",
     "Message",
+    "Attachment_Path",
+    "Attachment_Name",
     "Sent_At",
     "Is_Read",
 ]
+
+
+def save_worker_chat_attachment(uploaded_file, sender_name, case_id=""):
+    if uploaded_file is None:
+        return "", ""
+    now_dt = get_ist_now()
+    date_folder = os.path.join(WORKER_FILES_DIR, now_dt.strftime("%Y-%m-%d"))
+    if not os.path.exists(date_folder):
+        os.makedirs(date_folder)
+    safe_sender = re.sub(r"[^a-zA-Z0-9_-]", "_", str(sender_name).strip() or "worker")
+    safe_cid = re.sub(r"[^a-zA-Z0-9_-]", "_", str(case_id).strip() or "general")
+    orig_name = os.path.basename(str(uploaded_file.name))
+    safe_orig = re.sub(r"[^a-zA-Z0-9._-]", "_", orig_name)
+    saved_filename = f"{safe_sender}_{safe_cid}_{int(now_dt.timestamp())}_{safe_orig}"
+    full_path = os.path.join(date_folder, saved_filename)
+    with open(full_path, "wb") as f_out:
+        f_out.write(uploaded_file.getbuffer())
+    return full_path, orig_name
+
+
+def render_message_attachment(att_path, att_name="", key_prefix="att"):
+    p = str(att_path or "").strip()
+    if not p:
+        return
+    if not os.path.exists(p):
+        st.caption(f"⚠️ Attachment file not found on server: `{att_name or os.path.basename(p)}`")
+        return
+    disp_name = att_name.strip() if str(att_name).strip() else os.path.basename(p)
+    ext = os.path.splitext(p)[1].lower()
+    with open(p, "rb") as f_in:
+        file_bytes = f_in.read()
+
+    if ext in [".png", ".jpg", ".jpeg", ".webp"]:
+        st.image(file_bytes, caption=f"🖼️ Screenshot: {disp_name}", use_container_width=True)
+        st.download_button(
+            label=f"📥 Download Screenshot ({disp_name})",
+            data=file_bytes,
+            file_name=disp_name,
+            mime=f"image/{'jpeg' if ext in ['.jpg', '.jpeg'] else ext.lstrip('.')}",
+            key=f"{key_prefix}_img_dl",
+            use_container_width=True,
+        )
+    elif ext == ".pdf":
+        st.download_button(
+            label=f"📄 Download PDF ({disp_name})",
+            data=file_bytes,
+            file_name=disp_name,
+            mime="application/pdf",
+            key=f"{key_prefix}_pdf_dl",
+            use_container_width=True,
+        )
+    else:
+        st.download_button(
+            label=f"📎 Download File ({disp_name})",
+            data=file_bytes,
+            file_name=disp_name,
+            key=f"{key_prefix}_file_dl",
+            use_container_width=True,
+        )
 
 
 @st.cache_data(ttl=25, show_spinner=False)
@@ -5984,7 +6053,8 @@ def _fetch_messages_cached(_cache_ver):
             cleaned = []
             for r in rows:
                 m_txt = str(r.get("Message", "")).strip()
-                if m_txt:
+                att_p = str(r.get("Attachment_Path", "")).strip()
+                if m_txt or att_p:
                     cleaned.append({col: str(r.get(col, "")).strip() for col in MSG_COLS})
             return cleaned
     return None
@@ -6003,7 +6073,8 @@ def load_messages():
     cleaned = []
     for r in rows:
         m_txt = str(r.get("Message", "")).strip()
-        if m_txt:
+        att_p = str(r.get("Attachment_Path", "")).strip()
+        if m_txt or att_p:
             cleaned.append({col: str(r.get(col, "")).strip() for col in MSG_COLS})
     st.session_state["_mem_messages_cache"] = cleaned
     return cleaned
@@ -6035,8 +6106,245 @@ def get_unread_messages_count(user_name, role="worker"):
     return cnt
 
 
-@st.dialog("💬 Portal Messages & Chat Monitor", width="large")
+@st.dialog("💬 Portal Messages & Files (Screenshots / PDF)", width="large")
 def internal_messages_dialog(current_user, role="worker"):
+    sender_label = "admin" if role == "admin" else str(current_user).strip()
+    sender_low = sender_label.lower()
+
+    all_workers = get_all_workers_list()
+    if role == "admin":
+        recipient_options = ["All Workers"] + [w for w in all_workers if w.lower() != "admin"]
+    else:
+        recipient_options = ["admin"] + [
+            w for w in all_workers if w.strip().lower() != sender_low and w.lower() != "admin"
+        ]
+
+    all_msgs = load_messages()
+
+    if role == "admin":
+        tab_inbox, tab_files, tab_send, tab_sent, tab_all_chats = st.tabs([
+            "📥 Admin Inbox",
+            "📎 Worker Screenshots & PDFs",
+            "✉️ Send Message / File",
+            "📤 Sent Messages",
+            "👁️ All Case Workers Chat Log",
+        ])
+    else:
+        tab_inbox, tab_send, tab_sent = st.tabs([
+            "📥 My Inbox",
+            "✉️ Send Screenshot / PDF / Message",
+            "📤 Sent Messages & Files",
+        ])
+        tab_files = None
+        tab_all_chats = None
+
+    with tab_send:
+        with st.form("internal_send_msg_form", clear_on_submit=True):
+            to_user = st.selectbox(
+                "👤 Select Recipient (Admin / Case Worker):",
+                options=recipient_options,
+            )
+            ref_case_id = st.text_input(
+                "🆔 Case ID / Case Username (Optional):",
+                placeholder="e.g., HM1025 or applicant username",
+            )
+            uploaded_attachment = st.file_uploader(
+                "📎 Attach Screenshot or PDF (PNG, JPG, JPEG, WEBP, PDF):",
+                type=["png", "jpg", "jpeg", "webp", "pdf"],
+                key=f"msg_file_up_{sender_low}",
+            )
+            msg_body = st.text_area(
+                "✍️ Message / Note (Optional if file is attached):",
+                placeholder="Type details about screenshot / PDF or message here...",
+                height=110,
+            )
+            if st.form_submit_button("🚀 Send to Admin / Recipient", type="primary", use_container_width=True):
+                if not msg_body.strip() and uploaded_attachment is None:
+                    st.warning("⚠️ Please type a message or attach a Screenshot / PDF before sending.")
+                else:
+                    att_path, att_name = save_worker_chat_attachment(
+                        uploaded_attachment, sender_label, ref_case_id
+                    )
+                    final_msg_txt = (
+                        msg_body.strip()
+                        if msg_body.strip()
+                        else f"📎 Sent attachment: {att_name}"
+                    )
+                    now_str = get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p")
+                    latest_msgs = load_messages()
+                    new_msg = {
+                        "Msg_ID": f"MSG{int(get_ist_now().timestamp())}{len(latest_msgs) + 1}",
+                        "Sender": sender_label,
+                        "Sender_Role": role,
+                        "Receiver": str(to_user).strip(),
+                        "Case_ID": ref_case_id.strip() if ref_case_id.strip() else "-",
+                        "Message": final_msg_txt,
+                        "Attachment_Path": att_path,
+                        "Attachment_Name": att_name,
+                        "Sent_At": now_str,
+                        "Is_Read": "False",
+                    }
+                    latest_msgs.append(new_msg)
+                    save_messages(latest_msgs)
+                    st.success(f"✅ Sent successfully to **{to_user}**!")
+                    st.rerun()
+
+    with tab_inbox:
+        inbox_msgs = [
+            m for m in reversed(all_msgs)
+            if (
+                m.get("Receiver", "").strip().lower() == sender_low
+                or (role == "worker" and m.get("Receiver", "").strip().lower() == "all workers")
+            )
+            and m.get("Sender", "").strip().lower() != sender_low
+        ]
+        if not inbox_msgs:
+            st.info("No received messages or files in your inbox.")
+        else:
+            if st.button("✅ Mark All as Read", key=f"mark_all_read_{sender_low}", use_container_width=True):
+                for m in all_msgs:
+                    rec_l = m.get("Receiver", "").strip().lower()
+                    if rec_l == sender_low or (role == "worker" and rec_l == "all workers"):
+                        m["Is_Read"] = "True"
+                save_messages(all_msgs)
+                st.rerun()
+
+            for idx_in, m_item in enumerate(inbox_msgs):
+                is_rd = m_item.get("Is_Read", "").strip().lower() in ["true", "1", "yes"]
+                badge = "✅ Read" if is_rd else "🔔 New"
+                cid_txt = m_item.get("Case_ID", "-")
+                with st.container(border=True):
+                    st.markdown(
+                        f"**From:** `{m_item.get('Sender', '')}` &nbsp;|&nbsp; "
+                        f"**Case ID:** `{cid_txt}` &nbsp;|&nbsp; "
+                        f"**Status:** {badge}"
+                    )
+                    if m_item.get("Message", ""):
+                        st.write(m_item.get("Message", ""))
+                    if m_item.get("Attachment_Path", ""):
+                        render_message_attachment(
+                            m_item.get("Attachment_Path", ""),
+                            m_item.get("Attachment_Name", ""),
+                            key_prefix=f"inb_{m_item.get('Msg_ID', idx_in)}_{idx_in}",
+                        )
+                    st.caption(f"🕒 {m_item.get('Sent_At', '')}")
+
+    if role == "admin" and tab_files is not None:
+        with tab_files:
+            st.info("📎 Case Workers pampina anni Screenshots (Images) & PDFs ikkada chudochu, preview & download cheyochu:")
+            file_msgs = [
+                m for m in reversed(all_msgs)
+                if str(m.get("Attachment_Path", "")).strip() != ""
+            ]
+            f_col1, f_col2 = st.columns([1.4, 2.6], gap="small")
+            with f_col1:
+                filter_file_worker = st.selectbox(
+                    "👷 Filter by Worker:",
+                    options=["All"] + [w for w in all_workers if w.lower() != "admin"],
+                    key="admin_files_worker_filter",
+                )
+            with f_col2:
+                filter_file_search = st.text_input(
+                    "🔍 Search Case ID / File Name / Note:",
+                    placeholder="Type Case ID, filename, or note...",
+                    key="admin_files_search_box",
+                ).strip().lower()
+
+            filtered_files = []
+            for m_f in file_msgs:
+                if filter_file_worker != "All" and m_f.get("Sender", "").strip().lower() != filter_file_worker.lower():
+                    continue
+                if filter_file_search:
+                    haystack = (
+                        f"{m_f.get('Sender', '')} {m_f.get('Case_ID', '')} "
+                        f"{m_f.get('Attachment_Name', '')} {m_f.get('Message', '')}"
+                    ).lower()
+                    if filter_file_search not in haystack:
+                        continue
+                filtered_files.append(m_f)
+
+            if not filtered_files:
+                st.warning("No screenshots or PDFs found matching the filter.")
+            else:
+                for idx_f, m_f in enumerate(filtered_files):
+                    with st.container(border=True):
+                        st.markdown(
+                            f"👷 **From:** `{m_f.get('Sender', '')}` &nbsp;|&nbsp; "
+                            f"🆔 **Case ID:** `{m_f.get('Case_ID', '-')}` &nbsp;|&nbsp; "
+                            f"📄 **File:** `{m_f.get('Attachment_Name', '-')}`"
+                        )
+                        if m_f.get("Message", ""):
+                            st.write(m_f.get("Message", ""))
+                        render_message_attachment(
+                            m_f.get("Attachment_Path", ""),
+                            m_f.get("Attachment_Name", ""),
+                            key_prefix=f"adm_file_{m_f.get('Msg_ID', idx_f)}_{idx_f}",
+                        )
+                        st.caption(f"🕒 Sent At: {m_f.get('Sent_At', '')}")
+
+    with tab_sent:
+        sent_msgs = [
+            m for m in reversed(all_msgs)
+            if m.get("Sender", "").strip().lower() == sender_low
+        ]
+        if not sent_msgs:
+            st.info("You haven't sent any messages or files yet.")
+        else:
+            for idx_s, m_item in enumerate(sent_msgs):
+                with st.container(border=True):
+                    st.markdown(
+                        f"**To:** `{m_item.get('Receiver', '')}` &nbsp;|&nbsp; "
+                        f"**Case ID:** `{m_item.get('Case_ID', '-')}`"
+                    )
+                    if m_item.get("Message", ""):
+                        st.write(m_item.get("Message", ""))
+                    if m_item.get("Attachment_Path", ""):
+                        render_message_attachment(
+                            m_item.get("Attachment_Path", ""),
+                            m_item.get("Attachment_Name", ""),
+                            key_prefix=f"sent_{m_item.get('Msg_ID', idx_s)}_{idx_s}",
+                        )
+                    st.caption(f"🕒 {m_item.get('Sent_At', '')}")
+
+    if role == "admin" and tab_all_chats is not None:
+        with tab_all_chats:
+            st.info("👁️ Case workers madhya jarigina anni chats & admin tho jarigina anni messages ikkada kanipisthayi:")
+            if not all_msgs:
+                st.warning("No messages found yet.")
+            else:
+                filter_worker_chat = st.selectbox(
+                    "🔍 Filter by Case Worker:",
+                    options=["All"] + [w for w in all_workers if w.lower() != "admin"],
+                    key="admin_chat_monitor_worker_filter",
+                )
+                filtered_all = list(reversed(all_msgs))
+                if filter_worker_chat != "All":
+                    fw_low = filter_worker_chat.strip().lower()
+                    filtered_all = [
+                        m for m in filtered_all
+                        if m.get("Sender", "").strip().lower() == fw_low
+                        or m.get("Receiver", "").strip().lower() == fw_low
+                    ]
+
+                if not filtered_all:
+                    st.info(f"No chat history found for {filter_worker_chat}.")
+                else:
+                    for idx_ac, m_item in enumerate(filtered_all):
+                        with st.container(border=True):
+                            st.markdown(
+                                f"📤 **From:** `{m_item.get('Sender', '')}` ➡️ "
+                                f"📥 **To:** `{m_item.get('Receiver', '')}` &nbsp;|&nbsp; "
+                                f"🆔 **Case ID:** `{m_item.get('Case_ID', '-')}`"
+                            )
+                            if m_item.get("Message", ""):
+                                st.write(m_item.get("Message", ""))
+                            if m_item.get("Attachment_Path", ""):
+                                render_message_attachment(
+                                    m_item.get("Attachment_Path", ""),
+                                    m_item.get("Attachment_Name", ""),
+                                    key_prefix=f"allc_{m_item.get('Msg_ID', idx_ac)}_{idx_ac}",
+                                )
+                            st.caption(f"🕒 {m_item.get('Sent_At', '')} | Read: {m_item.get('Is_Read', 'False')}")
     sender_label = "admin" if role == "admin" else str(current_user).strip()
     sender_low = sender_label.lower()
 
@@ -6975,6 +7283,17 @@ elif st.session_state["role"] == "admin":
                 use_container_width=True,
             ):
                 admin_active_worker_cases_dialog()
+        with q_r4_4:
+            st.markdown(
+                '<span class="qa-tile qa-purple" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "📎  Worker Screenshots & PDFs",
+                key="q_btn_worker_files_shortcut",
+                use_container_width=True,
+            ):
+                internal_messages_dialog(current_user="admin", role="admin")
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
