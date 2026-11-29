@@ -6406,16 +6406,22 @@ if not st.session_state["logged_in"]:
                                 st.session_state["username"] = (
                                     actual_matched_username
                                 )
-                                st.session_state["role"] = "worker"
-                                st.session_state["active_sheet"] = (
-                                    default_act_sheet
-                                )
-                                st.session_state["dash_sheet"] = (
-                                    default_act_sheet
-                                )
-                                st.session_state["records_sheet"] = (
-                                    default_act_sheet
-                                )
+                                if u_in.lower() == admin_u.lower() and p_in == admin_p:
+                            _sheets_now = get_sheet_names()
+                            _act_now = get_default_active_sheet(_sheets_now)
+                            st.session_state["logged_in"] = True
+                            st.session_state["username"] = admin_u
+                            st.session_state["role"] = "admin"
+                            st.session_state["active_sheet"] = _act_now
+                            st.session_state["dash_sheet"] = _act_now
+                            st.session_state["records_sheet"] = _act_now
+                            st.session_state["admin_active_view"] = "dashboard"
+                            st.query_params.clear()
+                            st.query_params["logged_in"] = "true"
+                            st.query_params["username"] = admin_u
+                            st.query_params["role"] = "admin"
+                            st.query_params["active_sheet"] = _act_now
+                            st.rerun()
                                 st.session_state["attendance_recorded"] = True
                                 st.session_state["_just_logged_in"] = True
                                 st.query_params.clear()
