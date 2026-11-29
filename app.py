@@ -8280,125 +8280,124 @@ else:
             close_case_popup_state()
             st.rerun()
     st.markdown("</div>", unsafe_allow_html=True)
-    # --- DAILY ATTENDANCE: SHIFT TIME SELECTION + LOG IN / LUNCH BREAK / LOG OUT ---
-        att_state, att_rec = get_today_worker_attendance_state(current_user)
-        in_t_disp = att_rec.get("Login_Time", "-") if att_rec else "-"
-        lunch_out_disp = att_rec.get("Lunch_Out", "-") if att_rec else "-"
-        lunch_in_disp = att_rec.get("Lunch_In", "-") if att_rec else "-"
-        out_t_disp = att_rec.get("Logout_Time", "-") if att_rec else "-"
-        exp_s_w, exp_e_w, has_custom_shift = get_worker_shift_schedule(current_user)
+    att_state, att_rec = get_today_worker_attendance_state(current_user)
+    in_t_disp = att_rec.get("Login_Time", "-") if att_rec else "-"
+    lunch_out_disp = att_rec.get("Lunch_Out", "-") if att_rec else "-"
+    lunch_in_disp = att_rec.get("Lunch_In", "-") if att_rec else "-"
+    out_t_disp = att_rec.get("Logout_Time", "-") if att_rec else "-"
+    exp_s_w, exp_e_w, has_custom_shift = get_worker_shift_schedule(current_user)
 
-        try:
-            def_from_t = datetime.datetime.strptime(exp_s_w, "%H:%M").time()
-        except Exception:
-            def_from_t = datetime.time(10, 0)
-        try:
-            def_to_t = datetime.datetime.strptime(exp_e_w, "%H:%M").time()
-        except Exception:
-            def_to_t = datetime.time(19, 0)
+    try:
+        def_from_t = datetime.datetime.strptime(exp_s_w, "%H:%M").time()
+    except Exception:
+        def_from_t = datetime.time(10, 0)
+    try:
+        def_to_t = datetime.datetime.strptime(exp_e_w, "%H:%M").time()
+    except Exception:
+        def_to_t = datetime.time(19, 0)
 
-        with st.expander(
-            f"🕒 Shift Time Selection (From: {_format_hhmm_to_12h(exp_s_w)} — To: {_format_hhmm_to_12h(exp_e_w)}) | 30+ mins diff = Reason Mandatory",
-            expanded=(not has_custom_shift),
-        ):
-            sh_c1, sh_c2, sh_c3 = st.columns([1.4, 1.4, 1.2], gap="small")
-            with sh_c1:
-                picked_from_t = st.time_input("From Time (Login)", value=def_from_t, key="w_shift_from_t")
-            with sh_c2:
-                picked_to_t = st.time_input("To Time (Logout)", value=def_to_t, key="w_shift_to_t")
-            with sh_c3:
-                st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-                if st.button("💾 Save Shift Time", key="w_save_shift_btn", type="primary", use_container_width=True):
-                    save_worker_shift_schedule(
-                        current_user,
-                        picked_from_t.strftime("%H:%M"),
-                        picked_to_t.strftime("%H:%M"),
-                    )
-                    st.success("✅ Mee shift timings save ayyayi!")
-                    st.rerun()
+    with st.expander(
+        f"🕒 Shift Time Selection (From: {_format_hhmm_to_12h(exp_s_w)} — To: {_format_hhmm_to_12h(exp_e_w)}) | 30+ mins diff = Reason Mandatory",
+        expanded=(not has_custom_shift),
+    ):
+        sh_c1, sh_c2, sh_c3 = st.columns([1.4, 1.4, 1.2], gap="small")
+        with sh_c1:
+            picked_from_t = st.time_input("From Time (Login)", value=def_from_t, key="w_shift_from_t")
+        with sh_c2:
+            picked_to_t = st.time_input("To Time (Logout)", value=def_to_t, key="w_shift_to_t")
+        with sh_c3:
+            st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+            if st.button("💾 Save Shift Time", key="w_save_shift_btn", type="primary", use_container_width=True):
+                save_worker_shift_schedule(
+                    current_user,
+                    picked_from_t.strftime("%H:%M"),
+                    picked_to_t.strftime("%H:%M"),
+                )
+                st.success("✅ Mee shift timings save ayyayi!")
+                st.rerun()
 
-        st.markdown(
-            f"""
-            <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:5px solid #0284c7;
-                        border-radius:10px; padding:10px 16px; margin:6px 0 8px 0;
-                        display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
-                <div style="font-weight:800; color:#0f172a; font-size:13.5px;">
-                    🕒 Daily Attendance &nbsp;|&nbsp;
-                    <span style="color:#475569; font-weight:600;">Shift: {_format_hhmm_to_12h(exp_s_w)} – {_format_hhmm_to_12h(exp_e_w)}</span>
-                </div>
-                <div style="font-size:12.5px; font-weight:700; color:#1e293b;">
-                    🟢 Log In: <code>{in_t_disp}</code> &nbsp;|&nbsp;
-                    🍽️ Lunch: <code>{lunch_out_disp}</code> → <code>{lunch_in_disp}</code> &nbsp;|&nbsp;
-                    🔴 Log Out: <code>{out_t_disp}</code>
-                </div>
+    st.markdown(
+        f"""
+        <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:5px solid #0284c7;
+                    border-radius:10px; padding:10px 16px; margin:6px 0 8px 0;
+                    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
+            <div style="font-weight:800; color:#0f172a; font-size:13.5px;">
+                🕒 Daily Attendance &nbsp;|&nbsp;
+                <span style="color:#475569; font-weight:600;">Shift: {_format_hhmm_to_12h(exp_s_w)} – {_format_hhmm_to_12h(exp_e_w)}</span>
             </div>
-            """,
-            unsafe_allow_html=True,
-        )
+            <div style="font-size:12.5px; font-weight:700; color:#1e293b;">
+                🟢 Log In: <code>{in_t_disp}</code> &nbsp;|&nbsp;
+                🍽️ Lunch: <code>{lunch_out_disp}</code> → <code>{lunch_in_disp}</code> &nbsp;|&nbsp;
+                🔴 Log Out: <code>{out_t_disp}</code>
+            </div>
+        </div>
+        """,
+        unsafe_allow_html=True,
+    )
 
-        att_c1, att_c2, att_c3 = st.columns(3, gap="small")
-        with att_c1:
-            st.markdown('<span class="qa-tile qa-blue" style="display:none;"></span>', unsafe_allow_html=True)
-            login_btn_disabled = att_state in ["active", "on_lunch"]
-            if st.button(
-                "🟢  Log In",
-                key="att_btn_punch_in",
-                disabled=login_btn_disabled,
-                use_container_width=True,
-            ):
-                is_v_in, v_lbl_in, es_in, ee_in = check_login_timing_variance(current_user)
-                if is_v_in:
-                    worker_login_reason_dialog(current_user, v_lbl_in, es_in, ee_in)
-                else:
-                    record_worker_login(current_user, login_remark="On Time", manual_click=True)
-                    st.session_state["attendance_recorded"] = True
-                    st.rerun()
-
-        with att_c2:
-            st.markdown('<span class="qa-tile qa-amber" style="display:none;"></span>', unsafe_allow_html=True)
-            if att_state == "on_lunch":
-                if st.button(
-                    "🍽️  End Lunch Break",
-                    key="att_btn_lunch_end",
-                    use_container_width=True,
-                ):
-                    l_out_s = att_rec.get("Lunch_Out", "-") if att_rec else "-"
-                    today_s = get_ist_now().strftime("%Y-%m-%d")
-                    l_secs = _compute_duration_seconds(
-                        today_s, l_out_s, get_ist_now().strftime("%I:%M:%S %p"), is_active=False
-                    )
-                    l_mins_now = int(l_secs // 60)
-                    if l_mins_now > MAX_LUNCH_MINUTES:
-                        worker_lunch_reason_dialog(current_user, l_mins_now)
-                    else:
-                        record_worker_lunch_break(current_user, action="end", lunch_remark="On Time")
-                        st.rerun()
+    att_c1, att_c2, att_c3 = st.columns(3, gap="small")
+    with att_c1:
+        st.markdown('<span class="qa-tile qa-blue" style="display:none;"></span>', unsafe_allow_html=True)
+        login_btn_disabled = att_state in ["active", "on_lunch"]
+        if st.button(
+            "🟢  Log In",
+            key="att_btn_punch_in",
+            disabled=login_btn_disabled,
+            use_container_width=True,
+        ):
+            is_v_in, v_lbl_in, es_in, ee_in = check_login_timing_variance(current_user)
+            if is_v_in:
+                worker_login_reason_dialog(current_user, v_lbl_in, es_in, ee_in)
             else:
-                lunch_disabled = att_state != "active"
-                if st.button(
-                    "🍽️  Lunch Break",
-                    key="att_btn_lunch_start",
-                    disabled=lunch_disabled,
-                    use_container_width=True,
-                ):
-                    record_worker_lunch_break(current_user, action="start")
-                    st.rerun()
+                record_worker_login(current_user, login_remark="On Time", manual_click=True)
+                st.session_state["attendance_recorded"] = True
+                st.rerun()
 
-        with att_c3:
-            st.markdown('<span class="qa-tile qa-crimson" style="display:none;"></span>', unsafe_allow_html=True)
-            logout_disabled = att_state not in ["active", "on_lunch"]
+    with att_c2:
+        st.markdown('<span class="qa-tile qa-amber" style="display:none;"></span>', unsafe_allow_html=True)
+        if att_state == "on_lunch":
             if st.button(
-                "🔴  Log Out",
-                key="att_btn_punch_out",
-                disabled=logout_disabled,
+                "🍽️  End Lunch Break",
+                key="att_btn_lunch_end",
                 use_container_width=True,
             ):
-                is_v_out, v_lbl_out, es_out, ee_out = check_logout_timing_variance(current_user)
-                if is_v_out:
-                    worker_logout_reason_dialog(current_user, v_lbl_out, es_out, ee_out)
+                l_out_s = att_rec.get("Lunch_Out", "-") if att_rec else "-"
+                today_s = get_ist_now().strftime("%Y-%m-%d")
+                l_secs = _compute_duration_seconds(
+                    today_s, l_out_s, get_ist_now().strftime("%I:%M:%S %p"), is_active=False
+                )
+                l_mins_now = int(l_secs // 60)
+                if l_mins_now > MAX_LUNCH_MINUTES:
+                    worker_lunch_reason_dialog(current_user, l_mins_now)
                 else:
-                    record_worker_logout(current_user, logout_remark="On Time")
+                    record_worker_lunch_break(current_user, action="end", lunch_remark="On Time")
                     st.rerun()
+        else:
+            lunch_disabled = att_state != "active"
+            if st.button(
+                "🍽️  Lunch Break",
+                key="att_btn_lunch_start",
+                disabled=lunch_disabled,
+                use_container_width=True,
+            ):
+                record_worker_lunch_break(current_user, action="start")
+                st.rerun()
+
+    with att_c3:
+        st.markdown('<span class="qa-tile qa-crimson" style="display:none;"></span>', unsafe_allow_html=True)
+        logout_disabled = att_state not in ["active", "on_lunch"]
+        if st.button(
+            "🔴  Log Out",
+            key="att_btn_punch_out",
+            disabled=logout_disabled,
+            use_container_width=True,
+        ):
+            is_v_out, v_lbl_out, es_out, ee_out = check_logout_timing_variance(current_user)
+            if is_v_out:
+                worker_logout_reason_dialog(current_user, v_lbl_out, es_out, ee_out)
+            else:
+                record_worker_logout(current_user, logout_remark="On Time")
+                st.rerun()
     notice_msg = get_admin_notice()
     if notice_msg:
         st.markdown(
