@@ -869,12 +869,7 @@ def _format_hhmm_to_12h(time_or_iso_str):
     if t_obj:
         return datetime.datetime.combine(datetime.date.today(), t_obj).strftime("%I:%M %p")
     return norm_str or raw
-    try:
-        t_obj = datetime.datetime.strptime(str(hhmm_str).strip(), "%H:%M").time()
-        return datetime.datetime.combine(datetime.date.today(), t_obj).strftime("%I:%M %p")
-    except Exception:
-        return str(hhmm_str).strip()
-
+    
 
 def check_login_timing_variance(worker_name, now_dt=None):
     now_dt = now_dt or get_ist_now()
