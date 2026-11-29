@@ -1428,7 +1428,21 @@ def is_worker_session_expired(worker_name, login_dt=None):
         return True
     elapsed_sec = (now_ist - dt_in).total_seconds()
     return elapsed_sec >= WORKER_SESSION_MAX_SECONDS
-
+def _is_worker_currently_logged_in(worker_name, login_records=None):
+    w_clean = str(worker_name or "").strip()
+    if not w_clean:
+        return False
+    recs = login_records if isinstance(login_records, dict) else load_login_tracking()
+    norm_recs = {str(k).strip().lower(): v for k, v in recs.items()}
+    info = norm_recs.get(w_clean.lower(), {})
+    if str(info.get("status", "")).strip() != "Logged In":
+        return False
+    if is_worker_session_expired(w_clean):
+        return False
+    att_state, _ = get_today_worker_attendance_state(w_clean)
+    if att_state == "logged_out":
+        return False
+    return True
 def build_attendance_summary_tables(attendance_data):
     if not attendance_data:
         return pd.DataFrame(), pd.DataFrame()
@@ -4896,6 +4910,7 @@ def admin_login_status_dialog():
     st.session_state.pop("_mem_sheets_cache", None)
     st.session_state.pop("_parsed_meta_cache", None)
     _fetch_and_process_all_sheets_cached.clear()
+
     st.info("💡 View real-time login and active status of all case workers:")
     all_workers = get_all_workers_list()
     login_records = load_login_tracking()
@@ -4906,14 +4921,12 @@ def admin_login_status_dialog():
 
     for w in all_workers:
         rec = normalized_login_records.get(w.lower(), {})
-        status = rec.get("status", "Not Logged In")
         last_time = rec.get("last_login", "-")
+        is_online = _is_worker_currently_logged_in(w, login_records)
+        status = "Logged In" if is_online else "Not Logged In"
 
         item = {"worker": w, "status": status, "time": last_time}
-        if status == "Logged In" and is_worker_session_expired(w):
-            status = "Not Logged In"
-            item["status"] = "Not Logged In"
-        if status == "Logged In":
+        if is_online:
             logged_in_list.append(item)
         else:
             not_logged_in_list.append(item)
@@ -8016,8 +8029,7 @@ elif st.session_state["role"] == "admin":
         logged_in_cnt_d = sum(
             1
             for w in all_workers_d
-            if norm_logins_d.get(w.lower(), {}).get("status") == "Logged In"
-            and not is_worker_session_expired(w)
+            if _is_worker_currently_logged_in(w, login_recs_d)
         )
 
         st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
