@@ -826,8 +826,12 @@ def get_worker_shift_schedule(worker_name):
             if t_e:
                 default_end = t_e.strftime("%H:%M")
         elif k.lower() == f"shift_{w_low}":
-            s_raw = _normalize_time_ist(str(r.get("Value1", "")).strip())
-            e_raw = _normalize_time_ist(str(r.get("Value2", "")).strip())
+            v1_raw = str(r.get("Value1", "")).strip()
+            v2_raw = str(r.get("Value2", "")).strip()
+            if v1_raw.upper() == "EXTRA_WORK":
+                return "EXTRA_WORK", (v2_raw or "Extra Work"), True
+            s_raw = _normalize_time_ist(v1_raw)
+            e_raw = _normalize_time_ist(v2_raw)
             t_s = _parse_time_12_or_24(s_raw)
             t_e = _parse_time_12_or_24(e_raw)
             s_v = t_s.strftime("%H:%M") if t_s else default_start
@@ -843,8 +847,12 @@ def save_worker_shift_schedule(worker_name, start_hhmm, end_hhmm):
         if str(worker_name).strip().lower() == "all (default)"
         else f"shift_{str(worker_name).strip().lower()}"
     )
-    s_clean = str(start_hhmm).strip()[:5]
-    e_clean = str(end_hhmm).strip()[:5]
+    if str(start_hhmm).strip().upper() == "EXTRA_WORK":
+        s_clean = "EXTRA_WORK"
+        e_clean = str(end_hhmm).strip() or "Extra Work"
+    else:
+        s_clean = str(start_hhmm).strip()[:5]
+        e_clean = str(end_hhmm).strip()[:5]
     updated = False
     for r in rows:
         if str(r.get("Key", "")).strip().lower() == target_key:
@@ -864,14 +872,61 @@ def _format_hhmm_to_12h(time_or_iso_str):
     raw = str(time_or_iso_str or "").strip()
     if not raw or raw == "-":
         return "-"
+    if raw.upper() == "EXTRA_WORK":
+        return "Extra Work"
     norm_str = _normalize_time_ist(raw)
     t_obj = _parse_time_12_or_24(norm_str) or _parse_time_12_or_24(raw)
     if t_obj:
         return datetime.datetime.combine(datetime.date.today(), t_obj).strftime("%I:%M %p")
     return norm_str or raw
-    
+
 
 def check_login_timing_variance(worker_name, now_dt=None):
+    now_dt = now_dt or get_ist_now()
+    exp_start_str, exp_end_str, _ = get_worker_shift_schedule(worker_name)
+    if str(exp_start_str).strip().upper() == "EXTRA_WORK":
+        purpose_lbl = str(exp_end_str).strip() or "Extra Work"
+        return False, f"Extra Work ({purpose_lbl})", "EXTRA_WORK", purpose_lbl
+    try:
+        st_t = datetime.datetime.strptime(exp_start_str, "%H:%M").time()
+        exp_dt = datetime.datetime.combine(now_dt.date(), st_t)
+        diff_mins = int((now_dt - exp_dt).total_seconds() // 60)
+    except Exception:
+        diff_mins = 0
+
+    abs_diff = abs(diff_mins)
+    if abs_diff < REASON_THRESHOLD_MINUTES:
+        if abs_diff <= SHIFT_GRACE_MINUTES:
+            return False, "On Time", exp_start_str, exp_end_str
+        return False, f"Within Grace ({diff_mins:+d} mins)", exp_start_str, exp_end_str
+
+    if diff_mins >= REASON_THRESHOLD_MINUTES:
+        return True, f"Late Login (+{diff_mins} mins)", exp_start_str, exp_end_str
+    return True, f"Early Login ({abs_diff} mins early)", exp_start_str, exp_end_str
+
+
+def check_logout_timing_variance(worker_name, now_dt=None):
+    now_dt = now_dt or get_ist_now()
+    exp_start_str, exp_end_str, _ = get_worker_shift_schedule(worker_name)
+    if str(exp_start_str).strip().upper() == "EXTRA_WORK":
+        purpose_lbl = str(exp_end_str).strip() or "Extra Work"
+        return False, f"Extra Work ({purpose_lbl})", "EXTRA_WORK", purpose_lbl
+    try:
+        end_t = datetime.datetime.strptime(exp_end_str, "%H:%M").time()
+        exp_dt = datetime.datetime.combine(now_dt.date(), end_t)
+        diff_mins = int((now_dt - exp_dt).total_seconds() // 60)
+    except Exception:
+        diff_mins = 0
+
+    abs_diff = abs(diff_mins)
+    if abs_diff < REASON_THRESHOLD_MINUTES:
+        if abs_diff <= SHIFT_GRACE_MINUTES:
+            return False, "On Time", exp_start_str, exp_end_str
+        return False, f"Within Grace ({diff_mins:+d} mins)", exp_start_str, exp_end_str
+
+    if diff_mins <= -REASON_THRESHOLD_MINUTES:
+        return True, f"Early Logout ({abs_diff} mins early)", exp_start_str, exp_end_str
+    return True, f"Late / Extra Time Logout (+{diff_mins} mins)", exp_start_str, exp_end_str
     now_dt = now_dt or get_ist_now()
     exp_start_str, exp_end_str, _ = get_worker_shift_schedule(worker_name)
     try:
@@ -4978,7 +5033,7 @@ def worker_attendance_report_dialog(worker_name):
     w_clean = str(worker_name or "").strip()
     w_low = w_clean.lower()
     st.info(
-        f"👷 **Case Worker:** `{w_clean}` — Mee daily Log In, Lunch Break, Log Out timings, work hours, mariyu reasons ikkada chudochu:"
+        f"👷 **Case Worker:** `{w_clean}` — Mee Day-Wise work hours, Overall total hours, Log In, Lunch Break, Log Out timings & reasons ikkada clear ga chudochu:"
     )
 
     all_att = load_attendance()
@@ -4992,6 +5047,24 @@ def worker_attendance_report_dialog(worker_name):
         return
 
     df_my_day, df_my_overall = build_attendance_summary_tables(my_att)
+    if not df_my_day.empty:
+        df_my_day = df_my_day.iloc[::-1].reset_index(drop=True)
+        df_my_day.index = range(1, len(df_my_day) + 1)
+
+    df_my_overall_clean = pd.DataFrame()
+    if not df_my_overall.empty:
+        df_my_overall_clean = df_my_overall[
+            df_my_overall["Worker"].astype(str).str.lower() == w_low
+        ].copy()
+        if not df_my_overall_clean.empty:
+            df_my_overall_clean.index = range(1, len(df_my_overall_clean) + 1)
+            r0 = df_my_overall_clean.iloc[0]
+            st.success(
+                f"⏱️ **Overall Worked Hours:** `{r0['Total_Duration']}` ({r0['Total_Hours']} hrs) &nbsp;|&nbsp; "
+                f"📅 **Days Worked:** `{r0['Days_Worked']}` &nbsp;|&nbsp; "
+                f"🔢 **Total Sessions:** `{r0['Total_Sessions']}`"
+            )
+
     display_cols = [
         "Date",
         "Login_Time",
@@ -5012,23 +5085,20 @@ def worker_attendance_report_dialog(worker_name):
     ])
     df_my_logs.index = range(1, len(df_my_logs) + 1)
 
-    if not df_my_overall.empty:
-        my_row = df_my_overall[df_my_overall["Worker"].astype(str).str.lower() == w_low]
-        if not my_row.empty:
-            r0 = my_row.iloc[0]
-            st.success(
-                f"⏱️ Total Worked Hours: **{r0['Total_Duration']}** ({r0['Total_Hours']} hrs) | "
-                f"Days Worked: **{r0['Days_Worked']}** | Total Sessions: **{r0['Total_Sessions']}**"
-            )
-
-    t1, t2 = st.tabs([
-        "🕒 Daily Log In / Lunch / Log Out & Reasons",
-        "📅 Day-wise Total Hours",
+    t_day, t_ov, t_logs = st.tabs([
+        "📅 Day-Wise Summary",
+        "📈 Overall Total Summary",
+        "🕒 Detailed Sessions (Log In / Lunch / Log Out)",
     ])
-    with t1:
-        st.dataframe(df_my_logs, use_container_width=True)
-    with t2:
+    with t_day:
+        st.markdown("#### 📅 Day-Wise Work Hours & Sessions")
         st.dataframe(df_my_day, use_container_width=True)
+    with t_ov:
+        st.markdown("#### 📈 Overall Attendance & Total Hours Summary")
+        st.dataframe(df_my_overall_clean, use_container_width=True)
+    with t_logs:
+        st.markdown("#### 🕒 All Sessions — Log In, Lunch Break, Log Out & Remarks")
+        st.dataframe(df_my_logs, use_container_width=True)
 
 @st.dialog("📊 Case Worker Attendance, Timings & Reasons Report", width="large")
 def admin_attendance_dialog():
@@ -8370,97 +8440,139 @@ else:
     lunch_out_disp = att_rec.get("Lunch_Out", "-") if att_rec else "-"
     lunch_in_disp = att_rec.get("Lunch_In", "-") if att_rec else "-"
     out_t_disp = att_rec.get("Logout_Time", "-") if att_rec else "-"
+
     exp_s_w, exp_e_w, has_custom_shift = get_worker_shift_schedule(current_user)
+    is_extra_work_mode = str(exp_s_w).strip().upper() == "EXTRA_WORK"
 
-    try:
-        def_from_t = datetime.datetime.strptime(exp_s_w, "%H:%M").time()
-    except Exception:
-        def_from_t = datetime.time(10, 0)
-    try:
-        def_to_t = datetime.datetime.strptime(exp_e_w, "%H:%M").time()
-    except Exception:
-        def_to_t = datetime.time(19, 0)
+    if is_extra_work_mode:
+        shift_header_disp = f"Extra Work — {exp_e_w}"
+        expander_title_txt = f"⚡ Work Mode: Extra Work ({exp_e_w}) | Click to Switch Shift / Extra Work"
+    else:
+        from_12h = _format_hhmm_to_12h(exp_s_w)
+        to_12h = _format_hhmm_to_12h(exp_e_w)
+        shift_header_disp = f"Shift: {from_12h} – {to_12h}"
+        expander_title_txt = f"🕒 Shift Time ({from_12h} — {to_12h}) | 30+ mins diff = Reason Mandatory"
 
-    
+    # Duty ayipoyaka (logged_out) malli login ayinappudu mode selector auto-open avuthundi
+    auto_expand_shift = (not has_custom_shift) or (att_state == "logged_out")
 
-    
-    exp_s_w, exp_e_w, has_custom_shift = get_worker_shift_schedule(current_user)
-    from_12h = _format_hhmm_to_12h(exp_s_w)
-    to_12h = _format_hhmm_to_12h(exp_e_w)
-
-    try:
-        def_from_t = datetime.datetime.strptime(exp_s_w[:5], "%H:%M").time()
-    except Exception:
-        def_from_t = datetime.time(10, 0)
-    try:
-        def_to_t = datetime.datetime.strptime(exp_e_w[:5], "%H:%M").time()
-    except Exception:
-        def_to_t = datetime.time(19, 0)
-
-    with st.expander(
-        f"🕒 Shift Time ({from_12h} — {to_12h}) | 30+ mins diff = Reason Mandatory",
-        expanded=(not has_custom_shift),
-    ):
-        time_slots_12h = [
-            f"{h:02d}:{m:02d} {ampm}"
-            for ampm in ["AM", "PM"]
-            for h in ([12] + list(range(1, 12)))
-            for m in (0, 15, 30, 45)
-        ]
-
-        def _to_12h_slot(hhmm_str):
-            t_o = _parse_time_12_or_24(hhmm_str)
-            if not t_o:
-                return "07:00 PM"
-            dt_tmp = datetime.datetime.combine(datetime.date.today(), t_o)
-            rounded_m = (dt_tmp.minute // 15) * 15
-            dt_r = dt_tmp.replace(minute=rounded_m, second=0, microsecond=0)
-            cand = dt_r.strftime("%I:%M %p")
-            return cand if cand in time_slots_12h else "07:00 PM"
-
-        def _slot_to_24h(slot_12h):
-            try:
-                dt_p = datetime.datetime.strptime(slot_12h, "%I:%M %p")
-                return dt_p.strftime("%H:%M")
-            except Exception:
-                return "19:00"
-
-        cur_from_slot = _to_12h_slot(exp_s_w)
-        cur_to_slot = _to_12h_slot(exp_e_w)
-
-        sh_c1, sh_c2, sh_c3 = st.columns([1.4, 1.4, 1.2], gap="small")
-        with sh_c1:
-            picked_from_slot = st.selectbox(
-                "From Time (Login — AM / PM)",
-                options=time_slots_12h,
-                index=time_slots_12h.index(cur_from_slot),
-                key="w_shift_from_slot",
+    with st.expander(expander_title_txt, expanded=auto_expand_shift):
+        if att_state == "logged_out":
+            st.info(
+                "ℹ️ Mee mundu duty **Log Out** ayipoyindi. Kotha session / **Extra Work** start cheyadaniki kindha Shift Time leda Extra Work Purpose select chesi **🟢 Log In** click cheyandi:"
             )
-        with sh_c2:
-            picked_to_slot = st.selectbox(
-                "To Time (Logout — AM / PM)",
-                options=time_slots_12h,
-                index=time_slots_12h.index(cur_to_slot),
-                key="w_shift_to_slot",
-            )
-        with sh_c3:
-            st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-            if st.button("💾 Save Shift Time", key="w_save_shift_btn", type="primary", use_container_width=True):
-                save_worker_shift_schedule(
-                    current_user,
-                    _slot_to_24h(picked_from_slot),
-                    _slot_to_24h(picked_to_slot),
+
+        work_mode_choice = st.radio(
+            "Select Work Schedule Type:",
+            options=["🕒 Regular Shift (From – To Time)", "⚡ Extra Work / Overtime (Select Purpose)"],
+            index=1 if is_extra_work_mode else 0,
+            horizontal=True,
+            key="w_work_mode_radio",
+        )
+
+        if work_mode_choice.startswith("🕒"):
+            time_slots_12h = [
+                f"{h:02d}:{m:02d} {ampm}"
+                for ampm in ["AM", "PM"]
+                for h in ([12] + list(range(1, 12)))
+                for m in (0, 15, 30, 45)
+            ]
+
+            def _to_12h_slot(hhmm_str):
+                t_o = _parse_time_12_or_24(hhmm_str)
+                if not t_o:
+                    return "07:00 PM"
+                dt_tmp = datetime.datetime.combine(datetime.date.today(), t_o)
+                rounded_m = (dt_tmp.minute // 15) * 15
+                dt_r = dt_tmp.replace(minute=rounded_m, second=0, microsecond=0)
+                cand = dt_r.strftime("%I:%M %p")
+                return cand if cand in time_slots_12h else "07:00 PM"
+
+            def _slot_to_24h(slot_12h):
+                try:
+                    dt_p = datetime.datetime.strptime(slot_12h, "%I:%M %p")
+                    return dt_p.strftime("%H:%M")
+                except Exception:
+                    return "19:00"
+
+            cur_from_slot = _to_12h_slot(exp_s_w if not is_extra_work_mode else "19:00")
+            cur_to_slot = _to_12h_slot(exp_e_w if not is_extra_work_mode else "23:00")
+
+            sh_c1, sh_c2, sh_c3 = st.columns([1.4, 1.4, 1.2], gap="small")
+            with sh_c1:
+                picked_from_slot = st.selectbox(
+                    "From Time (Login — AM / PM)",
+                    options=time_slots_12h,
+                    index=time_slots_12h.index(cur_from_slot),
+                    key="w_shift_from_slot",
                 )
-                st.success(f"✅ Shift saved: **{picked_from_slot}** to **{picked_to_slot}**")
-                st.rerun()
+            with sh_c2:
+                picked_to_slot = st.selectbox(
+                    "To Time (Logout — AM / PM)",
+                    options=time_slots_12h,
+                    index=time_slots_12h.index(cur_to_slot),
+                    key="w_shift_to_slot",
+                )
+            with sh_c3:
+                st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+                if st.button("💾 Save Shift Time", key="w_save_shift_btn", type="primary", use_container_width=True):
+                    save_worker_shift_schedule(
+                        current_user,
+                        _slot_to_24h(picked_from_slot),
+                        _slot_to_24h(picked_to_slot),
+                    )
+                    st.success(f"✅ Shift saved: **{picked_from_slot}** to **{picked_to_slot}**")
+                    st.rerun()
+        else:
+            extra_purpose_opts = [
+                "Urgent DS-160 / Application Filing",
+                "Visa Slot Booking / Reschedule",
+                "Pending Cases Clearance",
+                "Client Follow-up / Document Verification",
+                "Other Extra Work",
+            ]
+            curr_purpose_val = exp_e_w if is_extra_work_mode else extra_purpose_opts[0]
+            def_p_idx = (
+                extra_purpose_opts.index(curr_purpose_val)
+                if curr_purpose_val in extra_purpose_opts
+                else len(extra_purpose_opts) - 1
+            )
+
+            ex_c1, ex_c2, ex_c3 = st.columns([1.5, 1.5, 1.0], gap="small")
+            with ex_c1:
+                sel_extra_purpose = st.selectbox(
+                    "Extra Work Purpose",
+                    options=extra_purpose_opts,
+                    index=def_p_idx,
+                    key="w_extra_work_purpose_sel",
+                )
+            with ex_c2:
+                custom_extra_note = st.text_input(
+                    "Extra Work Details / Note (Optional)",
+                    value="" if curr_purpose_val in extra_purpose_opts else curr_purpose_val,
+                    placeholder="e.g., Night slot monitoring / US shift support...",
+                    key="w_extra_work_custom_note",
+                )
+            with ex_c3:
+                st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+                if st.button("💾 Save Extra Work", key="w_save_extra_btn", type="primary", use_container_width=True):
+                    final_purpose = (
+                        custom_extra_note.strip()
+                        if custom_extra_note.strip()
+                        else sel_extra_purpose
+                    )
+                    save_worker_shift_schedule(current_user, "EXTRA_WORK", final_purpose)
+                    st.success(f"✅ Extra Work purpose saved: **{final_purpose}**")
+                    st.rerun()
+
     st.markdown(
         f"""
-        <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:5px solid #0284c7;
+        <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:5px solid {'#7c3aed' if is_extra_work_mode else '#0284c7'};
                     border-radius:10px; padding:10px 16px; margin:6px 0 8px 0;
                     display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
             <div style="font-weight:800; color:#0f172a; font-size:13.5px;">
                 🕒 Daily Attendance &nbsp;|&nbsp;
-                <span style="color:#0284c7; font-weight:700;">Shift: {from_12h} – {to_12h}</span>
+                <span style="color:{'#7c3aed' if is_extra_work_mode else '#0284c7'}; font-weight:700;">{shift_header_disp}</span>
             </div>
             <div style="font-size:12.5px; font-weight:700; color:#1e293b;">
                 🟢 Log In: <code>{in_t_disp}</code> &nbsp;|&nbsp;
@@ -8471,6 +8583,7 @@ else:
         """,
         unsafe_allow_html=True,
     )
+
     att_c1, att_c2, att_c3, att_c4 = st.columns(4, gap="small")
     with att_c1:
         st.markdown('<span class="qa-tile qa-blue" style="display:none;"></span>', unsafe_allow_html=True)
@@ -8485,7 +8598,8 @@ else:
             if is_v_in:
                 worker_login_reason_dialog(current_user, v_lbl_in, es_in, ee_in)
             else:
-                record_worker_login(current_user, login_remark="On Time", manual_click=True)
+                auto_in_rem = f"Extra Work: {ee_in}" if es_in == "EXTRA_WORK" else "On Time"
+                record_worker_login(current_user, login_remark=auto_in_rem, manual_click=True)
                 st.session_state["attendance_recorded"] = True
                 st.rerun()
 
@@ -8532,7 +8646,8 @@ else:
             if is_v_out:
                 worker_logout_reason_dialog(current_user, v_lbl_out, es_out, ee_out)
             else:
-                record_worker_logout(current_user, logout_remark="On Time")
+                auto_out_rem = f"Extra Work: {ee_out}" if es_out == "EXTRA_WORK" else "On Time"
+                record_worker_logout(current_user, logout_remark=auto_out_rem)
                 st.rerun()
 
     with att_c4:
