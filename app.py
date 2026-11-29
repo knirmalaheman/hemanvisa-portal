@@ -8328,24 +8328,7 @@ else:
 
     
 
-    st.markdown(
-        f"""
-        <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:5px solid #0284c7;
-                    border-radius:10px; padding:10px 16px; margin:6px 0 8px 0;
-                    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
-            <div style="font-weight:800; color:#0f172a; font-size:13.5px;">
-                🕒 Daily Attendance &nbsp;|&nbsp;
-                <span style="color:#475569; font-weight:600;">Shift: {_format_hhmm_to_12h(exp_s_w)} – {_format_hhmm_to_12h(exp_e_w)}</span>
-            </div>
-            <div style="font-size:12.5px; font-weight:700; color:#1e293b;">
-                🟢 Log In: <code>{in_t_disp}</code> &nbsp;|&nbsp;
-                🍽️ Lunch: <code>{lunch_out_disp}</code> → <code>{lunch_in_disp}</code> &nbsp;|&nbsp;
-                🔴 Log Out: <code>{out_t_disp}</code>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
+    
     exp_s_w, exp_e_w, has_custom_shift = get_worker_shift_schedule(current_user)
     from_12h = _format_hhmm_to_12h(exp_s_w)
     to_12h = _format_hhmm_to_12h(exp_e_w)
