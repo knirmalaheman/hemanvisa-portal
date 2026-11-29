@@ -6672,6 +6672,7 @@ elif st.session_state["role"] == "admin":
             1
             for w in all_workers_d
             if norm_logins_d.get(w.lower(), {}).get("status") == "Logged In"
+            and not is_worker_session_expired(w)
         )
 
         st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
