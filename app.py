@@ -28,6 +28,29 @@ PDF_BASE_DIR = "uploaded_appointment_pdfs"
 LOGO_FILES = ["logo.jpg", "logo.png", "logo.jpeg", "pngTShirtPrintCricket.jpg"]
 WORKER_SESSION_MAX_HOURS = 10
 WORKER_SESSION_MAX_SECONDS = WORKER_SESSION_MAX_HOURS * 3600
+DS160_STATUS_OPTIONS = [
+    "",
+    "Application started",
+    "Partially Filled",
+    "Sent for review",
+    "Ready to submit",
+    "Submitted",
+]
+
+VISA_ELIGIBILITY_OPTIONS = [
+    "",
+    "IWP - Dropbox",
+    "Normal - Regular Appointment",
+]
+
+
+def _match_dropdown_col_type(col_name):
+    c_norm = re.sub(r"[^a-z0-9]", "", str(col_name).strip().lower())
+    if "ds160" in c_norm and "status" in c_norm:
+        return "ds160_status"
+    if "visa" in c_norm and ("eligib" in c_norm or "eligeib" in c_norm):
+        return "visa_eligibility"
+    return None
 SYSTEM_SHEETS = {
     "App_Logins",
     "App_Attendance",
@@ -3891,6 +3914,30 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                             key=f"popup_worker_select_{row_idx}",
                         )
                         updated_values[login_c] = selected_worker
+                    elif _match_dropdown_col_type(col_name) == "ds160_status":
+                        curr_ds_val = str(row_data[col_name]).strip()
+                        ds_opts = list(DS160_STATUS_OPTIONS)
+                        if curr_ds_val and curr_ds_val not in ds_opts:
+                            ds_opts.append(curr_ds_val)
+                        ds_idx = ds_opts.index(curr_ds_val) if curr_ds_val in ds_opts else 0
+                        updated_values[col_name] = st.selectbox(
+                            f"{col_name}",
+                            options=ds_opts,
+                            index=ds_idx,
+                            key=f"popup_ds160_status_{row_idx}_{col_name}",
+                        )
+                    elif _match_dropdown_col_type(col_name) == "visa_eligibility":
+                        curr_ve_val = str(row_data[col_name]).strip()
+                        ve_opts = list(VISA_ELIGIBILITY_OPTIONS)
+                        if curr_ve_val and curr_ve_val not in ve_opts:
+                            ve_opts.append(curr_ve_val)
+                        ve_idx = ve_opts.index(curr_ve_val) if curr_ve_val in ve_opts else 0
+                        updated_values[col_name] = st.selectbox(
+                            f"{col_name}",
+                            options=ve_opts,
+                            index=ve_idx,
+                            key=f"popup_visa_elig_{row_idx}_{col_name}",
+                        )
                     else:
                         c_lower = col_name.lower()
                         if "date" in c_lower and "prefer" not in c_lower:
@@ -5617,6 +5664,18 @@ def add_case_dialog(worker_name):
                     f"{col_name} (Visa Type)",
                     options=visa_type_options,
                     key=f"add_visa_{col_name}",
+                )
+            elif _match_dropdown_col_type(col_name) == "ds160_status":
+                form_data[col_name] = st.selectbox(
+                    f"{col_name}",
+                    options=DS160_STATUS_OPTIONS,
+                    key=f"add_ds160_status_{col_name}",
+                )
+            elif _match_dropdown_col_type(col_name) == "visa_eligibility":
+                form_data[col_name] = st.selectbox(
+                    f"{col_name}",
+                    options=VISA_ELIGIBILITY_OPTIONS,
+                    key=f"add_visa_elig_{col_name}",
                 )
             elif "date" in c_lower and "prefer" not in c_lower:
                 sel_date = st.date_input(
