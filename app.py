@@ -1118,8 +1118,8 @@ def load_attendance():
             l_out = _normalize_time_ist(r.get("Lunch_Out", "-"))
             l_in = _normalize_time_ist(r.get("Lunch_In", "-"))
             lo_clean = _normalize_time_ist(r.get("Logout_Time", "-"))
-            exp_in = str(r.get("Expected_Login", "")).strip() or "-"
-            exp_out = str(r.get("Expected_Logout", "")).strip() or "-"
+            exp_in = format_unified_time(r.get("Expected_Login", "-"))
+            exp_out = format_unified_time(r.get("Expected_Logout", "-"))
             l_rem = str(r.get("Login_Remark", "")).strip() or "-"
             lunch_rem = str(r.get("Lunch_Remark", "")).strip() or "-"
             lo_rem = str(r.get("Logout_Remark", "")).strip() or "-"
@@ -1196,8 +1196,8 @@ def _build_attendance_df(att_list):
             l_out = _normalize_time_ist(item.get("Lunch_Out", "-"))
             l_in = _normalize_time_ist(item.get("Lunch_In", "-"))
             lo_clean = _normalize_time_ist(item.get("Logout_Time", "-"))
-            exp_in = str(item.get("Expected_Login", "-")).strip() or "-"
-            exp_out = str(item.get("Expected_Logout", "-")).strip() or "-"
+            exp_in = format_unified_time(item.get("Expected_Login", "-"))
+            exp_out = format_unified_time(item.get("Expected_Logout", "-"))
             l_rem = str(item.get("Login_Remark", "-")).strip() or "-"
             lunch_rem = str(item.get("Lunch_Remark", "-")).strip() or "-"
             lo_rem = str(item.get("Logout_Remark", "-")).strip() or "-"
@@ -5295,9 +5295,12 @@ def admin_attendance_dialog():
             {k: v for k, v in r.items() if not str(k).startswith("_")}
             for r in reversed(filtered_att)
         ])
+        
         if not df_att_f.empty:
             df_att_f.index = range(1, len(df_att_f) + 1)
-
+            for exp_c in ("Expected_Login", "Expected_Logout"):
+                if exp_c in df_att_f.columns:
+                    df_att_f[exp_c] = df_att_f[exp_c].apply(format_unified_time)
         if not df_overall_f.empty:
             ov_last = df_overall_f.iloc[-1]
             st.success(
