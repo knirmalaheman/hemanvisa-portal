@@ -6422,18 +6422,7 @@ if not st.session_state["logged_in"]:
                             st.query_params["role"] = "admin"
                             st.query_params["active_sheet"] = _act_now
                             st.rerun()
-                                st.session_state["attendance_recorded"] = True
-                                st.session_state["_just_logged_in"] = True
-                                st.query_params.clear()
-                                st.query_params["logged_in"] = "true"
-                                st.query_params["username"] = (
-                                    actual_matched_username
-                                )
-                                st.query_params["role"] = "worker"
-                                st.query_params["active_sheet"] = (
-                                    default_act_sheet
-                                )
-                                st.rerun()
+                                
                             else:
                                 st.error("❌ Incorrect Username or Password!")
 
