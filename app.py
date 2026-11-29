@@ -4893,6 +4893,9 @@ def admin_notice_dialog():
 
 @st.dialog("👥 Case Worker Login Status", width="large")
 def admin_login_status_dialog():
+    st.session_state.pop("_mem_sheets_cache", None)
+    st.session_state.pop("_parsed_meta_cache", None)
+    _fetch_and_process_all_sheets_cached.clear()
     st.info("💡 View real-time login and active status of all case workers:")
     all_workers = get_all_workers_list()
     login_records = load_login_tracking()
@@ -8482,6 +8485,9 @@ else:
     with w_top3:
         st.markdown('<span class="ctrl-btn-logout" style="display:none;"></span>', unsafe_allow_html=True)
         if st.button("🚪 Logout", key="worker_logout"):
+            w_logout_name = st.session_state.get("username", "") or qp.get("username", "")
+            if w_logout_name:
+                record_worker_logout(w_logout_name)
             st.query_params.clear()
             st.session_state["logged_in"] = False
             st.session_state["username"] = ""
