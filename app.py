@@ -6005,56 +6005,6 @@ def _decode_file_b64_payload(path_or_b64):
     return None, ""
 
 
-def _sanitize_case_folder_name(case_id_or_name):
-    raw = str(case_id_or_name or "").strip()
-    if not raw or raw == "-":
-        return "General_Case"
-    cleaned = re.sub(r'[\\/:*?"<>|]+', "_", raw)
-    cleaned = re.sub(r"\s+", "_", cleaned).strip("._ ")
-    return cleaned if cleaned else "General_Case"
-
-
-def _delete_worker_attachment_record(target_msg_id, file_path_to_del):
-    latest_msgs = list(load_messages())
-    updated_msgs = []
-    removed_any = False
-
-    for m in latest_msgs:
-        if str(m.get("Msg_ID", "")).strip() == str(target_msg_id).strip():
-            m_copy = dict(m)
-            raw_paths = [x.strip() for x in str(m_copy.get("Attachment_Path", "")).split(" || ") if x.strip()]
-            raw_names = [x.strip() for x in str(m_copy.get("Attachment_Name", "")).split(" || ") if x.strip()]
-
-            kept_paths = []
-            kept_names = []
-            for idx_p, p_item in enumerate(raw_paths):
-                n_item = raw_names[idx_p] if idx_p < len(raw_names) else os.path.basename(p_item)
-                if p_item == file_path_to_del:
-                    removed_any = True
-                    if os.path.exists(p_item) and os.path.isfile(p_item):
-                        try:
-                            os.remove(p_item)
-                            parent_dir = os.path.dirname(p_item)
-                            if os.path.isdir(parent_dir) and not os.listdir(parent_dir):
-                                os.rmdir(parent_dir)
-                        except Exception:
-                            pass
-                else:
-                    kept_paths.append(p_item)
-                    kept_names.append(n_item)
-
-            m_copy["Attachment_Path"] = " || ".join(kept_paths)
-            m_copy["Attachment_Name"] = " || ".join(kept_names)
-
-            if not kept_paths and str(m_copy.get("Message", "")).strip().startswith("📎 Sent "):
-                continue
-            updated_msgs.append(m_copy)
-        else:
-            updated_msgs.append(m)
-
-    if removed_any:
-        save_messages(updated_msgs)
-    return removed_any
 
 
 def _sanitize_case_folder_name(case_id_or_name):
