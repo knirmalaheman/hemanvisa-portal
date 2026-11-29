@@ -7326,48 +7326,30 @@ if not st.session_state["logged_in"]:
                                                 logged_in_success = True
                                                 actual_matched_username = db_user
                                                 break
-                                if logged_in_success:
-                                    break
-
-                            is_var_in, var_lbl_in, exp_s_in, exp_e_in = check_login_timing_variance(actual_matched_username)
-        st.session_state["logged_in"] = True
-        st.session_state["username"] = actual_matched_username
-        st.session_state["role"] = "worker"
-        st.session_state["_just_logged_in"] = True
-        st.query_params.clear()
-        st.query_params["logged_in"] = "true"
-        st.query_params["username"] = actual_matched_username
-        st.query_params["role"] = "worker"
-        if is_var_in:
-            st.session_state["pending_login_reason"] = {
-                "worker": actual_matched_username,
-                "var_label": var_lbl_in,
-                "exp_s": exp_s_in,
-                "exp_e": exp_e_in,
-            }
-            record_worker_login(actual_matched_username, login_remark="Pending reason entry...")
+        if logged_in_success:
+            is_var_in, var_lbl_in, exp_s_in, exp_e_in = check_login_timing_variance(actual_matched_username)
+            st.session_state["logged_in"] = True
+            st.session_state["username"] = actual_matched_username
+            st.session_state["role"] = "worker"
+            st.session_state["_just_logged_in"] = True
+            st.query_params.clear()
+            st.query_params["logged_in"] = "true"
+            st.query_params["username"] = actual_matched_username
+            st.query_params["role"] = "worker"
+            if is_var_in:
+                st.session_state["pending_login_reason"] = {
+                    "worker": actual_matched_username,
+                    "var_label": var_lbl_in,
+                    "exp_s": exp_s_in,
+                    "exp_e": exp_e_in,
+                }
+                record_worker_login(actual_matched_username, login_remark="Pending reason entry...")
+            else:
+                record_worker_login(actual_matched_username, login_remark="On Time")
+            st.session_state["attendance_recorded"] = True
+            st.rerun()
         else:
-            record_worker_login(actual_matched_username, login_remark="On Time")
-        st.session_state["attendance_recorded"] = True
-        st.rerun()
-                            if u_in.lower() == admin_u.lower() and p_in == admin_p:
-                                _sheets_now = get_sheet_names()
-                                _act_now = get_default_active_sheet(_sheets_now)
-                                st.session_state["logged_in"] = True
-                                st.session_state["username"] = admin_u
-                                st.session_state["role"] = "admin"
-                                st.session_state["active_sheet"] = _act_now
-                                st.session_state["dash_sheet"] = _act_now
-                                st.session_state["records_sheet"] = _act_now
-                                st.session_state["admin_active_view"] = "dashboard"
-                                st.query_params.clear()
-                                st.query_params["logged_in"] = "true"
-                                st.query_params["username"] = admin_u
-                                st.query_params["role"] = "admin"
-                                st.query_params["active_sheet"] = _act_now
-                                st.rerun()
-                            else:
-                                st.error("❌ Incorrect Username or Password!")
+            st.error("❌ Incorrect Username or Password!")
 
 elif st.session_state["role"] == "admin":
     all_sheets_map = load_all_sheets_cached(_get_file_mtime())
