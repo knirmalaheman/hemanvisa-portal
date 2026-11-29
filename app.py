@@ -6180,6 +6180,12 @@ def internal_messages_dialog(current_user, role="worker"):
     sender_low = sender_label.lower()
     role_tag = str(role).strip().lower()
 
+    # Ensure unique form/widget keys per dialog opening so duplicate form keys never collide
+    dialog_token_key = f"_msg_dlg_token_{role_tag}_{sender_low}"
+    if dialog_token_key not in st.session_state:
+        st.session_state[dialog_token_key] = int(time.time() * 1000000) % 1000000000
+    dlg_tok = st.session_state[dialog_token_key]
+
     all_workers = get_all_workers_list()
     if role == "admin":
         recipient_options = ["All Workers"] + [w for w in all_workers if str(w).lower() != "admin"]
@@ -6208,29 +6214,29 @@ def internal_messages_dialog(current_user, role="worker"):
         tab_all_chats = None
 
     with tab_send:
-        form_key_unique = f"internal_send_msg_form_{role_tag}_{sender_low}"
+        form_key_unique = f"internal_send_msg_form_{role_tag}_{sender_low}_{dlg_tok}"
         with st.form(form_key_unique, clear_on_submit=True):
             to_user = st.selectbox(
                 "👤 Select Recipient (Admin / Case Worker):",
                 options=recipient_options,
-                key=f"msg_to_user_{role_tag}_{sender_low}",
+                key=f"msg_to_user_{role_tag}_{sender_low}_{dlg_tok}",
             )
             ref_case_id = st.text_input(
                 "🆔 Case ID / Case Username (Optional):",
                 placeholder="e.g., HM1025 or applicant username",
-                key=f"msg_case_id_{role_tag}_{sender_low}",
+                key=f"msg_case_id_{role_tag}_{sender_low}_{dlg_tok}",
             )
             uploaded_attachments = st.file_uploader(
                 "📎 Attach Multiple Screenshots or PDFs (PNG, JPG, JPEG, WEBP, PDF):",
                 type=["png", "jpg", "jpeg", "webp", "pdf"],
                 accept_multiple_files=True,
-                key=f"msg_files_up_{role_tag}_{sender_low}",
+                key=f"msg_files_up_{role_tag}_{sender_low}_{dlg_tok}",
             )
             msg_body = st.text_area(
                 "✍️ Message / Note (Optional if files are attached):",
                 placeholder="Type details about screenshots / PDFs or message here...",
                 height=110,
-                key=f"msg_body_txt_{role_tag}_{sender_low}",
+                key=f"msg_body_txt_{role_tag}_{sender_low}_{dlg_tok}",
             )
             if st.form_submit_button("🚀 Send to Admin / Recipient", type="primary", use_container_width=True):
                 if not msg_body.strip() and not uploaded_attachments:
@@ -6262,6 +6268,7 @@ def internal_messages_dialog(current_user, role="worker"):
                     }
                     latest_msgs.append(new_msg)
                     save_messages(latest_msgs)
+                    st.session_state[dialog_token_key] = int(time.time() * 1000000) % 1000000000
                     st.success(f"✅ Sent successfully to **{to_user}**!")
                     st.rerun()
 
@@ -6277,7 +6284,7 @@ def internal_messages_dialog(current_user, role="worker"):
         if not inbox_msgs:
             st.info("No received messages or files in your inbox.")
         else:
-            if st.button("✅ Mark All as Read", key=f"mark_all_read_{role_tag}_{sender_low}", use_container_width=True):
+            if st.button("✅ Mark All as Read", key=f"mark_all_read_{role_tag}_{sender_low}_{dlg_tok}", use_container_width=True):
                 updated_msgs = [dict(m) for m in all_msgs]
                 for m in updated_msgs:
                     rec_l = str(m.get("Receiver", "")).strip().lower()
@@ -6309,7 +6316,7 @@ def internal_messages_dialog(current_user, role="worker"):
                         render_message_attachments(
                             m_att_p,
                             m_att_n,
-                            key_prefix=f"inb_{role_tag}_{m_id_val}_{idx_in}",
+                            key_prefix=f"inb_{role_tag}_{m_id_val}_{idx_in}_{dlg_tok}",
                         )
                     st.caption(f"🕒 {m_sent_at}")
 
@@ -6325,13 +6332,13 @@ def internal_messages_dialog(current_user, role="worker"):
                 filter_file_worker = st.selectbox(
                     "👷 Filter by Worker:",
                     options=["All"] + [w for w in all_workers if str(w).lower() != "admin"],
-                    key="admin_files_worker_filter",
+                    key=f"admin_files_worker_filter_{dlg_tok}",
                 )
             with f_col2:
                 filter_file_search = st.text_input(
                     "🔍 Search Case ID / File Name / Note:",
                     placeholder="Type Case ID, filename, or note...",
-                    key="admin_files_search_box",
+                    key=f"admin_files_search_box_{dlg_tok}",
                 ).strip().lower()
 
             filtered_files = []
@@ -6370,7 +6377,7 @@ def internal_messages_dialog(current_user, role="worker"):
                         render_message_attachments(
                             f_att_p,
                             f_names,
-                            key_prefix=f"adm_file_{f_id_val}_{idx_f}",
+                            key_prefix=f"adm_file_{f_id_val}_{idx_f}_{dlg_tok}",
                         )
                         st.caption(f"🕒 Sent At: {f_sent_at}")
 
@@ -6402,7 +6409,7 @@ def internal_messages_dialog(current_user, role="worker"):
                         render_message_attachments(
                             s_att_p,
                             s_att_n,
-                            key_prefix=f"sent_{role_tag}_{s_id_val}_{idx_s}",
+                            key_prefix=f"sent_{role_tag}_{s_id_val}_{idx_s}_{dlg_tok}",
                         )
                     st.caption(f"🕒 {s_sent_at}")
 
@@ -6415,7 +6422,7 @@ def internal_messages_dialog(current_user, role="worker"):
                 filter_worker_chat = st.selectbox(
                     "🔍 Filter by Case Worker:",
                     options=["All"] + [w for w in all_workers if str(w).lower() != "admin"],
-                    key="admin_chat_monitor_worker_filter",
+                    key=f"admin_chat_monitor_worker_filter_{dlg_tok}",
                 )
                 filtered_all = list(reversed(all_msgs))
                 if filter_worker_chat != "All":
@@ -6452,7 +6459,7 @@ def internal_messages_dialog(current_user, role="worker"):
                                 render_message_attachments(
                                     ac_att_p,
                                     ac_att_n,
-                                    key_prefix=f"allc_{ac_id_val}_{idx_ac}",
+                                    key_prefix=f"allc_{ac_id_val}_{idx_ac}_{dlg_tok}",
                                 )
                             st.caption(f"🕒 {ac_sent_at} | Read: {ac_read}")
     sender_label = "admin" if role == "admin" else str(current_user).strip()
