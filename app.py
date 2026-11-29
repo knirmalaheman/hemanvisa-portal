@@ -708,7 +708,86 @@ def _parse_iso_to_ist_datetime(val_str):
         return dt_naive, False
     except Exception:
         return None
+UNIFIED_DATE_FMT = "%Y-%m-%d"
+UNIFIED_TIME_FMT = "%I:%M:%S %p"
+UNIFIED_DATETIME_FMT = f"{UNIFIED_DATE_FMT} {UNIFIED_TIME_FMT}"
 
+
+def format_unified_date(val):
+    s = "" if val is None else str(val).strip()
+    if not s or s in {"-", "nan", "none", "null"}:
+        return "-"
+    norm_d = _normalize_date_ist(s)
+    if norm_d and norm_d != "-":
+        if re.match(r"^\d{4}-\d{2}-\d{2}$", norm_d):
+            return norm_d
+        for fmt in ("%Y/%m/%d", "%d-%m-%Y", "%d/%m/%Y"):
+            try:
+                return datetime.datetime.strptime(norm_d, fmt).strftime(UNIFIED_DATE_FMT)
+            except Exception:
+                pass
+        return norm_d
+    return "-"
+
+
+def format_unified_time(val):
+    s = "" if val is None else str(val).strip()
+    if not s or s in {"-", "nan", "none", "null"}:
+        return "-"
+    if s.upper() == "EXTRA_WORK":
+        return "Extra Work"
+    norm_t = _normalize_time_ist(s)
+    t_obj = _parse_time_12_or_24(norm_t) or _parse_time_12_or_24(s)
+    if t_obj:
+        return datetime.datetime.combine(datetime.date(2000, 1, 1), t_obj).strftime(UNIFIED_TIME_FMT)
+    return norm_t if norm_t and norm_t != "-" else "-"
+
+
+def format_unified_datetime(val):
+    s = "" if val is None else str(val).strip()
+    if not s or s in {"-", "nan", "none", "null"}:
+        return "-"
+    parsed = _parse_iso_to_ist_datetime(s)
+    if parsed:
+        dt_val, was_tz_aware = parsed
+        dt_ist = dt_val if was_tz_aware else (dt_val + datetime.timedelta(hours=5, minutes=30))
+        if dt_ist.strftime(UNIFIED_DATE_FMT) == "1899-12-30":
+            return dt_ist.strftime(UNIFIED_TIME_FMT)
+        return dt_ist.strftime(UNIFIED_DATETIME_FMT)
+    norm_full = _normalize_iso_timestamp_to_ist(s)
+    for fmt in (UNIFIED_DATETIME_FMT, "%Y-%m-%d %H:%M:%S", "%Y-%m-%d %I:%M %p"):
+        try:
+            return datetime.datetime.strptime(norm_full, fmt).strftime(UNIFIED_DATETIME_FMT)
+        except Exception:
+            pass
+    t_only = _parse_time_12_or_24(norm_full)
+    if t_only:
+        return datetime.datetime.combine(datetime.date(2000, 1, 1), t_only).strftime(UNIFIED_TIME_FMT)
+    return norm_full if norm_full else "-"
+
+
+def format_dataframe_datetimes_unified(df):
+    if df is None or df.empty:
+        return df
+    df_out = df.copy()
+    for col in df_out.columns:
+        c_str = str(col).strip()
+        c_low = c_str.lower().replace("_", " ")
+        if "prefer" in c_low or "password" in c_low or "reason" in c_low or "remark" in c_low:
+            continue
+        if c_str in {"Value1", "Value2"}:
+            df_out[col] = df_out[col].apply(
+                lambda v: format_unified_datetime(v)
+                if ("T" in str(v) or ":" in str(v))
+                else str(v)
+            )
+        elif any(k in c_low for k in ["last login", "sent at", "updated at", "requested at", "reviewed at", "timestamp"]):
+            df_out[col] = df_out[col].apply(format_unified_datetime)
+        elif any(k in c_low for k in ["login time", "logout time", "lunch out", "lunch in", "expected login", "expected logout", "regular login", "regular logout"]):
+            df_out[col] = df_out[col].apply(format_unified_time)
+        elif c_low == "date" or c_low.endswith(" date") or c_low.startswith("date "):
+            df_out[col] = df_out[col].apply(format_unified_date)
+    return df_out
 
 def _normalize_iso_timestamp_to_ist(val_str):
     s = str(val_str).strip()
@@ -7929,6 +8008,7 @@ elif st.session_state["role"] == "admin":
                 else:
                     df_sys_view = all_sheets_map.get(selected_sys_s, pd.DataFrame())
                 if df_sys_view is not None and not df_sys_view.empty:
+                    df_sys_view = format_dataframe_datetimes_unified(df_sys_view)
                     st.dataframe(df_sys_view, use_container_width=True)
                 else:
                     st.info(f"'{selected_sys_s}' sheet currently has no rows.")
