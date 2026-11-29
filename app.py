@@ -6614,7 +6614,7 @@ def internal_messages_dialog(current_user, role="worker"):
     if role == "admin" and tab_files is not None:
         with tab_files:
             st.info(
-                "📅 Prathi roju (`YYYY-MM-DD`) date folder kindha Case Folders untayi. Prathi folder ni ZIP ga Download cheyochu leda Delete cheyochu:"
+                "📅 Date ni click chesthe aa roju upload chesina Case Folders kanipisthayi. Prathi Case Folder ni ZIP ga Download cheyochu leda Delete cheyochu:"
             )
             file_msgs = [
                 m
@@ -6697,92 +6697,92 @@ def internal_messages_dialog(current_user, role="worker"):
                         for c_items in cases_in_date.values()
                         for it in c_items
                     )
-                    st.markdown(
-                        f"### 📅 Date Folder: `{d_folder_name}` ({len(cases_in_date)} Case Folder(s), {date_total_files} file(s))"
-                    )
-
-                    for f_grp_idx, (c_folder_name, folder_items) in enumerate(
-                        cases_in_date.items()
+                    with st.expander(
+                        f"📅 Date: {d_folder_name} ({len(cases_in_date)} Case Folder(s), {date_total_files} file(s))",
+                        expanded=(len(sorted_dates) == 1 or filter_file_date != "All" or bool(filter_file_search)),
                     ):
-                        total_files_in_folder = sum(
-                            len([
-                                x
-                                for x in str(
-                                    it.get("Attachment_Path", "")
-                                ).split(" || ")
-                                if x.strip()
-                            ])
-                            for it in folder_items
-                        )
-                        with st.expander(
-                            f"📁 {d_folder_name} / {c_folder_name} ({total_files_in_folder} file(s))",
-                            expanded=True,
+                        for f_grp_idx, (c_folder_name, folder_items) in enumerate(
+                            cases_in_date.items()
                         ):
-                            zip_bytes = _build_date_case_folder_zip_bytes(
-                                d_folder_name, c_folder_name, folder_items
+                            total_files_in_folder = sum(
+                                len([
+                                    x
+                                    for x in str(
+                                        it.get("Attachment_Path", "")
+                                    ).split(" || ")
+                                    if x.strip()
+                                ])
+                                for it in folder_items
                             )
-                            zf_col1, zf_col2 = st.columns(
-                                [3.0, 1.2], gap="small"
-                            )
-                            with zf_col1:
-                                st.download_button(
-                                    label=f"📦 Download Folder ({d_folder_name}_{c_folder_name}.zip)",
-                                    data=zip_bytes,
-                                    file_name=f"{d_folder_name}_{c_folder_name}.zip",
-                                    mime="application/zip",
-                                    key=f"dl_full_folder_zip_{d_folder_name}_{c_folder_name}_{d_idx}_{f_grp_idx}_{dlg_tok}",
-                                    type="primary",
-                                    use_container_width=True,
+                            with st.expander(
+                                f"📁 Case Folder: {c_folder_name} ({total_files_in_folder} file(s))",
+                                expanded=True,
+                            ):
+                                zip_bytes = _build_date_case_folder_zip_bytes(
+                                    d_folder_name, c_folder_name, folder_items
                                 )
-                            with zf_col2:
-                                if st.button(
-                                    "🗑️ Delete Folder",
-                                    key=f"del_full_folder_{d_folder_name}_{c_folder_name}_{d_idx}_{f_grp_idx}_{dlg_tok}",
-                                    use_container_width=True,
-                                ):
-                                    if _delete_date_case_folder(
-                                        d_folder_name, c_folder_name
-                                    ):
-                                        st.rerun()
-
-                            st.markdown(
-                                "<div style='height: 6px;'></div>",
-                                unsafe_allow_html=True,
-                            )
-
-                            for idx_f, m_f in enumerate(folder_items):
-                                f_sender = str(m_f.get("Sender", "") or "")
-                                f_names = str(
-                                    m_f.get("Attachment_Name", "-") or "-"
+                                zf_col1, zf_col2 = st.columns(
+                                    [3.0, 1.2], gap="small"
                                 )
-                                f_text = str(m_f.get("Message", "") or "")
-                                f_att_p = str(
-                                    m_f.get("Attachment_Path", "") or ""
-                                )
-                                f_sent_at = str(m_f.get("Sent_At", "") or "")
-                                f_id_val = str(
-                                    m_f.get("Msg_ID", idx_f) or idx_f
-                                )
-
-                                with st.container(border=True):
-                                    st.markdown(
-                                        f"👷 **From:** `{f_sender}` &nbsp;|&nbsp; "
-                                        f"📅 **Date:** `{d_folder_name}` &nbsp;|&nbsp; "
-                                        f"📁 **Case Folder:** `{c_folder_name}` &nbsp;|&nbsp; "
-                                        f"📄 **Files:** `{f_names}`"
+                                with zf_col1:
+                                    st.download_button(
+                                        label=f"📦 Download Folder ({d_folder_name}_{c_folder_name}.zip)",
+                                        data=zip_bytes,
+                                        file_name=f"{d_folder_name}_{c_folder_name}.zip",
+                                        mime="application/zip",
+                                        key=f"dl_full_folder_zip_{d_folder_name}_{c_folder_name}_{d_idx}_{f_grp_idx}_{dlg_tok}",
+                                        type="primary",
+                                        use_container_width=True,
                                     )
-                                    if f_text and not _is_file_only_auto_note(
-                                        f_text
+                                with zf_col2:
+                                    if st.button(
+                                        "🗑️ Delete Folder",
+                                        key=f"del_full_folder_{d_folder_name}_{c_folder_name}_{d_idx}_{f_grp_idx}_{dlg_tok}",
+                                        use_container_width=True,
                                     ):
-                                        st.write(f_text)
-                                    render_message_attachments(
-                                        f_att_p,
-                                        f_names,
-                                        key_prefix=f"adm_file_{d_folder_name}_{c_folder_name}_{f_id_val}_{idx_f}_{dlg_tok}",
-                                        msg_id=f_id_val,
-                                        allow_delete=True,
+                                        if _delete_date_case_folder(
+                                            d_folder_name, c_folder_name
+                                        ):
+                                            st.rerun()
+
+                                st.markdown(
+                                    "<div style='height: 6px;'></div>",
+                                    unsafe_allow_html=True,
+                                )
+
+                                for idx_f, m_f in enumerate(folder_items):
+                                    f_sender = str(m_f.get("Sender", "") or "")
+                                    f_names = str(
+                                        m_f.get("Attachment_Name", "-") or "-"
                                     )
-                                    st.caption(f"🕒 Sent At: {f_sent_at}")
+                                    f_text = str(m_f.get("Message", "") or "")
+                                    f_att_p = str(
+                                        m_f.get("Attachment_Path", "") or ""
+                                    )
+                                    f_sent_at = str(m_f.get("Sent_At", "") or "")
+                                    f_id_val = str(
+                                        m_f.get("Msg_ID", idx_f) or idx_f
+                                    )
+
+                                    with st.container(border=True):
+                                        st.markdown(
+                                            f"👷 **From:** `{f_sender}` &nbsp;|&nbsp; "
+                                            f"📅 **Date:** `{d_folder_name}` &nbsp;|&nbsp; "
+                                            f"📁 **Case Folder:** `{c_folder_name}` &nbsp;|&nbsp; "
+                                            f"📄 **Files:** `{f_names}`"
+                                        )
+                                        if f_text and not _is_file_only_auto_note(
+                                            f_text
+                                        ):
+                                            st.write(f_text)
+                                        render_message_attachments(
+                                            f_att_p,
+                                            f_names,
+                                            key_prefix=f"adm_file_{d_folder_name}_{c_folder_name}_{f_id_val}_{idx_f}_{dlg_tok}",
+                                            msg_id=f_id_val,
+                                            allow_delete=True,
+                                        )
+                                        st.caption(f"🕒 Sent At: {f_sent_at}")
 
     with tab_sent:
         sent_msgs = [
