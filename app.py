@@ -7624,9 +7624,9 @@ elif st.session_state["role"] == "admin":
         with q_r4_2:
             unread_admin_cnt = get_unread_messages_count("admin", role="admin")
             admin_msg_lbl = (
-                f"💬  Messages ({unread_admin_cnt} New)"
+                f"📁  Case Folders & Messages ({unread_admin_cnt} New)"
                 if unread_admin_cnt > 0
-                else "💬  Portal Messages"
+                else "📁  Case Folders & Messages"
             )
             st.markdown(
                 '<span class="qa-tile qa-teal" style="display:none;"></span>',
@@ -7650,16 +7650,7 @@ elif st.session_state["role"] == "admin":
             ):
                 admin_active_worker_cases_dialog()
         with q_r4_4:
-            st.markdown(
-                '<span class="qa-tile qa-purple" style="display:none;"></span>',
-                unsafe_allow_html=True,
-            )
-            if st.button(
-                "📎  Worker Screenshots & PDFs",
-                key="q_btn_worker_files_shortcut",
-                use_container_width=True,
-            ):
-                internal_messages_dialog(current_user="admin", role="admin")
+            st.empty()
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
