@@ -4989,15 +4989,16 @@ def admin_attendance_dialog():
     with st.expander("⚙️ Set Shift Timings (Regular Login & Logout Time)", expanded=False):
         all_w_shift = ["All (Default)"] + get_all_workers_list()
         sel_w_shift = st.selectbox("Select Case Worker / Default:", options=all_w_shift, key="adm_shift_worker_sel")
-        cur_s, cur_e = get_worker_shift_schedule(
+        cur_s, cur_e, _ = get_worker_shift_schedule(
             "" if sel_w_shift == "All (Default)" else sel_w_shift
         )
+
         try:
-            def_t_in = datetime.datetime.strptime(cur_s, "%H:%M").time()
+            def_t_in = _parse_time_12_or_24(cur_s) or datetime.datetime.strptime(str(cur_s)[:5], "%H:%M").time()
         except Exception:
             def_t_in = datetime.time(10, 0)
         try:
-            def_t_out = datetime.datetime.strptime(cur_e, "%H:%M").time()
+            def_t_out = _parse_time_12_or_24(cur_e) or datetime.datetime.strptime(str(cur_e)[:5], "%H:%M").time()
         except Exception:
             def_t_out = datetime.time(19, 0)
 
