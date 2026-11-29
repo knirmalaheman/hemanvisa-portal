@@ -4826,7 +4826,7 @@ def admin_worker_wise_report_dialog():
 @st.dialog("📋 Active Worker Cases", width="large")
 def admin_active_worker_cases_dialog():
     st.info(
-        "💡 **Active Cases** sheet nunchi takkuva cases unna Case Workers nundi ekkuva cases unna valla varaku Case Username + Visa Type format lo chupistundi."
+        "💡 **Active Cases** sheet nunchi ekkuva cases unna Case Workers nundi takkuva cases unna valla varaku Case Username + Visa Type format lo chupistundi."
     )
 
     sheets_all = get_sheet_names()
@@ -4890,8 +4890,8 @@ def admin_active_worker_cases_dialog():
         total_cases_count += case_cnt
         worker_groups.append((worker_name, case_cnt, case_items))
 
-    # Takkuva cases unna worker mundu (ascending count), same count unte alphabetical
-    worker_groups.sort(key=lambda x: (x[1], x[0].lower()))
+    # Ekkuva cases unna worker mundu (descending count), same count unte alphabetical
+    worker_groups.sort(key=lambda x: (-x[1], x[0].lower()))
 
     worker_blocks = []
     for worker_name, case_cnt, case_items in worker_groups:
@@ -4908,7 +4908,7 @@ def admin_active_worker_cases_dialog():
         f"**📊 Total Cases:** `{total_cases_count}`"
     )
     st.text_area(
-        "Copy-Ready Case Worker Wise Cases, Visa Types & Usernames (Sorted: Lowest to Highest)",
+        "Copy-Ready Case Worker Wise Cases, Visa Types & Usernames (Sorted: Highest to Lowest)",
         value=ready_copy_text,
         height=340,
         key="admin_active_worker_cases_copy_area",
