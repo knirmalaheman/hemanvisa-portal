@@ -8364,61 +8364,61 @@ else:
         def_to_t = datetime.time(19, 0)
 
     with st.expander(
-    f"🕒 Shift Time ({from_12h} — {to_12h}) | 30+ mins diff = Reason Mandatory",
-    expanded=(not has_custom_shift),
-):
-    time_slots_12h = [
-        f"{h:02d}:{m:02d} {ampm}"
-        for ampm in ["AM", "PM"]
-        for h in ([12] + list(range(1, 12)))
-        for m in (0, 15, 30, 45)
-    ]
+        f"🕒 Shift Time ({from_12h} — {to_12h}) | 30+ mins diff = Reason Mandatory",
+        expanded=(not has_custom_shift),
+    ):
+        time_slots_12h = [
+            f"{h:02d}:{m:02d} {ampm}"
+            for ampm in ["AM", "PM"]
+            for h in ([12] + list(range(1, 12)))
+            for m in (0, 15, 30, 45)
+        ]
 
-    def _to_12h_slot(hhmm_str):
-        t_o = _parse_time_12_or_24(hhmm_str)
-        if not t_o:
-            return "07:00 PM"
-        dt_tmp = datetime.datetime.combine(datetime.date.today(), t_o)
-        rounded_m = (dt_tmp.minute // 15) * 15
-        dt_r = dt_tmp.replace(minute=rounded_m, second=0, microsecond=0)
-        cand = dt_r.strftime("%I:%M %p")
-        return cand if cand in time_slots_12h else "07:00 PM"
+        def _to_12h_slot(hhmm_str):
+            t_o = _parse_time_12_or_24(hhmm_str)
+            if not t_o:
+                return "07:00 PM"
+            dt_tmp = datetime.datetime.combine(datetime.date.today(), t_o)
+            rounded_m = (dt_tmp.minute // 15) * 15
+            dt_r = dt_tmp.replace(minute=rounded_m, second=0, microsecond=0)
+            cand = dt_r.strftime("%I:%M %p")
+            return cand if cand in time_slots_12h else "07:00 PM"
 
-    def _slot_to_24h(slot_12h):
-        try:
-            dt_p = datetime.datetime.strptime(slot_12h, "%I:%M %p")
-            return dt_p.strftime("%H:%M")
-        except Exception:
-            return "19:00"
+        def _slot_to_24h(slot_12h):
+            try:
+                dt_p = datetime.datetime.strptime(slot_12h, "%I:%M %p")
+                return dt_p.strftime("%H:%M")
+            except Exception:
+                return "19:00"
 
-    cur_from_slot = _to_12h_slot(exp_s_w)
-    cur_to_slot = _to_12h_slot(exp_e_w)
+        cur_from_slot = _to_12h_slot(exp_s_w)
+        cur_to_slot = _to_12h_slot(exp_e_w)
 
-    sh_c1, sh_c2, sh_c3 = st.columns([1.4, 1.4, 1.2], gap="small")
-    with sh_c1:
-        picked_from_slot = st.selectbox(
-            "From Time (Login — AM / PM)",
-            options=time_slots_12h,
-            index=time_slots_12h.index(cur_from_slot),
-            key="w_shift_from_slot",
-        )
-    with sh_c2:
-        picked_to_slot = st.selectbox(
-            "To Time (Logout — AM / PM)",
-            options=time_slots_12h,
-            index=time_slots_12h.index(cur_to_slot),
-            key="w_shift_to_slot",
-        )
-    with sh_c3:
-        st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-        if st.button("💾 Save Shift Time", key="w_save_shift_btn", type="primary", use_container_width=True):
-            save_worker_shift_schedule(
-                current_user,
-                _slot_to_24h(picked_from_slot),
-                _slot_to_24h(picked_to_slot),
+        sh_c1, sh_c2, sh_c3 = st.columns([1.4, 1.4, 1.2], gap="small")
+        with sh_c1:
+            picked_from_slot = st.selectbox(
+                "From Time (Login — AM / PM)",
+                options=time_slots_12h,
+                index=time_slots_12h.index(cur_from_slot),
+                key="w_shift_from_slot",
             )
-            st.success(f"✅ Shift saved: **{picked_from_slot}** to **{picked_to_slot}**")
-            st.rerun()
+        with sh_c2:
+            picked_to_slot = st.selectbox(
+                "To Time (Logout — AM / PM)",
+                options=time_slots_12h,
+                index=time_slots_12h.index(cur_to_slot),
+                key="w_shift_to_slot",
+            )
+        with sh_c3:
+            st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+            if st.button("💾 Save Shift Time", key="w_save_shift_btn", type="primary", use_container_width=True):
+                save_worker_shift_schedule(
+                    current_user,
+                    _slot_to_24h(picked_from_slot),
+                    _slot_to_24h(picked_to_slot),
+                )
+                st.success(f"✅ Shift saved: **{picked_from_slot}** to **{picked_to_slot}**")
+                st.rerun()
     st.markdown(
         f"""
         <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:5px solid #0284c7;
