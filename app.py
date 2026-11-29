@@ -783,7 +783,105 @@ def _save_login_tracking(logins_dict):
     _write_sheet_records("App_Logins", cols, records)
 
 
-ATTENDANCE_COLS = ["Worker", "Date", "Login_Time", "Logout_Time", "Duration", "Status"]
+ATTENDANCE_COLS = [
+    "Worker",
+    "Date",
+    "Login_Time",
+    "Logout_Time",
+    "Expected_Login",
+    "Expected_Logout",
+    "Duration",
+    "Status",
+    "Login_Remark",
+    "Logout_Remark",
+    "Variance_Status",
+]
+
+# Default Shift Timings (24-hour format HH:MM) & Grace Period
+DEFAULT_SHIFT_START = "10:00"
+DEFAULT_SHIFT_END = "19:00"
+SHIFT_GRACE_MINUTES = 15
+
+
+def get_worker_shift_schedule(worker_name):
+    rows = _read_sheet_rows("App_Config")
+    w_low = str(worker_name or "").strip().lower()
+    default_start = DEFAULT_SHIFT_START
+    default_end = DEFAULT_SHIFT_END
+    for r in rows:
+        k = str(r.get("Key", "")).strip()
+        if k == "default_shift":
+            default_start = str(r.get("Value1", "")).strip() or default_start
+            default_end = str(r.get("Value2", "")).strip() or default_end
+        elif k.lower() == f"shift_{w_low}":
+            s_v = str(r.get("Value1", "")).strip() or default_start
+            e_v = str(r.get("Value2", "")).strip() or default_end
+            return s_v, e_v
+    return default_start, default_end
+
+
+def save_worker_shift_schedule(worker_name, start_hhmm, end_hhmm):
+    rows = _read_sheet_rows("App_Config")
+    target_key = (
+        "default_shift"
+        if str(worker_name).strip().lower() == "all (default)"
+        else f"shift_{str(worker_name).strip().lower()}"
+    )
+    updated = False
+    for r in rows:
+        if str(r.get("Key", "")).strip().lower() == target_key:
+            r["Value1"] = str(start_hhmm).strip()
+            r["Value2"] = str(end_hhmm).strip()
+            updated = True
+    if not updated:
+        rows.append({
+            "Key": target_key,
+            "Value1": str(start_hhmm).strip(),
+            "Value2": str(end_hhmm).strip(),
+        })
+    _write_sheet_records("App_Config", ["Key", "Value1", "Value2"], rows)
+
+
+def _format_hhmm_to_12h(hhmm_str):
+    try:
+        t_obj = datetime.datetime.strptime(str(hhmm_str).strip(), "%H:%M").time()
+        return datetime.datetime.combine(datetime.date.today(), t_obj).strftime("%I:%M %p")
+    except Exception:
+        return str(hhmm_str).strip()
+
+
+def check_login_timing_variance(worker_name, now_dt=None):
+    now_dt = now_dt or get_ist_now()
+    exp_start_str, exp_end_str = get_worker_shift_schedule(worker_name)
+    try:
+        st_t = datetime.datetime.strptime(exp_start_str, "%H:%M").time()
+        exp_dt = datetime.datetime.combine(now_dt.date(), st_t)
+        diff_mins = int((now_dt - exp_dt).total_seconds() // 60)
+    except Exception:
+        diff_mins = 0
+
+    if diff_mins > SHIFT_GRACE_MINUTES:
+        return True, f"Late Login (+{diff_mins} mins)", exp_start_str, exp_end_str
+    elif diff_mins < -SHIFT_GRACE_MINUTES:
+        return True, f"Early Login ({abs(diff_mins)} mins early)", exp_start_str, exp_end_str
+    return False, "On Time", exp_start_str, exp_end_str
+
+
+def check_logout_timing_variance(worker_name, now_dt=None):
+    now_dt = now_dt or get_ist_now()
+    exp_start_str, exp_end_str = get_worker_shift_schedule(worker_name)
+    try:
+        end_t = datetime.datetime.strptime(exp_end_str, "%H:%M").time()
+        exp_dt = datetime.datetime.combine(now_dt.date(), end_t)
+        diff_mins = int((now_dt - exp_dt).total_seconds() // 60)
+    except Exception:
+        diff_mins = 0
+
+    if diff_mins < -SHIFT_GRACE_MINUTES:
+        return True, f"Early Logout ({abs(diff_mins)} mins early)", exp_start_str, exp_end_str
+    elif diff_mins > SHIFT_GRACE_MINUTES:
+        return True, f"Overtime / Late Logout (+{diff_mins} mins)", exp_start_str, exp_end_str
+    return False, "On Time", exp_start_str, exp_end_str
 
 
 def _parse_time_12_or_24(t_str):
@@ -855,6 +953,11 @@ def load_attendance():
             d_clean = _normalize_date_ist(r.get("Date", ""))
             l_clean = _normalize_time_ist(r.get("Login_Time", "-"))
             lo_clean = _normalize_time_ist(r.get("Logout_Time", "-"))
+            exp_in = str(r.get("Expected_Login", "")).strip() or "-"
+            exp_out = str(r.get("Expected_Logout", "")).strip() or "-"
+            l_rem = str(r.get("Login_Remark", "")).strip() or "-"
+            lo_rem = str(r.get("Logout_Remark", "")).strip() or "-"
+            v_stat = str(r.get("Variance_Status", "")).strip() or "On Time"
             raw_st = str(r.get("Status", "")).strip()
             st_clean = "Logged Out" if lo_clean != "-" else (raw_st if raw_st else "Active")
             is_act = st_clean.lower() in ["active", "logged in", "online"]
@@ -865,8 +968,13 @@ def load_attendance():
                 "Date": d_clean,
                 "Login_Time": l_clean,
                 "Logout_Time": lo_clean,
+                "Expected_Login": exp_in,
+                "Expected_Logout": exp_out,
                 "Duration": dur_str,
                 "Status": st_clean,
+                "Login_Remark": l_rem,
+                "Logout_Remark": lo_rem,
+                "Variance_Status": v_stat,
                 "_duration_sec": dur_sec,
             })
     meta["attendance"] = cleaned
@@ -881,6 +989,11 @@ def save_attendance(att_list):
             d_clean = _normalize_date_ist(item.get("Date", ""))
             l_clean = _normalize_time_ist(item.get("Login_Time", "-"))
             lo_clean = _normalize_time_ist(item.get("Logout_Time", "-"))
+            exp_in = str(item.get("Expected_Login", "-")).strip() or "-"
+            exp_out = str(item.get("Expected_Logout", "-")).strip() or "-"
+            l_rem = str(item.get("Login_Remark", "-")).strip() or "-"
+            lo_rem = str(item.get("Logout_Remark", "-")).strip() or "-"
+            v_stat = str(item.get("Variance_Status", "On Time")).strip() or "On Time"
             raw_st = str(item.get("Status", "")).strip()
             st_clean = "Logged Out" if lo_clean != "-" else (raw_st if raw_st else "Active")
             is_act = st_clean.lower() in ["active", "logged in", "online"]
@@ -891,8 +1004,13 @@ def save_attendance(att_list):
                 "Date": d_clean,
                 "Login_Time": l_clean,
                 "Logout_Time": lo_clean,
+                "Expected_Login": exp_in,
+                "Expected_Logout": exp_out,
                 "Duration": dur_str,
                 "Status": st_clean,
+                "Login_Remark": l_rem,
+                "Logout_Remark": lo_rem,
+                "Variance_Status": v_stat,
             })
     _write_sheet_records("App_Attendance", ATTENDANCE_COLS, records)
 
@@ -920,6 +1038,11 @@ def _build_attendance_df(att_list):
             d_clean = _normalize_date_ist(item.get("Date", ""))
             l_clean = _normalize_time_ist(item.get("Login_Time", "-"))
             lo_clean = _normalize_time_ist(item.get("Logout_Time", "-"))
+            exp_in = str(item.get("Expected_Login", "-")).strip() or "-"
+            exp_out = str(item.get("Expected_Logout", "-")).strip() or "-"
+            l_rem = str(item.get("Login_Remark", "-")).strip() or "-"
+            lo_rem = str(item.get("Logout_Remark", "-")).strip() or "-"
+            v_stat = str(item.get("Variance_Status", "On Time")).strip() or "On Time"
             raw_st = str(item.get("Status", "")).strip()
             st_clean = "Logged Out" if lo_clean != "-" else (raw_st if raw_st else "Active")
             is_act = st_clean.lower() in ["active", "logged in", "online"]
@@ -930,13 +1053,18 @@ def _build_attendance_df(att_list):
                 "Date": d_clean,
                 "Login_Time": l_clean,
                 "Logout_Time": lo_clean,
+                "Expected_Login": exp_in,
+                "Expected_Logout": exp_out,
                 "Duration": dur_str,
                 "Status": st_clean,
+                "Login_Remark": l_rem,
+                "Logout_Remark": lo_rem,
+                "Variance_Status": v_stat,
             })
     return _build_records_df(ATTENDANCE_COLS, records)
 
 
-def record_worker_login(worker_name):
+def record_worker_login(worker_name, login_remark=""):
     if not worker_name:
         return
     now_dt = get_ist_now()
@@ -944,13 +1072,18 @@ def record_worker_login(worker_name):
     time_str = now_dt.strftime("%I:%M:%S %p")
     full_timestamp = f"{today_str} {time_str}"
 
+    _, var_label, exp_s, exp_e = check_login_timing_variance(worker_name, now_dt)
+    exp_in_disp = _format_hhmm_to_12h(exp_s)
+    exp_out_disp = _format_hhmm_to_12h(exp_e)
+    clean_remark = str(login_remark or "").strip() or "-"
+
     w_clean = worker_name.strip()
     logins = dict(load_login_tracking())
     matched_k = next((k for k in logins if k.strip().lower() == w_clean.lower()), w_clean)
     already_logged_in = logins.get(matched_k, {}).get("status") == "Logged In"
 
     session_guard = f"_login_sync_done_{w_clean.lower()}_{today_str}"
-    if st.session_state.get(session_guard) and already_logged_in:
+    if st.session_state.get(session_guard) and already_logged_in and clean_remark == "-":
         return
     st.session_state[session_guard] = True
 
@@ -975,8 +1108,13 @@ def record_worker_login(worker_name):
         "Date": today_str,
         "Login_Time": time_str,
         "Logout_Time": "-",
+        "Expected_Login": exp_in_disp,
+        "Expected_Logout": exp_out_disp,
         "Duration": "0h 0m",
         "Status": "Active",
+        "Login_Remark": clean_remark,
+        "Logout_Remark": "-",
+        "Variance_Status": var_label,
     })
     df_att = _build_attendance_df(attendance)
 
@@ -991,12 +1129,15 @@ def record_worker_login(worker_name):
     _clear_sheet_runtime_caches()
 
 
-def record_worker_logout(worker_name):
+def record_worker_logout(worker_name, logout_remark=""):
     if not worker_name:
         return
     now_dt = get_ist_now()
     today_str = now_dt.strftime("%Y-%m-%d")
     time_str = now_dt.strftime("%I:%M:%S %p")
+
+    _, out_var_label, exp_s, exp_e = check_logout_timing_variance(worker_name, now_dt)
+    clean_out_remark = str(logout_remark or "").strip() or "-"
 
     logins = dict(load_login_tracking())
     for k in list(logins.keys()):
@@ -1007,6 +1148,22 @@ def record_worker_logout(worker_name):
     attendance = list(load_attendance())
     updated_any = False
 
+    def _apply_logout_fields(entry_obj, set_today=False):
+        if set_today:
+            entry_obj["Date"] = today_str
+        entry_obj["Logout_Time"] = time_str
+        entry_obj["Status"] = "Logged Out"
+        entry_obj["Logout_Remark"] = clean_out_remark
+        if not entry_obj.get("Expected_Logout") or entry_obj.get("Expected_Logout") == "-":
+            entry_obj["Expected_Logout"] = _format_hhmm_to_12h(exp_e)
+        prev_var = str(entry_obj.get("Variance_Status", "")).strip()
+        if prev_var and prev_var != "On Time" and out_var_label != "On Time":
+            entry_obj["Variance_Status"] = f"{prev_var} | {out_var_label}"
+        elif out_var_label != "On Time":
+            entry_obj["Variance_Status"] = out_var_label
+        elif not prev_var:
+            entry_obj["Variance_Status"] = "On Time"
+
     for entry in reversed(attendance):
         entry_date = _normalize_date_ist(entry.get("Date", ""))
         if (
@@ -1014,9 +1171,7 @@ def record_worker_logout(worker_name):
             and entry_date == today_str
             and _normalize_time_ist(entry.get("Logout_Time", "-")) == "-"
         ):
-            entry["Date"] = today_str
-            entry["Logout_Time"] = time_str
-            entry["Status"] = "Logged Out"
+            _apply_logout_fields(entry, set_today=True)
             updated_any = True
             break
 
@@ -1026,29 +1181,7 @@ def record_worker_logout(worker_name):
                 entry.get("Worker", "").strip().lower() == worker_name.strip().lower()
                 and _normalize_time_ist(entry.get("Logout_Time", "-")) == "-"
             ):
-                entry["Logout_Time"] = time_str
-                entry["Status"] = "Logged Out"
-                updated_any = True
-                break
-
-    if not updated_any:
-        for entry in reversed(attendance):
-            entry_date = _normalize_date_ist(entry.get("Date", ""))
-            if (
-                entry.get("Worker", "").strip().lower() == worker_name.strip().lower()
-                and entry_date == today_str
-            ):
-                entry["Date"] = today_str
-                entry["Logout_Time"] = time_str
-                entry["Status"] = "Logged Out"
-                updated_any = True
-                break
-
-    if not updated_any:
-        for entry in reversed(attendance):
-            if entry.get("Worker", "").strip().lower() == worker_name.strip().lower():
-                entry["Logout_Time"] = time_str
-                entry["Status"] = "Logged Out"
+                _apply_logout_fields(entry, set_today=False)
                 updated_any = True
                 break
 
@@ -1058,8 +1191,13 @@ def record_worker_logout(worker_name):
             "Date": today_str,
             "Login_Time": "-",
             "Logout_Time": time_str,
+            "Expected_Login": _format_hhmm_to_12h(exp_s),
+            "Expected_Logout": _format_hhmm_to_12h(exp_e),
             "Duration": "0h 0m",
             "Status": "Logged Out",
+            "Login_Remark": "-",
+            "Logout_Remark": clean_out_remark,
+            "Variance_Status": out_var_label,
         })
     df_att = _build_attendance_df(attendance)
 
@@ -1072,6 +1210,8 @@ def record_worker_logout(worker_name):
         st.session_state.get("_gsheet_sync_version", 0) + 1
     )
     st.session_state.pop("_parsed_meta_cache", None)
+
+
 def get_worker_login_dt(worker_name):
     if not worker_name:
         return None
@@ -4622,11 +4762,106 @@ def admin_login_status_dialog():
                     st.text(item["time"])
 
 
-@st.dialog("📊 Case Worker Attendance & Hours Report", width="large")
+@st.dialog("⏰ Daily Attendance — Login Timing Reason", width="medium")
+def worker_login_reason_dialog(worker_name, var_label, exp_start_str, exp_end_str):
+    now_dt = get_ist_now()
+    st.warning(
+        f"🕒 **Scheduled Shift:** `{_format_hhmm_to_12h(exp_start_str)}` – `{_format_hhmm_to_12h(exp_end_str)}`\n\n"
+        f"⏱️ **Current Login Time:** `{now_dt.strftime('%I:%M:%S %p')}` (**{var_label}**)"
+    )
+    st.info("Regular login time kanna mundu/late ga login avthunnaru kabatti reason enter chesi submit cheyandi:")
+    with st.form("worker_login_reason_form"):
+        reason_txt = st.text_area(
+            "✍️ Reason for Login Time Difference (Required):",
+            placeholder="e.g., Network issue, Personal work, Early shift request...",
+            height=100,
+        )
+        if st.form_submit_button("✅ Submit Reason & Confirm Attendance", type="primary", use_container_width=True):
+            if not reason_txt.strip():
+                st.warning("⚠️ Please enter a valid reason before submitting.")
+            else:
+                record_worker_login(worker_name, login_remark=reason_txt.strip())
+                st.session_state["attendance_recorded"] = True
+                st.session_state["open_dialog"] = None
+                st.rerun()
+
+
+@st.dialog("🚪 Daily Attendance — Logout Timing Reason", width="medium")
+def worker_logout_reason_dialog(worker_name, var_label, exp_start_str, exp_end_str):
+    now_dt = get_ist_now()
+    st.warning(
+        f"🕒 **Scheduled Shift:** `{_format_hhmm_to_12h(exp_start_str)}` – `{_format_hhmm_to_12h(exp_end_str)}`\n\n"
+        f"⏱️ **Current Logout Time:** `{now_dt.strftime('%I:%M:%S %p')}` (**{var_label}**)"
+    )
+    st.info("Regular logout time kanna mundu (takkuva time) leda late (ekkuva time) ga logout avthunnaru kabatti reason submit cheyandi:")
+    with st.form("worker_logout_reason_form"):
+        logout_reason_txt = st.text_area(
+            "✍️ Reason for Early / Extra Time Logout (Required):",
+            placeholder="e.g., Pending cases completed late, Urgent personal work...",
+            height=100,
+        )
+        c_sub, c_can = st.columns(2)
+        with c_sub:
+            sub_out = st.form_submit_button(
+                "🚪 Submit Reason & Logout", type="primary", use_container_width=True
+            )
+        with c_can:
+            can_out = st.form_submit_button("↩️ Cancel", use_container_width=True)
+
+        if sub_out:
+            if not logout_reason_txt.strip():
+                st.warning("⚠️ Please enter a reason before logging out.")
+            else:
+                record_worker_logout(worker_name, logout_remark=logout_reason_txt.strip())
+                st.query_params.clear()
+                st.session_state["logged_in"] = False
+                st.session_state["username"] = ""
+                st.session_state["role"] = ""
+                st.session_state["attendance_recorded"] = False
+                close_case_popup_state()
+                st.rerun()
+        if can_out:
+            st.session_state["open_dialog"] = None
+            st.rerun()
+
+
+@st.dialog("📊 Case Worker Attendance, Timings & Reasons Report", width="large")
 def admin_attendance_dialog():
     st.info(
-        "💡 Multiple logins on the same day or across days are automatically summed per Case Worker (Day-wise & Overall Total):"
+        "💡 Case workers login/logout timings, scheduled shift comparison, mariyu late/early reasons ikkada chudochu:"
     )
+
+    with st.expander("⚙️ Set Shift Timings (Regular Login & Logout Time)", expanded=False):
+        all_w_shift = ["All (Default)"] + get_all_workers_list()
+        sel_w_shift = st.selectbox("Select Case Worker / Default:", options=all_w_shift, key="adm_shift_worker_sel")
+        cur_s, cur_e = get_worker_shift_schedule(
+            "" if sel_w_shift == "All (Default)" else sel_w_shift
+        )
+        try:
+            def_t_in = datetime.datetime.strptime(cur_s, "%H:%M").time()
+        except Exception:
+            def_t_in = datetime.time(10, 0)
+        try:
+            def_t_out = datetime.datetime.strptime(cur_e, "%H:%M").time()
+        except Exception:
+            def_t_out = datetime.time(19, 0)
+
+        sc1, sc2, sc3 = st.columns([1.4, 1.4, 1.2])
+        with sc1:
+            new_t_in = st.time_input("Regular Login Time", value=def_t_in, key="adm_shift_t_in")
+        with sc2:
+            new_t_out = st.time_input("Regular Logout Time", value=def_t_out, key="adm_shift_t_out")
+        with sc3:
+            st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
+            if st.button("💾 Save Shift", key="adm_save_shift_btn", type="primary", use_container_width=True):
+                save_worker_shift_schedule(
+                    sel_w_shift,
+                    new_t_in.strftime("%H:%M"),
+                    new_t_out.strftime("%H:%M"),
+                )
+                st.success(f"✅ Shift saved for {sel_w_shift}!")
+                st.rerun()
+
     attendance_data = load_attendance()
     if not attendance_data:
         st.warning("No attendance records found.")
@@ -4637,6 +4872,7 @@ def admin_attendance_dialog():
             for r in attendance_data
         ])
         if not df_att.empty:
+            df_att = df_att.iloc[::-1].reset_index(drop=True)
             df_att.index = range(1, len(df_att) + 1)
 
         if not df_overall.empty and len(df_overall) > 1:
@@ -4645,37 +4881,48 @@ def admin_attendance_dialog():
                 f"⏱️ Overall Total Logged Hours: **{ov_last['Total_Duration']}** ({ov_last['Total_Hours']} hrs) | Total Sessions: **{ov_last['Total_Sessions']}**"
             )
 
-        tab_ov, tab_dy, tab_lg = st.tabs([
-            "👷 Case Worker Wise & Overall Total",
+        tab_lg, tab_reasons, tab_dy, tab_ov = st.tabs([
+            "🕒 Daily Login / Logout & Reasons",
+            "⚠️ Late / Early / Overtime Reasons Only",
             "📅 Day-wise Worker Hours",
-            "🕒 All Session Logs",
+            "👷 Worker Wise Overall Total",
         ])
 
-        with tab_ov:
-            st.markdown("#### Case Worker Wise & Overall Hours Summary (All Logins Summed)")
-            st.dataframe(df_overall, use_container_width=True)
+        with tab_lg:
+            st.markdown("#### Daily Attendance Logs (Actual vs Expected Time & Remarks)")
+            st.dataframe(df_att, use_container_width=True)
+
+        with tab_reasons:
+            st.markdown("#### Cases Where Login/Logout Differed from Regular Shift Time")
+            if not df_att.empty and "Variance_Status" in df_att.columns:
+                df_var = df_att[df_att["Variance_Status"].astype(str).str.strip() != "On Time"].copy()
+                if df_var.empty:
+                    st.success("✅ No late logins or early/overtime logouts recorded.")
+                else:
+                    df_var.index = range(1, len(df_var) + 1)
+                    st.dataframe(df_var, use_container_width=True)
 
         with tab_dy:
-            st.markdown("#### Day-wise Hours per Case Worker (Multiple Logins Same Day Summed)")
+            st.markdown("#### Day-wise Hours per Case Worker")
             st.dataframe(df_day, use_container_width=True)
 
-        with tab_lg:
-            st.markdown("#### Detailed Login / Logout Session Logs")
-            st.dataframe(df_att, use_container_width=True)
+        with tab_ov:
+            st.markdown("#### Case Worker Wise & Overall Hours Summary")
+            st.dataframe(df_overall, use_container_width=True)
 
         att_buffer = io.BytesIO()
         with pd.ExcelWriter(att_buffer, engine="openpyxl") as writer:
-            if not df_overall.empty:
-                df_overall.to_excel(writer, sheet_name="Worker_Wise_Overall", index=False)
+            if not df_att.empty:
+                df_att.to_excel(writer, sheet_name="Daily_Logs_Reasons", index=False)
             if not df_day.empty:
                 df_day.to_excel(writer, sheet_name="Day_Wise_Hours", index=False)
-            if not df_att.empty:
-                df_att.to_excel(writer, sheet_name="Session_Logs", index=False)
+            if not df_overall.empty:
+                df_overall.to_excel(writer, sheet_name="Worker_Wise_Overall", index=False)
 
         st.download_button(
-            label="📥 Download Attendance & Hours Report (.xlsx)",
+            label="📥 Download Attendance & Reasons Report (.xlsx)",
             data=att_buffer.getvalue(),
-            file_name="Case_Worker_Attendance_Hours.xlsx",
+            file_name="Case_Worker_Attendance_Reasons.xlsx",
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             use_container_width=True,
             key="download_attendance_excel",
@@ -6882,7 +7129,15 @@ dialog_map = {
         .get("can_update", True),
     ),
 }
-
+if st.session_state.get("pending_login_reason"):
+    _plr = st.session_state["pending_login_reason"]
+    st.session_state.pop("pending_login_reason", None)
+    worker_login_reason_dialog(
+        _plr.get("worker", ""),
+        _plr.get("var_label", ""),
+        _plr.get("exp_s", DEFAULT_SHIFT_START),
+        _plr.get("exp_e", DEFAULT_SHIFT_END),
+    )
 if st.session_state["open_dialog"] in dialog_map:
     dialog_map[st.session_state["open_dialog"]]()
     st.session_state["open_dialog"] = None
@@ -7074,12 +7329,27 @@ if not st.session_state["logged_in"]:
                                 if logged_in_success:
                                     break
 
-                            if logged_in_success:
-                                record_worker_login(actual_matched_username)
-                                st.session_state["logged_in"] = True
-                                st.session_state["username"] = (
-                                    actual_matched_username
-                                )
+                            is_var_in, var_lbl_in, exp_s_in, exp_e_in = check_login_timing_variance(actual_matched_username)
+        st.session_state["logged_in"] = True
+        st.session_state["username"] = actual_matched_username
+        st.session_state["role"] = "worker"
+        st.session_state["_just_logged_in"] = True
+        st.query_params.clear()
+        st.query_params["logged_in"] = "true"
+        st.query_params["username"] = actual_matched_username
+        st.query_params["role"] = "worker"
+        if is_var_in:
+            st.session_state["pending_login_reason"] = {
+                "worker": actual_matched_username,
+                "var_label": var_lbl_in,
+                "exp_s": exp_s_in,
+                "exp_e": exp_e_in,
+            }
+            record_worker_login(actual_matched_username, login_remark="Pending reason entry...")
+        else:
+            record_worker_login(actual_matched_username, login_remark="On Time")
+        st.session_state["attendance_recorded"] = True
+        st.rerun()
                             if u_in.lower() == admin_u.lower() and p_in == admin_p:
                                 _sheets_now = get_sheet_names()
                                 _act_now = get_default_active_sheet(_sheets_now)
@@ -7890,15 +8160,20 @@ else:
             st.rerun()
     with w_top3:
         st.markdown('<span class="ctrl-btn-logout" style="display:none;"></span>', unsafe_allow_html=True)
-        if st.button("🚪 Logout", key="worker_logout", use_container_width=True):
-            record_worker_logout(current_user)
-            st.session_state["attendance_recorded"] = False
-            st.query_params.clear()
-            st.session_state["logged_in"] = False
-            st.session_state["username"] = ""
-            st.session_state["role"] = ""
-            close_case_popup_state()
-            st.rerun()
+        if st.button("🚪 Logout", key="worker_logout"):
+    w_out_name = st.session_state.get("username", "")
+    is_var_out, var_lbl_out, exp_s_out, exp_e_out = check_logout_timing_variance(w_out_name)
+    if is_var_out:
+        worker_logout_reason_dialog(w_out_name, var_lbl_out, exp_s_out, exp_e_out)
+    else:
+        record_worker_logout(w_out_name, logout_remark="On Time")
+        st.query_params.clear()
+        st.session_state["logged_in"] = False
+        st.session_state["username"] = ""
+        st.session_state["role"] = ""
+        st.session_state["attendance_recorded"] = False
+        close_case_popup_state()
+        st.rerun()
     st.markdown("</div>", unsafe_allow_html=True)
 
     notice_msg = get_admin_notice()
