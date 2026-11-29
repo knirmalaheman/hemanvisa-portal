@@ -5974,6 +5974,10 @@ WORKER_FILES_DIR = "worker_admin_files"
 if not os.path.exists(WORKER_FILES_DIR):
     os.makedirs(WORKER_FILES_DIR)
 
+WORKER_FILES_DIR = "worker_admin_files"
+if not os.path.exists(WORKER_FILES_DIR):
+    os.makedirs(WORKER_FILES_DIR)
+
 MSG_COLS = [
     "Msg_ID",
     "Sender",
@@ -5988,10 +5992,35 @@ MSG_COLS = [
 ]
 
 
+def _encode_file_b64_payload(file_bytes, file_name):
+    if not file_bytes:
+        return ""
+    b64_str = base64.b64encode(file_bytes).decode("ascii")
+    return f"B64FILE::{file_name}::{b64_str}"
+
+
+def _decode_file_b64_payload(path_or_b64):
+    s = str(path_or_b64 or "").strip()
+    if s.startswith("B64FILE::"):
+        parts = s.split("::", 2)
+        if len(parts) == 3:
+            f_name = parts[1]
+            try:
+                raw_bytes = base64.b64decode(parts[2].encode("ascii"))
+                return raw_bytes, f_name
+            except Exception:
+                return None, f_name
+    return None, ""
+
+
 def save_worker_chat_attachments(uploaded_files, sender_name, case_id=""):
     if not uploaded_files:
         return [], []
-    files_list = list(uploaded_files) if isinstance(uploaded_files, (list, tuple)) else [uploaded_files]
+    files_list = (
+        list(uploaded_files)
+        if isinstance(uploaded_files, (list, tuple))
+        else [uploaded_files]
+    )
     saved_paths = []
     saved_names = []
     now_dt = get_ist_now()
@@ -6007,11 +6036,20 @@ def save_worker_chat_attachments(uploaded_files, sender_name, case_id=""):
             continue
         orig_name = os.path.basename(str(up_f.name))
         safe_orig = re.sub(r"[^a-zA-Z0-9._-]", "_", orig_name)
+        file_bytes = bytes(up_f.getbuffer())
         saved_filename = f"{safe_sender}_{safe_cid}_{int(now_dt.timestamp())}_{idx_u + 1}_{safe_orig}"
         full_path = os.path.join(date_folder, saved_filename)
-        with open(full_path, "wb") as f_out:
-            f_out.write(up_f.getbuffer())
-        saved_paths.append(full_path)
+        try:
+            with open(full_path, "wb") as f_out:
+                f_out.write(file_bytes)
+        except Exception:
+            pass
+
+        # Keep portable payload if small enough, otherwise keep disk path
+        if len(file_bytes) <= 45000:
+            saved_paths.append(_encode_file_b64_payload(file_bytes, orig_name))
+        else:
+            saved_paths.append(full_path)
         saved_names.append(orig_name)
 
     return saved_paths, saved_names
@@ -6027,13 +6065,23 @@ def render_message_attachments(att_path_raw, att_name_raw="", key_prefix="att"):
 
     for idx_a, p in enumerate(paths):
         disp_name = names[idx_a] if idx_a < len(names) else os.path.basename(p)
-        if not os.path.exists(p):
-            st.caption(f"⚠️ File not found on server: `{disp_name}`")
-            continue
-        ext = os.path.splitext(p)[1].lower()
-        with open(p, "rb") as f_in:
-            file_bytes = f_in.read()
+        file_bytes = None
+        if p.startswith("B64FILE::"):
+            file_bytes, dec_name = _decode_file_b64_payload(p)
+            if dec_name:
+                disp_name = dec_name
+        elif os.path.exists(p):
+            try:
+                with open(p, "rb") as f_in:
+                    file_bytes = f_in.read()
+            except Exception:
+                file_bytes = None
 
+        if file_bytes is None:
+            st.caption(f"⚠️ Attachment not available: `{disp_name}`")
+            continue
+
+        ext = os.path.splitext(disp_name)[1].lower()
         if ext in [".png", ".jpg", ".jpeg", ".webp"]:
             st.image(file_bytes, caption=f"🖼️ Screenshot: {disp_name}", use_container_width=True)
             st.download_button(
@@ -6118,16 +6166,295 @@ def get_unread_messages_count(user_name, role="worker"):
     msgs = load_messages()
     cnt = 0
     for m in msgs:
-        rec = m.get("Receiver", "").strip().lower()
-        is_read = m.get("Is_Read", "").strip().lower() in ["true", "1", "yes"]
+        rec = str(m.get("Receiver", "")).strip().lower()
+        is_read = str(m.get("Is_Read", "")).strip().lower() in ["true", "1", "yes"]
         if not is_read and (rec == target or (role == "worker" and rec == "all workers")):
-            if m.get("Sender", "").strip().lower() != target:
+            if str(m.get("Sender", "")).strip().lower() != target:
                 cnt += 1
     return cnt
 
 
 @st.dialog("💬 Portal Messages & Files (Screenshots / PDF)", width="large")
 def internal_messages_dialog(current_user, role="worker"):
+    sender_label = "admin" if role == "admin" else str(current_user).strip()
+    sender_low = sender_label.lower()
+    role_tag = str(role).strip().lower()
+
+    all_workers = get_all_workers_list()
+    if role == "admin":
+        recipient_options = ["All Workers"] + [w for w in all_workers if str(w).lower() != "admin"]
+    else:
+        recipient_options = ["admin"] + [
+            w for w in all_workers if str(w).strip().lower() != sender_low and str(w).lower() != "admin"
+        ]
+
+    all_msgs = list(load_messages())
+
+    if role == "admin":
+        tab_inbox, tab_files, tab_send, tab_sent, tab_all_chats = st.tabs([
+            "📥 Admin Inbox",
+            "📎 Worker Screenshots & PDFs",
+            "✉️ Send Message / Files",
+            "📤 Sent Messages",
+            "👁️ All Case Workers Chat Log",
+        ])
+    else:
+        tab_inbox, tab_send, tab_sent = st.tabs([
+            "📥 My Inbox",
+            "✉️ Send Screenshots / PDFs / Message",
+            "📤 Sent Messages & Files",
+        ])
+        tab_files = None
+        tab_all_chats = None
+
+    with tab_send:
+        form_key_unique = f"internal_send_msg_form_{role_tag}_{sender_low}"
+        with st.form(form_key_unique, clear_on_submit=True):
+            to_user = st.selectbox(
+                "👤 Select Recipient (Admin / Case Worker):",
+                options=recipient_options,
+                key=f"msg_to_user_{role_tag}_{sender_low}",
+            )
+            ref_case_id = st.text_input(
+                "🆔 Case ID / Case Username (Optional):",
+                placeholder="e.g., HM1025 or applicant username",
+                key=f"msg_case_id_{role_tag}_{sender_low}",
+            )
+            uploaded_attachments = st.file_uploader(
+                "📎 Attach Multiple Screenshots or PDFs (PNG, JPG, JPEG, WEBP, PDF):",
+                type=["png", "jpg", "jpeg", "webp", "pdf"],
+                accept_multiple_files=True,
+                key=f"msg_files_up_{role_tag}_{sender_low}",
+            )
+            msg_body = st.text_area(
+                "✍️ Message / Note (Optional if files are attached):",
+                placeholder="Type details about screenshots / PDFs or message here...",
+                height=110,
+                key=f"msg_body_txt_{role_tag}_{sender_low}",
+            )
+            if st.form_submit_button("🚀 Send to Admin / Recipient", type="primary", use_container_width=True):
+                if not msg_body.strip() and not uploaded_attachments:
+                    st.warning("⚠️ Please type a message or attach at least one Screenshot / PDF before sending.")
+                else:
+                    att_paths, att_names = save_worker_chat_attachments(
+                        uploaded_attachments, sender_label, ref_case_id
+                    )
+                    joined_paths = " || ".join(att_paths)
+                    joined_names = " || ".join(att_names)
+                    final_msg_txt = (
+                        msg_body.strip()
+                        if msg_body.strip()
+                        else f"📎 Sent {len(att_names)} file(s): {', '.join(att_names)}"
+                    )
+                    now_str = get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p")
+                    latest_msgs = list(load_messages())
+                    new_msg = {
+                        "Msg_ID": f"MSG{int(get_ist_now().timestamp())}{len(latest_msgs) + 1}",
+                        "Sender": sender_label,
+                        "Sender_Role": role,
+                        "Receiver": str(to_user).strip(),
+                        "Case_ID": ref_case_id.strip() if ref_case_id.strip() else "-",
+                        "Message": final_msg_txt,
+                        "Attachment_Path": joined_paths,
+                        "Attachment_Name": joined_names,
+                        "Sent_At": now_str,
+                        "Is_Read": "False",
+                    }
+                    latest_msgs.append(new_msg)
+                    save_messages(latest_msgs)
+                    st.success(f"✅ Sent successfully to **{to_user}**!")
+                    st.rerun()
+
+    with tab_inbox:
+        inbox_msgs = [
+            m for m in reversed(all_msgs)
+            if (
+                str(m.get("Receiver", "")).strip().lower() == sender_low
+                or (role == "worker" and str(m.get("Receiver", "")).strip().lower() == "all workers")
+            )
+            and str(m.get("Sender", "")).strip().lower() != sender_low
+        ]
+        if not inbox_msgs:
+            st.info("No received messages or files in your inbox.")
+        else:
+            if st.button("✅ Mark All as Read", key=f"mark_all_read_{role_tag}_{sender_low}", use_container_width=True):
+                updated_msgs = [dict(m) for m in all_msgs]
+                for m in updated_msgs:
+                    rec_l = str(m.get("Receiver", "")).strip().lower()
+                    if rec_l == sender_low or (role == "worker" and rec_l == "all workers"):
+                        m["Is_Read"] = "True"
+                save_messages(updated_msgs)
+                st.rerun()
+
+            for idx_in, m_item in enumerate(inbox_msgs):
+                is_rd = str(m_item.get("Is_Read", "")).strip().lower() in ["true", "1", "yes"]
+                badge = "✅ Read" if is_rd else "🔔 New"
+                cid_txt = str(m_item.get("Case_ID", "-") or "-")
+                m_sender = str(m_item.get("Sender", "") or "")
+                m_text = str(m_item.get("Message", "") or "")
+                m_att_p = str(m_item.get("Attachment_Path", "") or "")
+                m_att_n = str(m_item.get("Attachment_Name", "") or "")
+                m_sent_at = str(m_item.get("Sent_At", "") or "")
+                m_id_val = str(m_item.get("Msg_ID", idx_in) or idx_in)
+
+                with st.container(border=True):
+                    st.markdown(
+                        f"**From:** `{m_sender}` &nbsp;|&nbsp; "
+                        f"**Case ID:** `{cid_txt}` &nbsp;|&nbsp; "
+                        f"**Status:** {badge}"
+                    )
+                    if m_text:
+                        st.write(m_text)
+                    if m_att_p:
+                        render_message_attachments(
+                            m_att_p,
+                            m_att_n,
+                            key_prefix=f"inb_{role_tag}_{m_id_val}_{idx_in}",
+                        )
+                    st.caption(f"🕒 {m_sent_at}")
+
+    if role == "admin" and tab_files is not None:
+        with tab_files:
+            st.info("📎 Case Workers pampina anni Screenshots (Images) & PDFs ikkada chudochu, preview & download cheyochu:")
+            file_msgs = [
+                m for m in reversed(all_msgs)
+                if str(m.get("Attachment_Path", "")).strip() != ""
+            ]
+            f_col1, f_col2 = st.columns([1.4, 2.6], gap="small")
+            with f_col1:
+                filter_file_worker = st.selectbox(
+                    "👷 Filter by Worker:",
+                    options=["All"] + [w for w in all_workers if str(w).lower() != "admin"],
+                    key="admin_files_worker_filter",
+                )
+            with f_col2:
+                filter_file_search = st.text_input(
+                    "🔍 Search Case ID / File Name / Note:",
+                    placeholder="Type Case ID, filename, or note...",
+                    key="admin_files_search_box",
+                ).strip().lower()
+
+            filtered_files = []
+            for m_f in file_msgs:
+                if filter_file_worker != "All" and str(m_f.get("Sender", "")).strip().lower() != str(filter_file_worker).lower():
+                    continue
+                if filter_file_search:
+                    haystack = (
+                        f"{m_f.get('Sender', '')} {m_f.get('Case_ID', '')} "
+                        f"{m_f.get('Attachment_Name', '')} {m_f.get('Message', '')}"
+                    ).lower()
+                    if filter_file_search not in haystack:
+                        continue
+                filtered_files.append(m_f)
+
+            if not filtered_files:
+                st.warning("No screenshots or PDFs found matching the filter.")
+            else:
+                for idx_f, m_f in enumerate(filtered_files):
+                    f_sender = str(m_f.get("Sender", "") or "")
+                    f_cid = str(m_f.get("Case_ID", "-") or "-")
+                    f_names = str(m_f.get("Attachment_Name", "-") or "-")
+                    f_text = str(m_f.get("Message", "") or "")
+                    f_att_p = str(m_f.get("Attachment_Path", "") or "")
+                    f_sent_at = str(m_f.get("Sent_At", "") or "")
+                    f_id_val = str(m_f.get("Msg_ID", idx_f) or idx_f)
+
+                    with st.container(border=True):
+                        st.markdown(
+                            f"👷 **From:** `{f_sender}` &nbsp;|&nbsp; "
+                            f"🆔 **Case ID:** `{f_cid}` &nbsp;|&nbsp; "
+                            f"📄 **Files:** `{f_names}`"
+                        )
+                        if f_text:
+                            st.write(f_text)
+                        render_message_attachments(
+                            f_att_p,
+                            f_names,
+                            key_prefix=f"adm_file_{f_id_val}_{idx_f}",
+                        )
+                        st.caption(f"🕒 Sent At: {f_sent_at}")
+
+    with tab_sent:
+        sent_msgs = [
+            m for m in reversed(all_msgs)
+            if str(m.get("Sender", "")).strip().lower() == sender_low
+        ]
+        if not sent_msgs:
+            st.info("You haven't sent any messages or files yet.")
+        else:
+            for idx_s, m_item in enumerate(sent_msgs):
+                s_rec = str(m_item.get("Receiver", "") or "")
+                s_cid = str(m_item.get("Case_ID", "-") or "-")
+                s_text = str(m_item.get("Message", "") or "")
+                s_att_p = str(m_item.get("Attachment_Path", "") or "")
+                s_att_n = str(m_item.get("Attachment_Name", "") or "")
+                s_sent_at = str(m_item.get("Sent_At", "") or "")
+                s_id_val = str(m_item.get("Msg_ID", idx_s) or idx_s)
+
+                with st.container(border=True):
+                    st.markdown(
+                        f"**To:** `{s_rec}` &nbsp;|&nbsp; "
+                        f"**Case ID:** `{s_cid}`"
+                    )
+                    if s_text:
+                        st.write(s_text)
+                    if s_att_p:
+                        render_message_attachments(
+                            s_att_p,
+                            s_att_n,
+                            key_prefix=f"sent_{role_tag}_{s_id_val}_{idx_s}",
+                        )
+                    st.caption(f"🕒 {s_sent_at}")
+
+    if role == "admin" and tab_all_chats is not None:
+        with tab_all_chats:
+            st.info("👁️ Case workers madhya jarigina anni chats & admin tho jarigina anni messages ikkada kanipisthayi:")
+            if not all_msgs:
+                st.warning("No messages found yet.")
+            else:
+                filter_worker_chat = st.selectbox(
+                    "🔍 Filter by Case Worker:",
+                    options=["All"] + [w for w in all_workers if str(w).lower() != "admin"],
+                    key="admin_chat_monitor_worker_filter",
+                )
+                filtered_all = list(reversed(all_msgs))
+                if filter_worker_chat != "All":
+                    fw_low = str(filter_worker_chat).strip().lower()
+                    filtered_all = [
+                        m for m in filtered_all
+                        if str(m.get("Sender", "")).strip().lower() == fw_low
+                        or str(m.get("Receiver", "")).strip().lower() == fw_low
+                    ]
+
+                if not filtered_all:
+                    st.info(f"No chat history found for {filter_worker_chat}.")
+                else:
+                    for idx_ac, m_item in enumerate(filtered_all):
+                        ac_send = str(m_item.get("Sender", "") or "")
+                        ac_rec = str(m_item.get("Receiver", "") or "")
+                        ac_cid = str(m_item.get("Case_ID", "-") or "-")
+                        ac_text = str(m_item.get("Message", "") or "")
+                        ac_att_p = str(m_item.get("Attachment_Path", "") or "")
+                        ac_att_n = str(m_item.get("Attachment_Name", "") or "")
+                        ac_sent_at = str(m_item.get("Sent_At", "") or "")
+                        ac_read = str(m_item.get("Is_Read", "False") or "False")
+                        ac_id_val = str(m_item.get("Msg_ID", idx_ac) or idx_ac)
+
+                        with st.container(border=True):
+                            st.markdown(
+                                f"📤 **From:** `{ac_send}` ➡️ "
+                                f"📥 **To:** `{ac_rec}` &nbsp;|&nbsp; "
+                                f"🆔 **Case ID:** `{ac_cid}`"
+                            )
+                            if ac_text:
+                                st.write(ac_text)
+                            if ac_att_p:
+                                render_message_attachments(
+                                    ac_att_p,
+                                    ac_att_n,
+                                    key_prefix=f"allc_{ac_id_val}_{idx_ac}",
+                                )
+                            st.caption(f"🕒 {ac_sent_at} | Read: {ac_read}")
     sender_label = "admin" if role == "admin" else str(current_user).strip()
     sender_low = sender_label.lower()
     role_tag = str(role).strip().lower()
