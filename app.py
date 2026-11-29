@@ -8330,25 +8330,7 @@ else:
     except Exception:
         def_to_t = datetime.time(19, 0)
 
-    with st.expander(
-        f"🕒 Shift Time Selection (From: {_format_hhmm_to_12h(exp_s_w)} — To: {_format_hhmm_to_12h(exp_e_w)}) | 30+ mins diff = Reason Mandatory",
-        expanded=(not has_custom_shift),
-    ):
-        sh_c1, sh_c2, sh_c3 = st.columns([1.4, 1.4, 1.2], gap="small")
-        with sh_c1:
-            picked_from_t = st.time_input("From Time (Login)", value=def_from_t, key="w_shift_from_t")
-        with sh_c2:
-            picked_to_t = st.time_input("To Time (Logout)", value=def_to_t, key="w_shift_to_t")
-        with sh_c3:
-            st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-            if st.button("💾 Save Shift Time", key="w_save_shift_btn", type="primary", use_container_width=True):
-                save_worker_shift_schedule(
-                    current_user,
-                    picked_from_t.strftime("%H:%M"),
-                    picked_to_t.strftime("%H:%M"),
-                )
-                st.success("✅ Mee shift timings save ayyayi!")
-                st.rerun()
+    
 
     st.markdown(
         f"""
