@@ -6534,7 +6534,7 @@ def internal_messages_dialog(current_user, role="worker"):
 
     if role == "admin" and tab_files is not None:
         with tab_files:
-            st.info("📁 Prathi Case Name folder ni okesari ZIP ga Download cheyochu leda Delete cheyochu:")
+            st.info("📁 Prathi Case Folder ni okesari ZIP ga Download cheyochu leda Delete cheyochu:")
             file_msgs = [
                 m for m in reversed(all_msgs)
                 if str(m.get("Attachment_Path", "")).strip() != ""
@@ -6630,8 +6630,6 @@ def internal_messages_dialog(current_user, role="worker"):
                                     allow_delete=True,
                                 )
                                 st.caption(f"🕒 Sent At: {f_sent_at}")
-
-    with tab_sent:
         sent_msgs = [
             m for m in reversed(all_msgs)
             if str(m.get("Sender", "")).strip().lower() == sender_low
