@@ -4973,7 +4973,62 @@ def worker_logout_reason_dialog(worker_name, var_label, exp_start_str, exp_end_s
                 st.rerun()
         if can_out:
             st.rerun()
+@st.dialog("📊 My Attendance, Timings & Reasons Report", width="large")
+def worker_attendance_report_dialog(worker_name):
+    w_clean = str(worker_name or "").strip()
+    w_low = w_clean.lower()
+    st.info(
+        f"👷 **Case Worker:** `{w_clean}` — Mee daily Log In, Lunch Break, Log Out timings, work hours, mariyu reasons ikkada chudochu:"
+    )
 
+    all_att = load_attendance()
+    my_att = [
+        r for r in all_att
+        if str(r.get("Worker", "")).strip().lower() == w_low
+    ]
+
+    if not my_att:
+        st.warning("Mee attendance records inka levu.")
+        return
+
+    df_my_day, df_my_overall = build_attendance_summary_tables(my_att)
+    display_cols = [
+        "Date",
+        "Login_Time",
+        "Lunch_Out",
+        "Lunch_In",
+        "Lunch_Duration",
+        "Logout_Time",
+        "Duration",
+        "Status",
+        "Login_Remark",
+        "Lunch_Remark",
+        "Logout_Remark",
+        "Variance_Status",
+    ]
+    df_my_logs = pd.DataFrame([
+        {col: r.get(col, "-") for col in display_cols}
+        for r in reversed(my_att)
+    ])
+    df_my_logs.index = range(1, len(df_my_logs) + 1)
+
+    if not df_my_overall.empty:
+        my_row = df_my_overall[df_my_overall["Worker"].astype(str).str.lower() == w_low]
+        if not my_row.empty:
+            r0 = my_row.iloc[0]
+            st.success(
+                f"⏱️ Total Worked Hours: **{r0['Total_Duration']}** ({r0['Total_Hours']} hrs) | "
+                f"Days Worked: **{r0['Days_Worked']}** | Total Sessions: **{r0['Total_Sessions']}**"
+            )
+
+    t1, t2 = st.tabs([
+        "🕒 Daily Log In / Lunch / Log Out & Reasons",
+        "📅 Day-wise Total Hours",
+    ])
+    with t1:
+        st.dataframe(df_my_logs, use_container_width=True)
+    with t2:
+        st.dataframe(df_my_day, use_container_width=True)
 
 @st.dialog("📊 Case Worker Attendance, Timings & Reasons Report", width="large")
 def admin_attendance_dialog():
@@ -8416,7 +8471,7 @@ else:
         """,
         unsafe_allow_html=True,
     )
-    att_c1, att_c2, att_c3 = st.columns(3, gap="small")
+    att_c1, att_c2, att_c3, att_c4 = st.columns(4, gap="small")
     with att_c1:
         st.markdown('<span class="qa-tile qa-blue" style="display:none;"></span>', unsafe_allow_html=True)
         login_btn_disabled = att_state in ["active", "on_lunch"]
@@ -8479,6 +8534,15 @@ else:
             else:
                 record_worker_logout(current_user, logout_remark="On Time")
                 st.rerun()
+
+    with att_c4:
+        st.markdown('<span class="qa-tile qa-indigo" style="display:none;"></span>', unsafe_allow_html=True)
+        if st.button(
+            "📊  My Attendance Report",
+            key="att_btn_my_report",
+            use_container_width=True,
+        ):
+            worker_attendance_report_dialog(current_user)
     notice_msg = get_admin_notice()
     if notice_msg:
         st.markdown(
