@@ -29,7 +29,6 @@ ATTENDANCE_FILE = "worker_attendance.json"
 PDF_BASE_DIR = "uploaded_appointment_pdfs"
 WORKER_FILES_DIR = "worker_admin_files"
 LOGO_FILES = ["logo.jpg", "logo.png", "logo.jpeg", "pngTShirtPrintCricket.jpg"]
-LOGO_FILES = ["logo.jpg", "logo.png", "logo.jpeg", "pngTShirtPrintCricket.jpg"]
 WORKER_SESSION_MAX_HOURS = 10
 WORKER_SESSION_MAX_SECONDS = WORKER_SESSION_MAX_HOURS * 3600
 AUTO_REFRESH_SECONDS = 300  # 5 minutes
@@ -5967,14 +5966,6 @@ def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None
             height=150,
             key="worker_visa_table_copy_area",
         )
-WORKER_FILES_DIR = "worker_admin_files"
-if not os.path.exists(WORKER_FILES_DIR):
-    os.makedirs(WORKER_FILES_DIR)
-
-WORKER_FILES_DIR = "worker_admin_files"
-if not os.path.exists(WORKER_FILES_DIR):
-    os.makedirs(WORKER_FILES_DIR)
-
 WORKER_FILES_DIR = "worker_admin_files"
 if not os.path.exists(WORKER_FILES_DIR):
     os.makedirs(WORKER_FILES_DIR)
