@@ -8143,19 +8143,19 @@ else:
     with w_top3:
         st.markdown('<span class="ctrl-btn-logout" style="display:none;"></span>', unsafe_allow_html=True)
         if st.button("🚪 Logout", key="worker_logout"):
-    w_out_name = st.session_state.get("username", "")
-    is_var_out, var_lbl_out, exp_s_out, exp_e_out = check_logout_timing_variance(w_out_name)
-    if is_var_out:
-        worker_logout_reason_dialog(w_out_name, var_lbl_out, exp_s_out, exp_e_out)
-    else:
-        record_worker_logout(w_out_name, logout_remark="On Time")
-        st.query_params.clear()
-        st.session_state["logged_in"] = False
-        st.session_state["username"] = ""
-        st.session_state["role"] = ""
-        st.session_state["attendance_recorded"] = False
-        close_case_popup_state()
-        st.rerun()
+            w_out_name = st.session_state.get("username", "")
+            is_var_out, var_lbl_out, exp_s_out, exp_e_out = check_logout_timing_variance(w_out_name)
+            if is_var_out:
+                worker_logout_reason_dialog(w_out_name, var_lbl_out, exp_s_out, exp_e_out)
+            else:
+                record_worker_logout(w_out_name, logout_remark="On Time")
+                st.query_params.clear()
+                st.session_state["logged_in"] = False
+                st.session_state["username"] = ""
+                st.session_state["role"] = ""
+                st.session_state["attendance_recorded"] = False
+                close_case_popup_state()
+                st.rerun()
     st.markdown("</div>", unsafe_allow_html=True)
 
     notice_msg = get_admin_notice()
