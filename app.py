@@ -1597,7 +1597,67 @@ def record_worker_lunch_break(worker_name, action="start", lunch_remark=""):
             st.session_state.get("_gsheet_sync_version", 0) + 1
         )
         _clear_sheet_runtime_caches()
+def record_worker_today_leave(worker_name, leave_reason=""):
+    if not worker_name:
+        return
+    now_dt = get_ist_now()
+    today_str = now_dt.strftime("%Y-%m-%d")
+    _, _, exp_s, exp_e = check_login_timing_variance(worker_name, now_dt)
+    clean_reason = str(leave_reason or "").strip() or "Leave"
 
+    w_clean = worker_name.strip()
+    logins = dict(load_login_tracking())
+    matched_k = next((k for k in logins if k.strip().lower() == w_clean.lower()), w_clean)
+    logins[matched_k] = {
+        "status": "Not Logged In",
+        "last_login": logins.get(matched_k, {}).get("last_login", "-"),
+    }
+    df_logins = _build_login_tracking_df(logins)
+
+    attendance = list(load_attendance())
+    replaced_today = False
+    for entry in reversed(attendance):
+        if (
+            entry.get("Worker", "").strip().lower() == w_clean.lower()
+            and _normalize_date_ist(entry.get("Date", "")) == today_str
+        ):
+            entry["Login_Time"] = "-"
+            entry["Lunch_Out"] = "-"
+            entry["Lunch_In"] = "-"
+            entry["Lunch_Duration"] = "-"
+            entry["Logout_Time"] = "-"
+            entry["Duration"] = "0h 0m"
+            entry["Status"] = "Leave"
+            entry["Variance_Status"] = "-"
+            entry["Login_Remark"] = clean_reason
+            entry["Logout_Remark"] = "-"
+            replaced_today = True
+            break
+
+    if not replaced_today:
+        attendance.append({
+            "Worker": matched_k,
+            "Date": today_str,
+            "Login_Time": "-",
+            "Lunch_Out": "-",
+            "Lunch_In": "-",
+            "Lunch_Duration": "-",
+            "Logout_Time": "-",
+            "Expected_Login": _format_hhmm_to_12h(exp_s),
+            "Expected_Logout": _format_hhmm_to_12h(exp_e),
+            "Duration": "0h 0m",
+            "Status": "Leave",
+            "Login_Remark": clean_reason,
+            "Lunch_Remark": "-",
+            "Logout_Remark": "-",
+            "Variance_Status": "-",
+        })
+
+    df_att = _build_attendance_df(attendance)
+    _update_session_sheets_cache({"App_Logins": df_logins, "App_Attendance": df_att})
+    _push_multiple_sheets_batch({"App_Logins": df_logins, "App_Attendance": df_att})
+    st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
+    _clear_sheet_runtime_caches()
 
 def record_worker_logout(worker_name, logout_remark=""):
     if not worker_name:
