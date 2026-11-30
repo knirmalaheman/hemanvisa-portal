@@ -9786,10 +9786,10 @@ if unread_w_cnt > 0:
 
 msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
 w_c1, w_c2, w_c3, w_c4, w_c5, w_c6 = st.columns([1.15, 1.15, 1.2, 1.2, 1.15, 1.25], gap="small")
-```[cite: 19]
+with w_c1:
+```[cite: 22]
 
-Ee snippet tho lines 9773–9788 replace chesi save & rerun cheyandi[cite: 19]. Inka ekkadaina error vasthunda?
-    with w_c1:
+Lines 9789, 9790, and 9791 ni delete chesi, `w_c1, w_c2, ...` taruvatha ventane `with w_c1:` undela replace cheyandi[cite: 22]. Save chesi rerun cheyandi.
         if can_add:
             st.markdown(
                 '<span class="admin-btn-1" style="display:none;"></span>',
