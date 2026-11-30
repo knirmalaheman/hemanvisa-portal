@@ -9556,73 +9556,7 @@ else:
             cur_from_slot = _to_12h_slot(exp_s_w if not is_extra_work_mode else "19:00")
             cur_to_slot = _to_12h_slot(exp_e_w if not is_extra_work_mode else "23:00")
 
-            sh_c1, sh_c2, sh_c3 = st.columns([1.4, 1.4, 1.2], gap="small")
-            with sh_c1:
-                picked_from_slot = st.selectbox(
-                    "From Time (Login — AM / PM)",
-                    options=time_slots_12h,
-                    index=time_slots_12h.index(cur_from_slot),
-                    key="w_shift_from_slot",
-                )
-            with sh_c2:
-                picked_to_slot = st.selectbox(
-                    "To Time (Logout — AM / PM)",
-                    options=time_slots_12h,
-                    index=time_slots_12h.index(cur_to_slot),
-                    key="w_shift_to_slot",
-                )
-            with sh_c3:
-                st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-                if st.button("💾 Save Shift Time", key="w_save_shift_btn", type="primary", use_container_width=True):
-                    save_worker_shift_schedule(
-                        current_user,
-                        _slot_to_24h(picked_from_slot),
-                        _slot_to_24h(picked_to_slot),
-                    )
-                    st.success(f"✅ Shift saved: **{picked_from_slot}** to **{picked_to_slot}**")
-                    st.rerun()
-        else:
-            extra_purpose_opts = [
-                "Urgent DS-160 / Application Filing",
-                "Visa Slot Booking / Reschedule",
-                "Pending Cases Clearance",
-                "Client Follow-up / Document Verification",
-                "Other Extra Work",
-            ]
-            curr_purpose_val = exp_e_w if is_extra_work_mode else extra_purpose_opts[0]
-            def_p_idx = (
-                extra_purpose_opts.index(curr_purpose_val)
-                if curr_purpose_val in extra_purpose_opts
-                else len(extra_purpose_opts) - 1
-            )
-
-            ex_c1, ex_c2, ex_c3 = st.columns([1.5, 1.5, 1.0], gap="small")
-            with ex_c1:
-                sel_extra_purpose = st.selectbox(
-                    "Extra Work Purpose",
-                    options=extra_purpose_opts,
-                    index=def_p_idx,
-                    key="w_extra_work_purpose_sel",
-                )
-            with ex_c2:
-                custom_extra_note = st.text_input(
-                    "Extra Work Details / Note (Optional)",
-                    value="" if curr_purpose_val in extra_purpose_opts else curr_purpose_val,
-                    placeholder="e.g., Night slot booking / Pending cases...",
-                    key="w_extra_work_custom_note",
-                )
-            with ex_c3:
-                st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-                if st.button("💾 Save Extra Work", key="w_save_extra_btn", type="primary", use_container_width=True):
-                    final_purpose = (
-                        custom_extra_note.strip()
-                        if custom_extra_note.strip()
-                        else sel_extra_purpose
-                    )
-                    save_worker_shift_schedule(current_user, "EXTRA_WORK", final_purpose)
-                    st.success(f"✅ Extra Work purpose saved: **{final_purpose}**")
-                    st.rerun()
-
+            
     st.markdown(
         f"""
         <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:5px solid {'#7c3aed' if is_extra_work_mode else '#0284c7'};
