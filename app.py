@@ -5820,6 +5820,8 @@ def admin_delete_requests_dialog():
     for s, df_s in all_sheets.items():
         if str(s).strip() in SYSTEM_SHEETS:
             continue
+        if "deleted" in str(s).strip().lower():
+            continue
         if (
             df_s is not None
             and not df_s.empty
@@ -5843,7 +5845,7 @@ def admin_delete_requests_dialog():
             orig_idx = r_dict["Original_Index"]
             worker_name = r_dict.get("Updated_By", "Unknown")
             req_time = r_dict.get("Updated_At", "")
-            case_id_del = r_dict.get("Case_ID", "N/A")
+            case_id_del = str(r_dict.get("Case_ID", "N/A")).strip()
             df_temp = all_sheets.get(s_name)
             disp_col = (
                 find_display_username_column(df_temp)
@@ -5866,16 +5868,78 @@ def admin_delete_requests_dialog():
                 col_acc, col_rej = st.columns(2)
                 with col_acc:
                     if st.button(
-                        "✅ Accept Delete (Permanent Delete)",
+                        "✅ Accept Delete (Move to Deleted Sheet)",
                         key=f"accept_del_{s_name}_{orig_idx}_{i}",
                         type="primary",
                         use_container_width=True,
                     ):
                         df_target = load_data(sheet_name=s_name)
-                        if df_target is not None and orig_idx in df_target.index:
-                            df_target = df_target.drop(orig_idx)
-                            save_data(df_target, sheet_name=s_name)
-                            st.rerun()
+                        if df_target is not None and not df_target.empty:
+                            drop_idx = None
+                            if orig_idx in df_target.index:
+                                cur_act = str(df_target.at[orig_idx, "Action_Type"]).strip().lower() if "Action_Type" in df_target.columns else ""
+                                cur_cid = str(df_target.at[orig_idx, "Case_ID"]).strip() if "Case_ID" in df_target.columns else ""
+                                if cur_act == "delete request" or (case_id_del != "N/A" and cur_cid == case_id_del):
+                                    drop_idx = orig_idx
+
+                            if drop_idx is None and "Case_ID" in df_target.columns and case_id_del not in ["", "N/A"]:
+                                m_rows = df_target[
+                                    (df_target["Case_ID"].astype(str).str.strip() == case_id_del)
+                                    & (
+                                        df_target["Action_Type"].astype(str).str.strip().str.lower() == "delete request"
+                                        if "Action_Type" in df_target.columns
+                                        else True
+                                    )
+                                ]
+                                if not m_rows.empty:
+                                    drop_idx = m_rows.index[0]
+
+                            if drop_idx is not None:
+                                now_del_str = get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p")
+                                admin_actor = st.session_state.get("username", "admin")
+
+                                deleted_row = df_target.loc[drop_idx].copy()
+                                deleted_row["Deleted_From_Sheet"] = s_name
+                                deleted_row["Deleted_By"] = admin_actor
+                                deleted_row["Deleted_At"] = now_del_str
+                                deleted_row["Action_Type"] = "Deleted"
+
+                                latest_sheets = load_all_sheets_cached(_get_file_mtime())
+                                del_sheet_name = next(
+                                    (
+                                        k
+                                        for k in latest_sheets.keys()
+                                        if str(k).strip().lower() in ["deleted cases", "deleted", "delete"]
+                                    ),
+                                    "Deleted Cases",
+                                )
+                                df_deleted = latest_sheets.get(del_sheet_name)
+                                if df_deleted is None or df_deleted.empty:
+                                    df_deleted = pd.DataFrame(columns=list(deleted_row.index))
+                                else:
+                                    df_deleted = df_deleted.copy()
+                                    for c_col in deleted_row.index:
+                                        if c_col not in df_deleted.columns:
+                                            df_deleted[c_col] = ""
+
+                                row_for_del_sheet = {
+                                    col: str(deleted_row.get(col, ""))
+                                    for col in df_deleted.columns
+                                }
+                                df_deleted = pd.concat(
+                                    [df_deleted, pd.DataFrame([row_for_del_sheet])],
+                                    ignore_index=True,
+                                )
+
+                                df_target_clean = df_target.drop(drop_idx).reset_index(drop=True)
+
+                                save_data(df_deleted, sheet_name=del_sheet_name)
+                                save_data(df_target_clean, sheet_name=s_name)
+
+                                st.session_state.pop("_mem_sheets_cache", None)
+                                st.session_state.pop("_parsed_meta_cache", None)
+                                _clear_sheet_runtime_caches()
+                                st.rerun()
                 with col_rej:
                     if st.button(
                         "❌ Reject Delete (Restore Case)",
