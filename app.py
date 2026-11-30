@@ -9557,25 +9557,6 @@ else:
             cur_to_slot = _to_12h_slot(exp_e_w if not is_extra_work_mode else "23:00")
 
             
-    st.markdown(
-        f"""
-        <div style="background:#ffffff; border:1px solid #cbd5e1; border-left:5px solid {'#7c3aed' if is_extra_work_mode else '#0284c7'};
-                    border-radius:10px; padding:10px 16px; margin:6px 0 8px 0;
-                    display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px;">
-            <div style="font-weight:800; color:#0f172a; font-size:13.5px;">
-                🕒 Daily Attendance &nbsp;|&nbsp;
-                <span style="color:{'#7c3aed' if is_extra_work_mode else '#0284c7'}; font-weight:700;">{shift_header_disp}</span>
-            </div>
-            <div style="font-size:12.5px; font-weight:700; color:#1e293b;">
-                🟢 Log In: <code>{in_t_disp}</code> &nbsp;|&nbsp;
-                🍽️ Lunch: <code>{lunch_out_disp}</code> → <code>{lunch_in_disp}</code> &nbsp;|&nbsp;
-                🔴 Log Out: <code>{out_t_disp}</code>
-            </div>
-        </div>
-        """,
-        unsafe_allow_html=True,
-    )
-
         
     notice_msg = get_admin_notice()
     if notice_msg:
