@@ -1013,6 +1013,10 @@ def _format_hhmm_to_12h(time_or_iso_str):
     return norm_str or raw
 
 
+def _format_mins_as_hrs_mins(total_mins):
+    return _format_seconds_hhmm(abs(int(total_mins)) * 60)
+
+
 def check_login_timing_variance(worker_name, now_dt=None):
     now_dt = now_dt or get_ist_now()
     exp_start_str, exp_end_str, _ = get_worker_shift_schedule(worker_name)
@@ -1027,14 +1031,16 @@ def check_login_timing_variance(worker_name, now_dt=None):
         diff_mins = 0
 
     abs_diff = abs(diff_mins)
+    dur_lbl = _format_mins_as_hrs_mins(abs_diff)
     if abs_diff < REASON_THRESHOLD_MINUTES:
         if abs_diff <= SHIFT_GRACE_MINUTES:
             return False, "On Time", exp_start_str, exp_end_str
-        return False, f"Within Grace ({diff_mins:+d} mins)", exp_start_str, exp_end_str
+        sign_txt = "+" if diff_mins >= 0 else "-"
+        return False, f"Within Grace ({sign_txt}{dur_lbl})", exp_start_str, exp_end_str
 
     if diff_mins >= REASON_THRESHOLD_MINUTES:
-        return True, f"Late Login (+{diff_mins} mins)", exp_start_str, exp_end_str
-    return True, f"Early Login ({abs_diff} mins early)", exp_start_str, exp_end_str
+        return True, f"Late Login (+{dur_lbl})", exp_start_str, exp_end_str
+    return True, f"Early Login ({dur_lbl} early)", exp_start_str, exp_end_str
 
 
 def check_logout_timing_variance(worker_name, now_dt=None):
@@ -1051,10 +1057,16 @@ def check_logout_timing_variance(worker_name, now_dt=None):
         diff_mins = 0
 
     abs_diff = abs(diff_mins)
+    dur_lbl = _format_mins_as_hrs_mins(abs_diff)
     if abs_diff < REASON_THRESHOLD_MINUTES:
         if abs_diff <= SHIFT_GRACE_MINUTES:
             return False, "On Time", exp_start_str, exp_end_str
-        return False, f"Within Grace ({diff_mins:+d} mins)", exp_start_str, exp_end_str
+        sign_txt = "+" if diff_mins >= 0 else "-"
+        return False, f"Within Grace ({sign_txt}{dur_lbl})", exp_start_str, exp_end_str
+
+    if diff_mins <= -REASON_THRESHOLD_MINUTES:
+        return True, f"Early Logout ({dur_lbl} early)", exp_start_str, exp_end_str
+    return True, f"Late / Extra Time Logout (+{dur_lbl})", exp_start_str, exp_end_str
 
     if diff_mins <= -REASON_THRESHOLD_MINUTES:
         return True, f"Early Logout ({abs_diff} mins early)", exp_start_str, exp_end_str
@@ -1418,7 +1430,7 @@ def record_worker_lunch_break(worker_name, action="start", lunch_remark=""):
                     entry["Lunch_Remark"] = lunch_remark.strip()
                 if l_mins > MAX_LUNCH_MINUTES:
                     prev_v = str(entry.get("Variance_Status", "")).strip()
-                    lunch_tag = f"Extended Lunch ({l_mins} mins)"
+                    lunch_tag = f"Extended Lunch ({_format_mins_as_hrs_mins(l_mins)})"
                     entry["Variance_Status"] = (
                         f"{prev_v} | {lunch_tag}"
                         if prev_v and prev_v != "On Time"
