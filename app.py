@@ -1801,7 +1801,7 @@ def build_attendance_report_image_bytes(
     header_banner_h = 84
     sec_hdr_h = 34
     table_hdr_h = 38
-    row_h = 35
+    row_h = 36
     gap_between_parts = 18
     num_rows = max(1, len(rows_df))
 
@@ -1818,7 +1818,7 @@ def build_attendance_report_image_bytes(
 
     img_h = pad_y + header_banner_h + one_part_h + gap_between_parts + one_part_h + sum_section_h + footer_h + pad_y
 
-    img = Image.new("RGB", (img_w, img_h), "#f8fafc")
+    img = Image.new("RGB", (img_w, img_h), "#f1f5f9")
     draw = ImageDraw.Draw(img)
 
     try:
@@ -1836,26 +1836,104 @@ def build_attendance_report_image_bytes(
         font_td = font_title
         font_td_bold = font_title
 
+    # Vibrant Header Banner with Accent Strip
     draw.rounded_rectangle(
         [pad_x, pad_y, img_w - pad_x, pad_y + header_banner_h - 8],
         radius=12,
         fill="#0f172a",
     )
-    draw.text((pad_x + 18, pad_y + 13), f"HEMANVISA  |  {title_label}", fill="#ffffff", font=font_title)
-    draw.text(
-        (pad_x + 18, pad_y + 46),
-        f"Filter: {date_label}   •   Report Till: {now_ist_str}",
+    draw.rounded_rectangle(
+        [pad_x, pad_y, pad_x + 8, pad_y + header_banner_h - 8],
+        radius=4,
         fill="#38bdf8",
+    )
+    draw.text((pad_x + 22, pad_y + 13), f"HEMANVISA  |  {title_label}", fill="#ffffff", font=font_title)
+    draw.text(
+        (pad_x + 22, pad_y + 46),
+        f"Filter: {date_label}   •   Report Till: {now_ist_str}",
+        fill="#7dd3fc",
         font=font_sub,
     )
 
-    def _draw_table_part(y_start, sec_title, sec_bg, part_cols):
+    def _cell_style(col_name, val_txt, row_status_low):
+        v_low = val_txt.lower()
+        pill_bg = None
+        pill_fg = None
+        txt_col = "#0f172a"
+        use_font = font_td
+
+        if col_name == "Worker":
+            use_font = font_td_bold
+            txt_col = "#0f172a"
+        elif col_name == "Date":
+            txt_col = "#334155"
+        elif col_name in ("Login_Time", "First_Login"):
+            if val_txt != "-":
+                txt_col = "#0369a1"
+                use_font = font_td_bold
+        elif col_name in ("Logout_Time", "Last_Logout"):
+            if "till " in v_low or "(ist)" in v_low:
+                pill_bg = "#dbeafe"
+                pill_fg = "#1d4ed8"
+                use_font = font_td_bold
+            elif val_txt != "-":
+                txt_col = "#0f172a"
+        elif col_name == "Lunch_Duration":
+            if val_txt not in ("-", "0h 0m"):
+                pill_bg = "#fef3c7"
+                pill_fg = "#b45309"
+                use_font = font_td_bold
+            else:
+                txt_col = "#94a3b8"
+        elif col_name in ("Duration", "Total_Duration", "Total_Hours"):
+            if val_txt not in ("-", "0h 0m", "0.0", "0"):
+                pill_bg = "#e0e7ff"
+                pill_fg = "#1e3a8a"
+                use_font = font_td_bold
+            else:
+                txt_col = "#94a3b8"
+        elif col_name == "Status":
+            use_font = font_td_bold
+            if "active" in v_low or "logged in" in v_low:
+                pill_bg = "#d1fae5"
+                pill_fg = "#047857"
+            elif "lunch" in v_low:
+                pill_bg = "#fef3c7"
+                pill_fg = "#b45309"
+            else:
+                pill_bg = "#e2e8f0"
+                pill_fg = "#475569"
+        elif col_name == "Variance_Status":
+            use_font = font_td_bold
+            if v_low == "on time":
+                pill_bg = "#dcfce7"
+                pill_fg = "#15803d"
+            elif val_txt != "-":
+                pill_bg = "#ffe4e6"
+                pill_fg = "#be123c"
+        elif col_name in ("Login_Remark", "Lunch_Remark", "Logout_Remark"):
+            if val_txt not in ("-", "On Time"):
+                pill_bg = "#fef9c3"
+                pill_fg = "#854d0e"
+                use_font = font_td_bold
+            elif v_low == "on time":
+                txt_col = "#15803d"
+            else:
+                txt_col = "#94a3b8"
+        elif val_txt == "-":
+            txt_col = "#94a3b8"
+
+        if pill_bg and pill_fg:
+            return pill_bg, pill_fg, use_font
+        return None, txt_col, use_font
+
+    def _draw_table_part(y_start, sec_title, sec_bg, hdr_bg, part_cols):
         y_cur = y_start
         draw.rectangle([pad_x, y_cur, img_w - pad_x, y_cur + sec_hdr_h], fill=sec_bg)
         draw.text((pad_x + 12, y_cur + 9), sec_title, fill="#ffffff", font=font_sec)
         y_cur += sec_hdr_h
 
-        draw.rectangle([pad_x, y_cur, img_w - pad_x, y_cur + table_hdr_h], fill="#1e3a8a")
+        draw.rectangle([pad_x, y_cur, img_w - pad_x, y_cur + table_hdr_h], fill=hdr_bg)
         cx = pad_x
         for c in part_cols:
             w_c = col_widths.get(c, 140)
@@ -1870,34 +1948,39 @@ def build_attendance_report_image_bytes(
         else:
             for idx_r, (_, r_vals) in enumerate(rows_df.iterrows()):
                 is_tot_r = str(r_vals.get("Worker", "")).strip() == "OVERALL TOTAL"
-                bg_col = "#fef3c7" if is_tot_r else ("#ffffff" if idx_r % 2 == 0 else "#eff6ff")
+                st_row_low = str(r_vals.get("Status", "")).strip().lower()
+                if is_tot_r:
+                    bg_col = "#fef3c7"
+                elif "active" in st_row_low or "logged in" in st_row_low:
+                    bg_col = "#f0fdf4" if idx_r % 2 == 0 else "#dcfce7"
+                elif "lunch" in st_row_low:
+                    bg_col = "#fffbeb" if idx_r % 2 == 0 else "#fef3c7"
+                else:
+                    bg_col = "#ffffff" if idx_r % 2 == 0 else "#f8fafc"
+
                 draw.rectangle([pad_x, y_cur, img_w - pad_x, y_cur + row_h], fill=bg_col, outline="#cbd5e1")
                 cx = pad_x
                 for c in part_cols:
                     w_c = col_widths.get(c, 140)
                     val_txt = str(r_vals.get(c, "-") or "-").strip()
                     if c == "Logout_Time" and val_txt == "-":
-                        st_chk = str(r_vals.get("Status", "")).strip().lower()
-                        if st_chk in ["active", "logged in", "online", "on lunch break"]:
+                        if st_row_low in ["active", "logged in", "online", "on lunch break"]:
                             val_txt = f"Till {get_ist_now().strftime('%I:%M %p')} IST"
-                    max_chars = max(14, int((w_c - 16) // 7.6))
+                    max_chars = max(14, int((w_c - 18) // 7.6))
                     if len(val_txt) > max_chars:
                         val_txt = val_txt[: max_chars - 1] + "…"
-                    txt_col = "#0f172a"
-                    use_font = font_td
-                    if is_tot_r or c == "Worker":
-                        use_font = font_td_bold
-                    elif c == "Status":
-                        st_low = val_txt.lower()
-                        if "active" in st_low or "logged in" in st_low:
-                            txt_col = "#047857"
-                            use_font = font_td_bold
-                        elif "lunch" in st_low:
-                            txt_col = "#b45309"
-                            use_font = font_td_bold
-                        else:
-                            txt_col = "#475569"
-                    draw.text((cx + 10, y_cur + 9), val_txt, fill=txt_col, font=use_font)
+
+                    p_bg, p_fg, u_font = _cell_style(c, val_txt, st_row_low)
+                    if p_bg and p_fg:
+                        pill_w = min(w_c - 12, max(54, len(val_txt) * 8 + 14))
+                        draw.rounded_rectangle(
+                            [cx + 6, y_cur + 6, cx + 6 + pill_w, y_cur + row_h - 6],
+                            radius=6,
+                            fill=p_bg,
+                        )
+                        draw.text((cx + 12, y_cur + 9), val_txt, fill=p_fg, font=u_font)
+                    else:
+                        draw.text((cx + 10, y_cur + 9), val_txt, fill=p_fg, font=u_font)
                     cx += w_c
                 y_cur += row_h
         return y_cur
@@ -1906,12 +1989,14 @@ def build_attendance_report_image_bytes(
         pad_y + header_banner_h,
         "PART 1 OF 2  •  LOGIN, LUNCH BREAK & LOGOUT TIMINGS (IST)",
         "#0f172a",
+        "#1d4ed8",
         p1_avail,
     )
     y_next = _draw_table_part(
         y_next + gap_between_parts,
         "PART 2 OF 2  •  WORK HOURS, STATUS, VARIANCE & REASONS (IST)",
-        "#1e3a8a",
+        "#312e81",
+        "#4f46e5",
         p2_avail,
     )
 
@@ -1927,10 +2012,10 @@ def build_attendance_report_image_bytes(
         y_next += sec_hdr_h
 
         sum_labels = ["Worker", "Days Worked", "Sessions", "Last Login", "Last Logout / Till", "Duration", "Hours"]
-        draw.rectangle([pad_x, y_next, img_w - pad_x, y_next + table_hdr_h], fill="#d1fae5", outline="#6ee7b7")
+        draw.rectangle([pad_x, y_next, img_w - pad_x, y_next + table_hdr_h], fill="#047857")
         sx = pad_x
         for lbl, sw in zip(sum_labels, sum_widths):
-            draw.text((sx + 10, y_next + 11), lbl, fill="#064e3b", font=font_th)
+            draw.text((sx + 10, y_next + 11), lbl, fill="#ffffff", font=font_th)
             sx += sw
         y_next += table_hdr_h
 
