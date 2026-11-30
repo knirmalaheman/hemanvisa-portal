@@ -9642,72 +9642,7 @@ else:
         unsafe_allow_html=True,
     )
 
-    att_c1, att_c2, att_c3, att_c4 = st.columns(4, gap="small")
-    with att_c1:
-        st.markdown('<span class="qa-tile qa-blue" style="display:none;"></span>', unsafe_allow_html=True)
-        login_btn_disabled = att_state in ["active", "on_lunch"]
-        if st.button(
-            "🟢  Log In",
-            key="att_btn_punch_in",
-            disabled=login_btn_disabled,
-            use_container_width=True,
-        ):
-            is_v_in, v_lbl_in, es_in, ee_in = check_login_timing_variance(current_user)
-            if is_v_in:
-                worker_login_reason_dialog(current_user, v_lbl_in, es_in, ee_in)
-            else:
-                auto_in_rem = f"Extra Work: {ee_in}" if es_in == "EXTRA_WORK" else "On Time"
-                record_worker_login(current_user, login_remark=auto_in_rem, manual_click=True)
-                st.session_state["attendance_recorded"] = True
-                st.rerun()
-
-    with att_c2:
-        st.markdown('<span class="qa-tile qa-amber" style="display:none;"></span>', unsafe_allow_html=True)
-        if att_state == "on_lunch":
-            if st.button(
-                "🍽️  End Lunch Break",
-                key="att_btn_lunch_end",
-                use_container_width=True,
-            ):
-                l_out_s = att_rec.get("Lunch_Out", "-") if att_rec else "-"
-                today_s = get_ist_now().strftime("%Y-%m-%d")
-                l_secs = _compute_duration_seconds(
-                    today_s, l_out_s, get_ist_now().strftime("%I:%M:%S %p"), is_active=False
-                )
-                l_mins_now = int(l_secs // 60)
-                if l_mins_now > MAX_LUNCH_MINUTES:
-                    worker_lunch_reason_dialog(current_user, l_mins_now)
-                else:
-                    record_worker_lunch_break(current_user, action="end", lunch_remark="On Time")
-                    st.rerun()
-        else:
-            lunch_disabled = att_state != "active"
-            if st.button(
-                "🍽️  Lunch Break",
-                key="att_btn_lunch_start",
-                disabled=lunch_disabled,
-                use_container_width=True,
-            ):
-                record_worker_lunch_break(current_user, action="start")
-                st.rerun()
-
-    with att_c3:
-        st.markdown('<span class="qa-tile qa-crimson" style="display:none;"></span>', unsafe_allow_html=True)
-        logout_disabled = att_state not in ["active", "on_lunch"]
-        if st.button(
-            "🔴  Log Out",
-            key="att_btn_punch_out",
-            disabled=logout_disabled,
-            use_container_width=True,
-        ):
-            is_v_out, v_lbl_out, es_out, ee_out = check_logout_timing_variance(current_user)
-            if is_v_out:
-                worker_logout_reason_dialog(current_user, v_lbl_out, es_out, ee_out)
-            else:
-                auto_out_rem = f"Extra Work: {ee_out}" if es_out == "EXTRA_WORK" else "On Time"
-                record_worker_logout(current_user, logout_remark=auto_out_rem)
-                st.rerun()
-    
+        
     notice_msg = get_admin_notice()
     if notice_msg:
         st.markdown(
