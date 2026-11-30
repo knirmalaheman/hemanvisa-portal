@@ -1714,6 +1714,138 @@ def build_attendance_summary_tables(attendance_data):
     return df_day, df_overall
 
 
+def _aggregate_df_by_unique_worker_for_image(df_src):
+    if df_src is None or df_src.empty or "Worker" not in df_src.columns:
+        return df_src if df_src is not None else pd.DataFrame()
+
+    now_ist_str = get_ist_now().strftime("%I:%M:%S %p")
+    worker_map = {}
+    worker_order = []
+
+    def _parse_hhmm_to_secs(dur_txt):
+        s = str(dur_txt or "").strip()
+        m_hm = re.search(r"(\d+)\s*h\s*(\d+)\s*m", s, re.IGNORECASE)
+        if m_hm:
+            return int(m_hm.group(1)) * 3600 + int(m_hm.group(2)) * 60
+        m_h = re.search(r"(\d+)\s*h", s, re.IGNORECASE)
+        if m_h:
+            return int(m_h.group(1)) * 3600
+        m_m = re.search(r"(\d+)\s*m", s, re.IGNORECASE)
+        if m_m:
+            return int(m_m.group(1)) * 60
+        return 0
+
+    for _, r in df_src.iterrows():
+        w = str(r.get("Worker", "")).strip()
+        if not w or w == "OVERALL TOTAL":
+            continue
+        w_key = w.lower()
+        if w_key not in worker_map:
+            worker_order.append(w_key)
+            worker_map[w_key] = {
+                "Worker": w,
+                "Dates": set(),
+                "Sessions": 0,
+                "First_Login": "-",
+                "Last_Login": "-",
+                "Last_Logout": "-",
+                "Lunch_Seconds": 0,
+                "Work_Seconds": 0,
+                "Status": "-",
+                "Variance_Status": "-",
+                "Login_Remark": "-",
+                "Lunch_Remark": "-",
+                "Logout_Remark": "-",
+                "Has_Active": False,
+            }
+
+        rec = worker_map[w_key]
+        sess_add = 1
+        if "Total_Sessions" in df_src.columns:
+            try:
+                sess_add = max(1, int(float(str(r.get("Total_Sessions", 1) or 1))))
+            except Exception:
+                sess_add = 1
+        elif "Sessions" in df_src.columns:
+            try:
+                sess_add = max(1, int(float(str(r.get("Sessions", 1) or 1))))
+            except Exception:
+                sess_add = 1
+        rec["Sessions"] += sess_add
+
+        d_val = str(r.get("Date", "")).strip()
+        if d_val and d_val != "-":
+            rec["Dates"].add(d_val)
+
+        l_val = str(r.get("Login_Time", r.get("First_Login", r.get("Last_Login", "-"))) or "-").strip()
+        if l_val and l_val != "-":
+            if rec["Last_Login"] == "-":
+                rec["Last_Login"] = l_val
+            rec["First_Login"] = l_val
+
+        lo_val = str(r.get("Logout_Time", r.get("Last_Logout", "-")) or "-").strip()
+        if lo_val and lo_val != "-" and rec["Last_Logout"] == "-":
+            rec["Last_Logout"] = lo_val
+
+        st_val = str(r.get("Status", "-") or "-").strip()
+        if st_val and st_val != "-":
+            if rec["Status"] == "-":
+                rec["Status"] = st_val
+            if st_val.lower() in ["active", "logged in", "online", "on lunch break"]:
+                rec["Has_Active"] = True
+                rec["Status"] = st_val
+
+        lu_dur = str(r.get("Lunch_Duration", "-") or "-").strip()
+        if lu_dur not in ("", "-"):
+            rec["Lunch_Seconds"] += _parse_hhmm_to_secs(lu_dur)
+
+        wk_dur = str(r.get("Duration", r.get("Total_Duration", "-")) or "-").strip()
+        if wk_dur not in ("", "-"):
+            rec["Work_Seconds"] += _parse_hhmm_to_secs(wk_dur)
+        elif "Total_Hours" in df_src.columns:
+            try:
+                rec["Work_Seconds"] += int(float(str(r.get("Total_Hours", 0) or 0)) * 3600)
+            except Exception:
+                pass
+
+        var_val = str(r.get("Variance_Status", "-") or "-").strip()
+        if var_val and var_val != "-" and rec["Variance_Status"] in ("-", "On Time"):
+            rec["Variance_Status"] = var_val
+
+        for rem_c in ("Login_Remark", "Lunch_Remark", "Logout_Remark"):
+            rv = str(r.get(rem_c, "-") or "-").strip()
+            if rv not in ("", "-", "On Time") and rec[rem_c] == "-":
+                rec[rem_c] = rv
+
+    out_rows = []
+    for wk in worker_order:
+        rec = worker_map[wk]
+        if rec["Has_Active"] and (rec["Last_Logout"] == "-" or "till" not in rec["Last_Logout"].lower()):
+            rec["Last_Logout"] = f"Till {now_ist_str} (IST)"
+        date_disp = (
+            sorted(list(rec["Dates"]))[-1]
+            if len(rec["Dates"]) == 1
+            else (f"{len(rec['Dates'])} Days" if rec["Dates"] else "-")
+        )
+        out_rows.append({
+            "Worker": rec["Worker"],
+            "Date": date_disp,
+            "Sessions": rec["Sessions"],
+            "First_Login": rec["First_Login"],
+            "Last_Login": rec["Last_Login"],
+            "Last_Logout": rec["Last_Logout"],
+            "Lunch_Duration": _format_seconds_hhmm(rec["Lunch_Seconds"]) if rec["Lunch_Seconds"] > 0 else "-",
+            "Duration": _format_seconds_hhmm(rec["Work_Seconds"]),
+            "Status": rec["Status"],
+            "Variance_Status": rec["Variance_Status"],
+            "Login_Remark": rec["Login_Remark"],
+            "Lunch_Remark": rec["Lunch_Remark"],
+            "Logout_Remark": rec["Logout_Remark"],
+        })
+
+    return pd.DataFrame(out_rows)
+
+
 def build_attendance_report_image_bytes(
     df_att_report,
     df_overall_summary=None,
@@ -1721,114 +1853,79 @@ def build_attendance_report_image_bytes(
     date_label="All Days Till Now",
 ):
     now_ist_str = get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p IST")
+    rows_df = _aggregate_df_by_unique_worker_for_image(df_att_report)
 
     part1_cols = [
         "Worker",
         "Date",
-        "Login_Time",
-        "Lunch_Out",
-        "Lunch_In",
-        "Lunch_Duration",
-        "Logout_Time",
+        "Sessions",
+        "First_Login",
+        "Last_Login",
+        "Last_Logout",
     ]
     part2_cols = [
         "Worker",
-        "Date",
+        "Lunch_Duration",
         "Duration",
         "Status",
         "Variance_Status",
         "Login_Remark",
-        "Lunch_Remark",
         "Logout_Remark",
     ]
 
-    if df_att_report is None or df_att_report.empty:
-        p1_avail = ["Worker", "Date", "Login_Time", "Lunch_Duration", "Logout_Time"]
-        p2_avail = ["Worker", "Date", "Duration", "Status", "Variance_Status"]
+    if rows_df is None or rows_df.empty:
+        p1_avail = part1_cols
+        p2_avail = part2_cols
         rows_df = pd.DataFrame(columns=list(dict.fromkeys(p1_avail + p2_avail)))
     else:
-        rows_df = df_att_report.copy()
         p1_avail = [c for c in part1_cols if c in rows_df.columns]
         p2_avail = [c for c in part2_cols if c in rows_df.columns]
-        if not p1_avail:
-            p1_avail = [c for c in rows_df.columns if not str(c).startswith("_")][:6]
-        if not p2_avail:
-            extra_c = [c for c in rows_df.columns if c not in p1_avail and not str(c).startswith("_")]
-            p2_avail = (["Worker"] if "Worker" in rows_df.columns else []) + extra_c
 
     col_headers = {
-        "Worker": "Worker",
+        "Worker": "Case Worker",
         "Date": "Date (IST)",
         "Sessions": "Sessions",
-        "Days_Worked": "Days",
-        "Total_Sessions": "Sessions",
         "First_Login": "First Login",
-        "Last_Logout": "Last Logout / Till",
-        "Login_Time": "Login (IST)",
-        "Lunch_Out": "Lunch Out",
-        "Lunch_In": "Lunch In",
+        "Last_Login": "Last Login",
+        "Last_Logout": "Last Logout / Till Now",
         "Lunch_Duration": "Lunch",
-        "Logout_Time": "Logout / Till Now",
-        "Expected_Login": "Exp Login",
-        "Expected_Logout": "Exp Logout",
-        "Duration": "Work Hrs",
-        "Total_Duration": "Total Dur",
-        "Total_Hours": "Hours",
+        "Duration": "Total Work Hrs",
         "Status": "Status",
         "Variance_Status": "Variance",
         "Login_Remark": "Login Reason",
-        "Lunch_Remark": "Lunch Reason",
         "Logout_Remark": "Logout Reason",
     }
     col_widths = {
-        "Worker": 165,
-        "Date": 125,
+        "Worker": 170,
+        "Date": 120,
         "Sessions": 95,
-        "Days_Worked": 85,
-        "Total_Sessions": 95,
-        "First_Login": 145,
-        "Last_Logout": 215,
-        "Login_Time": 145,
-        "Lunch_Out": 135,
-        "Lunch_In": 135,
+        "First_Login": 140,
+        "Last_Login": 140,
+        "Last_Logout": 220,
         "Lunch_Duration": 100,
-        "Logout_Time": 215,
-        "Expected_Login": 135,
-        "Expected_Logout": 135,
-        "Duration": 110,
-        "Total_Duration": 120,
-        "Total_Hours": 95,
+        "Duration": 135,
         "Status": 150,
-        "Variance_Status": 240,
+        "Variance_Status": 230,
         "Login_Remark": 175,
-        "Lunch_Remark": 165,
         "Logout_Remark": 175,
     }
-
-    has_summary = df_overall_summary is not None and not df_overall_summary.empty
-    sum_rows = df_overall_summary.copy() if has_summary else pd.DataFrame()
 
     pad_x = 24
     pad_y = 22
     header_banner_h = 84
     sec_hdr_h = 34
     table_hdr_h = 38
-    row_h = 36
+    row_h = 38
     gap_between_parts = 18
     num_rows = max(1, len(rows_df))
 
     p1_w = sum(col_widths.get(c, 140) for c in p1_avail)
     p2_w = sum(col_widths.get(c, 140) for c in p2_avail)
-    sum_cols = ["Worker", "Days_Worked", "Total_Sessions", "Last_Login", "Last_Logout", "Total_Duration", "Total_Hours"]
-    sum_widths = [175, 110, 110, 145, 215, 120, 100]
-    sum_w = sum(sum_widths) if has_summary else 0
+    img_w = max(980, p1_w + pad_x * 2, p2_w + pad_x * 2)
 
-    img_w = max(980, p1_w + pad_x * 2, p2_w + pad_x * 2, sum_w + pad_x * 2)
     one_part_h = sec_hdr_h + table_hdr_h + (num_rows * row_h)
-    sum_section_h = (gap_between_parts + sec_hdr_h + table_hdr_h + len(sum_rows) * row_h) if has_summary else 0
     footer_h = 36
-
-    img_h = pad_y + header_banner_h + one_part_h + gap_between_parts + one_part_h + sum_section_h + footer_h + pad_y
+    img_h = pad_y + header_banner_h + one_part_h + gap_between_parts + one_part_h + footer_h + pad_y
 
     img = Image.new("RGB", (img_w, img_h), "#f1f5f9")
     draw = ImageDraw.Draw(img)
@@ -1848,7 +1945,6 @@ def build_attendance_report_image_bytes(
         font_td = font_title
         font_td_bold = font_title
 
-    # Vibrant Header Banner with Accent Strip
     draw.rounded_rectangle(
         [pad_x, pad_y, img_w - pad_x, pad_y + header_banner_h - 8],
         radius=12,
@@ -1862,12 +1958,12 @@ def build_attendance_report_image_bytes(
     draw.text((pad_x + 22, pad_y + 13), f"HEMANVISA  |  {title_label}", fill="#ffffff", font=font_title)
     draw.text(
         (pad_x + 22, pad_y + 46),
-        f"Filter: {date_label}   •   Report Till: {now_ist_str}",
+        f"Filter: {date_label}   •   Unique Workers: {len(rows_df)}   •   Report Till: {now_ist_str}",
         fill="#7dd3fc",
         font=font_sub,
     )
 
-    def _cell_style(col_name, val_txt, row_status_low):
+    def _cell_style(col_name, val_txt):
         v_low = val_txt.lower()
         pill_bg = None
         pill_fg = None
@@ -1876,20 +1972,19 @@ def build_attendance_report_image_bytes(
 
         if col_name == "Worker":
             use_font = font_td_bold
-            txt_col = "#0f172a"
-        elif col_name == "Date":
-            txt_col = "#334155"
-        elif col_name in ("Login_Time", "First_Login"):
+        elif col_name == "Sessions":
+            pill_bg = "#e0f2fe"
+            pill_fg = "#0369a1"
+            use_font = font_td_bold
+        elif col_name in ("First_Login", "Last_Login"):
             if val_txt != "-":
                 txt_col = "#0369a1"
                 use_font = font_td_bold
-        elif col_name in ("Logout_Time", "Last_Logout"):
+        elif col_name == "Last_Logout":
             if "till " in v_low or "(ist)" in v_low:
                 pill_bg = "#dbeafe"
                 pill_fg = "#1d4ed8"
                 use_font = font_td_bold
-            elif val_txt != "-":
-                txt_col = "#0f172a"
         elif col_name == "Lunch_Duration":
             if val_txt not in ("-", "0h 0m"):
                 pill_bg = "#fef3c7"
@@ -1897,8 +1992,8 @@ def build_attendance_report_image_bytes(
                 use_font = font_td_bold
             else:
                 txt_col = "#94a3b8"
-        elif col_name in ("Duration", "Total_Duration", "Total_Hours"):
-            if val_txt not in ("-", "0h 0m", "0.0", "0"):
+        elif col_name == "Duration":
+            if val_txt not in ("-", "0h 0m"):
                 pill_bg = "#e0e7ff"
                 pill_fg = "#1e3a8a"
                 use_font = font_td_bold
@@ -1923,13 +2018,11 @@ def build_attendance_report_image_bytes(
             elif val_txt != "-":
                 pill_bg = "#ffe4e6"
                 pill_fg = "#be123c"
-        elif col_name in ("Login_Remark", "Lunch_Remark", "Logout_Remark"):
+        elif col_name in ("Login_Remark", "Logout_Remark"):
             if val_txt not in ("-", "On Time"):
                 pill_bg = "#fef9c3"
                 pill_fg = "#854d0e"
                 use_font = font_td_bold
-            elif v_low == "on time":
-                txt_col = "#15803d"
             else:
                 txt_col = "#94a3b8"
         elif val_txt == "-":
@@ -1959,11 +2052,8 @@ def build_attendance_report_image_bytes(
             y_cur += row_h
         else:
             for idx_r, (_, r_vals) in enumerate(rows_df.iterrows()):
-                is_tot_r = str(r_vals.get("Worker", "")).strip() == "OVERALL TOTAL"
                 st_row_low = str(r_vals.get("Status", "")).strip().lower()
-                if is_tot_r:
-                    bg_col = "#fef3c7"
-                elif "active" in st_row_low or "logged in" in st_row_low:
+                if "active" in st_row_low or "logged in" in st_row_low:
                     bg_col = "#f0fdf4" if idx_r % 2 == 0 else "#dcfce7"
                 elif "lunch" in st_row_low:
                     bg_col = "#fffbeb" if idx_r % 2 == 0 else "#fef3c7"
@@ -1975,85 +2065,44 @@ def build_attendance_report_image_bytes(
                 for c in part_cols:
                     w_c = col_widths.get(c, 140)
                     val_txt = str(r_vals.get(c, "-") or "-").strip()
-                    if c == "Logout_Time" and val_txt == "-":
-                        if st_row_low in ["active", "logged in", "online", "on lunch break"]:
-                            val_txt = f"Till {get_ist_now().strftime('%I:%M %p')} IST"
                     max_chars = max(14, int((w_c - 18) // 7.6))
                     if len(val_txt) > max_chars:
                         val_txt = val_txt[: max_chars - 1] + "…"
 
-                    p_bg, p_fg, u_font = _cell_style(c, val_txt, st_row_low)
+                    p_bg, p_fg, u_font = _cell_style(c, val_txt)
                     if p_bg and p_fg:
-                        pill_w = min(w_c - 12, max(54, len(val_txt) * 8 + 14))
+                        pill_w = min(w_c - 12, max(48, len(val_txt) * 8 + 14))
                         draw.rounded_rectangle(
-                            [cx + 6, y_cur + 6, cx + 6 + pill_w, y_cur + row_h - 6],
+                            [cx + 6, y_cur + 7, cx + 6 + pill_w, y_cur + row_h - 7],
                             radius=6,
                             fill=p_bg,
                         )
-                        draw.text((cx + 12, y_cur + 9), val_txt, fill=p_fg, font=u_font)
+                        draw.text((cx + 12, y_cur + 10), val_txt, fill=p_fg, font=u_font)
                     else:
-                        draw.text((cx + 10, y_cur + 9), val_txt, fill=p_fg, font=u_font)
+                        draw.text((cx + 10, y_cur + 10), val_txt, fill=p_fg, font=u_font)
                     cx += w_c
                 y_cur += row_h
         return y_cur
 
     y_next = _draw_table_part(
         pad_y + header_banner_h,
-        "PART 1 OF 2  •  LOGIN, LUNCH BREAK & LOGOUT TIMINGS (IST)",
+        "PART 1 OF 2  •  CASE WORKER SESSIONS, FIRST/LAST LOGIN & LOGOUT TIMINGS (IST)",
         "#0f172a",
         "#1d4ed8",
         p1_avail,
     )
-    y_next = _draw_table_part(
+    _draw_table_part(
         y_next + gap_between_parts,
-        "PART 2 OF 2  •  WORK HOURS, STATUS, VARIANCE & REASONS (IST)",
+        "PART 2 OF 2  •  TOTAL WORK HOURS, STATUS, VARIANCE & REASONS (IST)",
         "#312e81",
         "#4f46e5",
         p2_avail,
     )
 
-    if has_summary:
-        y_next += gap_between_parts
-        draw.rectangle([pad_x, y_next, img_w - pad_x, y_next + sec_hdr_h], fill="#065f46")
-        draw.text(
-            (pad_x + 12, y_next + 9),
-            "WORKER-WISE TOTAL DAYS & HOURS SUMMARY (TILL NOW IST)",
-            fill="#ffffff",
-            font=font_sec,
-        )
-        y_next += sec_hdr_h
-
-        sum_labels = ["Worker", "Days Worked", "Sessions", "Last Login", "Last Logout / Till", "Duration", "Hours"]
-        draw.rectangle([pad_x, y_next, img_w - pad_x, y_next + table_hdr_h], fill="#047857")
-        sx = pad_x
-        for lbl, sw in zip(sum_labels, sum_widths):
-            draw.text((sx + 10, y_next + 11), lbl, fill="#ffffff", font=font_th)
-            sx += sw
-        y_next += table_hdr_h
-
-        for _, s_row in sum_rows.iterrows():
-            is_tot = str(s_row.get("Worker", "")).strip() == "OVERALL TOTAL"
-            r_fill = "#fef3c7" if is_tot else "#ffffff"
-            draw.rectangle([pad_x, y_next, img_w - pad_x, y_next + row_h], fill=r_fill, outline="#cbd5e1")
-            sx = pad_x
-            for sc, sw in zip(sum_cols, sum_widths):
-                sv = str(s_row.get(sc, "-") or "-")
-                max_c = max(14, int((sw - 16) // 7.6))
-                if len(sv) > max_c:
-                    sv = sv[: max_c - 1] + "…"
-                draw.text(
-                    (sx + 10, y_next + 9),
-                    sv,
-                    fill="#0f172a",
-                    font=font_td_bold if is_tot or sc in ["Worker", "Days_Worked"] else font_td,
-                )
-                sx += sw
-            y_next += row_h
-
     y_ft = img_h - pad_y - footer_h + 10
     draw.text(
         (pad_x + 4, y_ft),
-        f"Total Entries: {len(rows_df)}   |   HemanVisa Attendance System (Indian Standard Time - IST)",
+        f"Total Case Workers: {len(rows_df)}   |   HemanVisa Attendance System (Indian Standard Time - IST)",
         fill="#64748b",
         font=font_sub,
     )
