@@ -9774,18 +9774,21 @@ if is_worker_attendance_enabled(current_user):
                 st.rerun()
 
 notice_msg = get_admin_notice()
-    if notice_msg:
-        st.markdown(
-            f'<div class="marquee-container"><marquee behavior="scroll" direction="left" scrollamount="6">📢 ADMIN NOTICE: {notice_msg}</marquee></div>',
-            unsafe_allow_html=True,
-        )
+if notice_msg:
+    st.markdown(
+        f'<div class="marquee-container"><marquee behavior="scroll" direction="left" scrollamount="6">📢 ADMIN NOTICE: {notice_msg}</marquee></div>',
+        unsafe_allow_html=True,
+    )
 
-    unread_w_cnt = get_unread_messages_count(current_user, role="worker")
-    if unread_w_cnt > 0:
-        st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
+unread_w_cnt = get_unread_messages_count(current_user, role="worker")
+if unread_w_cnt > 0:
+    st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
 
-    msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
-    w_c1, w_c2, w_c3, w_c4, w_c5, w_c6 = st.columns([1.15, 1.15, 1.2, 1.2, 1.15, 1.25], gap="small")
+msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
+w_c1, w_c2, w_c3, w_c4, w_c5, w_c6 = st.columns([1.15, 1.15, 1.2, 1.2, 1.15, 1.25], gap="small")
+```[cite: 19]
+
+Ee snippet tho lines 9773–9788 replace chesi save & rerun cheyandi[cite: 19]. Inka ekkadaina error vasthunda?
     with w_c1:
         if can_add:
             st.markdown(
