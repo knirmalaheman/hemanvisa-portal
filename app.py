@@ -5052,7 +5052,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                         )
                     elif col_name == display_c:
                         updated_values[display_c] = st.text_input(
-                            f"{col_name} (Case Username)",
+                            f"{col_name} (Emp Name)",
                             value=str(row_data[col_name]),
                             key=f"popup_field_{row_idx}_{col_name}",
                         )
