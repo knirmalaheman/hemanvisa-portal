@@ -5910,37 +5910,7 @@ def admin_attendance_dialog():
         f"🕒 **Current IST Time:** `{now_ist_disp}` — Case workers login/logout timings, worked days (till now), & reasons:"
     )
 
-    with st.expander("⚙️ Set Shift Timings (Regular Login & Logout Time)", expanded=False):
-        all_w_shift = ["All (Default)"] + get_all_workers_list()
-        sel_w_shift = st.selectbox("Select Case Worker / Default:", options=all_w_shift, key="adm_shift_worker_sel")
-        cur_s, cur_e, _ = get_worker_shift_schedule(
-            "" if sel_w_shift == "All (Default)" else sel_w_shift
-        )
-
-        try:
-            def_t_in = _parse_time_12_or_24(cur_s) or datetime.datetime.strptime(str(cur_s)[:5], "%H:%M").time()
-        except Exception:
-            def_t_in = datetime.time(10, 0)
-        try:
-            def_t_out = _parse_time_12_or_24(cur_e) or datetime.datetime.strptime(str(cur_e)[:5], "%H:%M").time()
-        except Exception:
-            def_t_out = datetime.time(19, 0)
-
-        sc1, sc2, sc3 = st.columns([1.4, 1.4, 1.2])
-        with sc1:
-            new_t_in = st.time_input("Regular Login Time", value=def_t_in, key="adm_shift_t_in")
-        with sc2:
-            new_t_out = st.time_input("Regular Logout Time", value=def_t_out, key="adm_shift_t_out")
-        with sc3:
-            st.markdown("<div style='height: 26px;'></div>", unsafe_allow_html=True)
-            if st.button("💾 Save Shift", key="adm_save_shift_btn", type="primary", use_container_width=True):
-                save_worker_shift_schedule(
-                    sel_w_shift,
-                    new_t_in.strftime("%H:%M"),
-                    new_t_out.strftime("%H:%M"),
-                )
-                st.success(f"✅ Shift saved for {sel_w_shift}!")
-                st.rerun()
+    
 
     attendance_data = load_attendance()
     if not attendance_data:
