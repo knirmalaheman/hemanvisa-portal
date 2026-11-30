@@ -9660,6 +9660,22 @@ else:
             use_container_width=True,
         ):
             worker_attendance_report_dialog(current_user)
+        if st.session_state.get(f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"):
+            st.info(f"🌴 Today ({get_ist_now().strftime('%Y-%m-%d')}) is marked as **Leave**.")
+    with st.expander("🌴 Mark Today as Leave"):
+            lv_reason_w = st.text_input(
+                "Leave Reason",
+                placeholder="e.g., Personal / Sick / Family leave",
+                key=f"w_today_leave_reason_{current_user}",
+            )
+            if st.button(
+                "Submit Today Leave",
+                key=f"w_submit_today_leave_{current_user}",
+                use_container_width=True,
+            ):
+                record_worker_today_leave(current_user, lv_reason_w.strip())
+                st.session_state[f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"] = True
+                st.rerun()
     notice_msg = get_admin_notice()
     if notice_msg:
         st.markdown(
