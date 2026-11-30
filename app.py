@@ -9514,49 +9514,7 @@ else:
 
     auto_expand_shift = (not has_custom_shift) or (att_state == "logged_out")
 
-    with st.expander(expander_title_txt, expanded=auto_expand_shift):
-        if att_state == "logged_out":
-            st.warning(
-                "🔴 Mee mundu duty **Log Out** ayipoyindi. Kotha login kosam **Regular Shift** time leda **Extra Work Purpose** select chesi **Save** cheyandi, taruvatha **🟢 Log In** click cheyandi:"
-            )
-
-        work_mode_choice = st.radio(
-            "Select Work Type:",
-            options=["🕒 Regular Shift (From – To Time)", "⚡ Extra Work (Select Purpose)"],
-            index=1 if is_extra_work_mode else 0,
-            horizontal=True,
-            key="w_work_mode_radio",
-        )
-
-        if work_mode_choice.startswith("🕒"):
-            time_slots_12h = [
-                f"{h:02d}:{m:02d} {ampm}"
-                for ampm in ["AM", "PM"]
-                for h in ([12] + list(range(1, 12)))
-                for m in (0, 15, 30, 45)
-            ]
-
-            def _to_12h_slot(hhmm_str):
-                t_o = _parse_time_12_or_24(hhmm_str)
-                if not t_o:
-                    return "07:00 PM"
-                dt_tmp = datetime.datetime.combine(datetime.date.today(), t_o)
-                rounded_m = (dt_tmp.minute // 15) * 15
-                dt_r = dt_tmp.replace(minute=rounded_m, second=0, microsecond=0)
-                cand = dt_r.strftime("%I:%M %p")
-                return cand if cand in time_slots_12h else "07:00 PM"
-
-            def _slot_to_24h(slot_12h):
-                try:
-                    dt_p = datetime.datetime.strptime(slot_12h, "%I:%M %p")
-                    return dt_p.strftime("%H:%M")
-                except Exception:
-                    return "19:00"
-
-            cur_from_slot = _to_12h_slot(exp_s_w if not is_extra_work_mode else "19:00")
-            cur_to_slot = _to_12h_slot(exp_e_w if not is_extra_work_mode else "23:00")
-
-            
+                
         
     notice_msg = get_admin_notice()
     if notice_msg:
