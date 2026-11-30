@@ -561,6 +561,54 @@ def create_or_reopen_edit_request(worker_name, sheet_name, case_id, case_usernam
     return new_req
 
 
+def get_admin_accounts():
+    meta = _get_runtime_meta()
+    if meta.get("admin_accounts") is not None:
+        return meta["admin_accounts"]
+    rows = _read_sheet_rows("App_Config")
+    primary_u, primary_p = "admin", "admin123"
+    lead_accounts = {
+        "Kiran": ("kiran_admin", "kiran123"),
+        "Shanthi": ("shanthi_admin", "shanthi123"),
+    }
+    for r in rows:
+        k = str(r.get("Key", "")).strip()
+        if k == "admin_creds":
+            primary_u = r.get("Value1", "").strip() or "admin"
+            primary_p = r.get("Value2", "").strip() or "admin123"
+        elif k.lower() == "admin_lead_kiran":
+            u_k = r.get("Value1", "").strip()
+            p_k = r.get("Value2", "").strip()
+            if u_k and p_k:
+                lead_accounts["Kiran"] = (u_k, p_k)
+        elif k.lower() == "admin_lead_shanthi":
+            u_s = r.get("Value1", "").strip()
+            p_s = r.get("Value2", "").strip()
+            if u_s and p_s:
+                lead_accounts["Shanthi"] = (u_s, p_s)
+
+    accounts = {
+        primary_u.lower(): {"username": primary_u, "password": primary_p, "lead": "All"},
+    }
+    for lead_nm, (u_l, p_l) in lead_accounts.items():
+        accounts[u_l.lower()] = {"username": u_l, "password": p_l, "lead": lead_nm}
+
+    meta["admin_accounts"] = accounts
+    return accounts
+
+
+def verify_admin_login(u_in, p_in):
+    u_key = str(u_in or "").strip().lower()
+    p_val = str(p_in or "").strip()
+    if not u_key or not p_val:
+        return None
+    accounts = get_admin_accounts()
+    acc = accounts.get(u_key)
+    if acc and acc.get("password") == p_val:
+        return acc
+    return None
+
+
 def get_admin_creds():
     meta = _get_runtime_meta()
     if meta["admin_creds"] is not None:
@@ -576,17 +624,17 @@ def get_admin_creds():
     return "admin", "admin123"
 
 
-def save_admin_creds(new_user, new_pass):
+def save_admin_creds(new_user, new_pass, config_key="admin_creds"):
     rows = _read_sheet_rows("App_Config")
     updated = False
     for r in rows:
-        if r.get("Key", "").strip() == "admin_creds":
+        if r.get("Key", "").strip() == config_key:
             r["Value1"] = str(new_user).strip()
             r["Value2"] = str(new_pass).strip()
             updated = True
     if not updated:
         rows.append({
-            "Key": "admin_creds",
+            "Key": config_key,
             "Value1": str(new_user).strip(),
             "Value2": str(new_pass).strip(),
         })
@@ -6151,24 +6199,61 @@ def permissions_dialog():
 
 
 @st.dialog("🔑 Change Admin Password", width="medium")
+@st.dialog("🔑 Change Admin Password", width="medium")
 def admin_password_dialog():
+    accounts = get_admin_accounts()
+    primary_u, primary_p = get_admin_creds()
+    kiran_acc = next((v for v in accounts.values() if v.get("lead") == "Kiran"), {"username": "kiran_admin", "password": "kiran123"})
+    shanthi_acc = next((v for v in accounts.values() if v.get("lead") == "Shanthi"), {"username": "shanthi_admin", "password": "shanthi123"})
+
+    kiran_u, kiran_p = kiran_acc["username"], kiran_acc["password"]
+    shanthi_u, shanthi_p = shanthi_acc["username"], shanthi_acc["password"]
+
+    st.caption(
+        f"Active Admin Logins: **Kiran** (`{kiran_u}`) | **Shanthi** (`{shanthi_u}`) | **Primary** (`{primary_u}`)"
+    )
+
     with st.form("dlg_admin_pass_form"):
+        target_acc = st.selectbox(
+            "Select Admin Account",
+            options=["Lead - Kiran", "Lead - Shanthi", "Primary Admin"],
+            key="dlg_adm_acc_sel",
+        )
         curr_p = st.text_input("Current Password", type="password")
+        new_u = st.text_input(
+            "Username",
+            value=(
+                kiran_u if target_acc == "Lead - Kiran"
+                else shanthi_u if target_acc == "Lead - Shanthi"
+                else primary_u
+            ),
+        )
         new_p = st.text_input("New Password", type="password")
         conf_p = st.text_input("Confirm Password", type="password")
+
         if st.form_submit_button(
-            "Update Admin Password", type="primary", use_container_width=True
+            "Update Admin Credentials", type="primary", use_container_width=True
         ):
-            admin_u, admin_p = get_admin_creds()
-            if curr_p != admin_p:
+            expected_p = (
+                kiran_p if target_acc == "Lead - Kiran"
+                else shanthi_p if target_acc == "Lead - Shanthi"
+                else primary_p
+            )
+            cfg_key = (
+                "admin_lead_kiran" if target_acc == "Lead - Kiran"
+                else "admin_lead_shanthi" if target_acc == "Lead - Shanthi"
+                else "admin_creds"
+            )
+            if curr_p != expected_p:
                 st.error("❌ Incorrect current password!")
-            elif new_p.strip() == "":
-                st.warning("⚠️ New password cannot be empty.")
+            elif not new_u.strip() or not new_p.strip():
+                st.warning("⚠️ Username and New Password cannot be empty.")
             elif new_p != conf_p:
                 st.error("❌ New passwords do not match!")
             else:
-                save_admin_creds(admin_u, new_p.strip())
-                st.success("✅ Admin password updated successfully!")
+                save_admin_creds(new_u.strip(), new_p.strip(), config_key=cfg_key)
+                st.session_state.pop("_parsed_meta_cache", None)
+                st.success(f"✅ {target_acc} credentials updated successfully!")
 
 
 @st.dialog("📤 Sync Local Excel File to Cloud", width="medium")
@@ -7718,16 +7803,21 @@ if not st.session_state["logged_in"]:
                     if submit_btn:
                         u_in = username_input.strip()
                         p_in = password_input.strip()
-                        admin_u, admin_p = get_admin_creds()
+                        matched_admin = verify_admin_login(u_in, p_in)
 
-                        if u_in.lower() == admin_u.lower() and p_in == admin_p:
+                        if matched_admin:
+                            adm_u = matched_admin["username"]
+                            adm_lead = matched_admin.get("lead", "All")
                             st.session_state["logged_in"] = True
-                            st.session_state["username"] = admin_u
+                            st.session_state["username"] = adm_u
                             st.session_state["role"] = "admin"
+                            st.session_state["admin_lead_name"] = adm_lead
+                            st.session_state["admin_selected_lead"] = "All"
+                            st.session_state["records_selected_lead"] = "All"
                             st.session_state["admin_active_view"] = "dashboard"
                             st.query_params.clear()
                             st.query_params["logged_in"] = "true"
-                            st.query_params["username"] = admin_u
+                            st.query_params["username"] = adm_u
                             st.query_params["role"] = "admin"
                             st.rerun()
                         elif is_worker_blocked(u_in):
@@ -7794,6 +7884,14 @@ elif st.session_state["role"] == "admin":
         else st.session_state.get("records_sheet", current_sheet)
     )
 
+    logged_admin_u = st.session_state.get("username", "admin")
+    logged_admin_lead = st.session_state.get("admin_lead_name", "")
+    admin_badge_txt = (
+        f"Admin Control Panel — {logged_admin_lead} ({logged_admin_u})"
+        if logged_admin_lead and logged_admin_lead != "All"
+        else f"Admin Control Panel ({logged_admin_u})"
+    )
+
     st.markdown('<div class="sticky-control-panel">', unsafe_allow_html=True)
     top_col1, top_col2, top_col3 = st.columns([6.8, 1.1, 1.1], gap="small")
     with top_col1:
@@ -7802,7 +7900,7 @@ elif st.session_state["role"] == "admin":
                 <div class='ws-title-group'>
                     <span class='ws-crown-badge'>👑</span>
                     <div>
-                        <div class='ws-main-title'>Admin Control Panel</div>
+                        <div class='ws-main-title'>{admin_badge_txt}</div>
                         <div class='ws-sub-caption'>Enterprise Visa Operations & Team Management</div>
                     </div>
                 </div>
