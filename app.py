@@ -5914,8 +5914,8 @@ def admin_delete_requests_dialog():
                                     "Delete_Cases",
                                 )
 
-                                df_deleted = load_data(sheet_name=del_sheet_name)
-                                if df_deleted is None:
+                                df_deleted = latest_sheets.get(del_sheet_name)
+                                if df_deleted is None or not isinstance(df_deleted, pd.DataFrame):
                                     df_deleted = pd.DataFrame(columns=list(deleted_row.index))
                                 else:
                                     df_deleted = df_deleted.copy()
@@ -5937,6 +5937,9 @@ def admin_delete_requests_dialog():
                                 save_data(df_deleted_new, sheet_name=del_sheet_name)
                                 save_data(df_target_clean, sheet_name=s_name)
 
+                                st.session_state["dash_sheet"] = del_sheet_name
+                                st.session_state["records_sheet"] = del_sheet_name
+                                st.session_state["active_sheet"] = del_sheet_name
                                 st.session_state.pop("_mem_sheets_cache", None)
                                 st.session_state.pop("_parsed_meta_cache", None)
                                 _clear_sheet_runtime_caches()
