@@ -9751,22 +9751,20 @@ else:
                     st.session_state[leave_badge_key] = saved_lbl
                     st.rerun()
         att_c1, att_c2, att_c3, att_c4, att_c5 = st.columns([1.1, 1.1, 1.1, 1.2, 1.2], gap="small")
-            with att_c4:
-                st.markdown('<span class="qa-tile qa-indigo" style="display:none;"></span>', unsafe_allow_html=True)
-                if st.button(
-                    "📊  My Attendance Report",
-                    key="att_btn_my_report",
-                    use_container_width=True,
-                ):
-                    worker_attendance_report_dialog(current_user)
-            
-                
-        
-            with att_c5:
-                leave_badge_key = f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"
-                _cur_lv_lbl = st.session_state.get(leave_badge_key)
-                if isinstance(_cur_lv_lbl, str) and _cur_lv_lbl.strip() and _cur_lv_lbl.strip().lower() != "true":
-                    st.caption(f"🌴 {_cur_lv_lbl.strip()}")
+        with att_c4:
+            st.markdown('<span class="qa-tile qa-indigo" style="display:none;"></span>', unsafe_allow_html=True)
+            if st.button(
+                "📊  My Attendance Report",
+                key="att_btn_my_report",
+                use_container_width=True,
+            ):
+                worker_attendance_report_dialog(current_user)
+
+        with att_c5:
+            leave_badge_key = f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"
+            _cur_lv_lbl = st.session_state.get(leave_badge_key)
+            if isinstance(_cur_lv_lbl, str) and _cur_lv_lbl.strip() and _cur_lv_lbl.strip().lower() != "true":
+                st.caption(f"🌴 {_cur_lv_lbl.strip()}")
 
             with st.popover("🌴 Leave / Permission", use_container_width=True):
                 lv_type_w = st.selectbox(
