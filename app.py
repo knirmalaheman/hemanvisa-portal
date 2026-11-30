@@ -1597,67 +1597,116 @@ def record_worker_lunch_break(worker_name, action="start", lunch_remark=""):
             st.session_state.get("_gsheet_sync_version", 0) + 1
         )
         _clear_sheet_runtime_caches()
-def record_worker_today_leave(worker_name, leave_reason=""):
+def record_worker_today_leave(worker_name, leave_reason="", leave_type="Full Day Leave", perm_hours=""):
     if not worker_name:
         return
     now_dt = get_ist_now()
     today_str = now_dt.strftime("%Y-%m-%d")
     _, _, exp_s, exp_e = check_login_timing_variance(worker_name, now_dt)
-    clean_reason = str(leave_reason or "").strip() or "Leave"
+
+    l_type_clean = str(leave_type or "Full Day Leave").strip()
+    p_hrs_clean = str(perm_hours or "").strip()
+    if "hour" in l_type_clean.lower() and p_hrs_clean:
+        status_label = f"Permission ({p_hrs_clean})"
+    elif "half" in l_type_clean.lower():
+        status_label = "Half Day Leave"
+    else:
+        status_label = "Full Day Leave"
+
+    reason_txt = str(leave_reason or "").strip()
+    final_remark = f"[{status_label}] {reason_txt}".strip() if reason_txt else status_label
 
     w_clean = worker_name.strip()
     logins = dict(load_login_tracking())
     matched_k = next((k for k in logins if k.strip().lower() == w_clean.lower()), w_clean)
-    logins[matched_k] = {
-        "status": "Not Logged In",
-        "last_login": logins.get(matched_k, {}).get("last_login", "-"),
-    }
+
+    # Full Day Leave ayithe matrame Not Logged In ga mark chestundi; Half Day / Hour Permission ki active session disturb avvadhu
+    if status_label == "Full Day Leave":
+        logins[matched_k] = {
+            "status": "Not Logged In",
+            "last_login": logins.get(matched_k, {}).get("last_login", "-"),
+        }
     df_logins = _build_login_tracking_df(logins)
 
     attendance = list(load_attendance())
-    replaced_today = False
-    for entry in reversed(attendance):
-        if (
-            entry.get("Worker", "").strip().lower() == w_clean.lower()
-            and _normalize_date_ist(entry.get("Date", "")) == today_str
-        ):
-            entry["Login_Time"] = "-"
-            entry["Lunch_Out"] = "-"
-            entry["Lunch_In"] = "-"
-            entry["Lunch_Duration"] = "-"
-            entry["Logout_Time"] = "-"
-            entry["Duration"] = "0h 0m"
-            entry["Status"] = "Leave"
-            entry["Variance_Status"] = "-"
-            entry["Login_Remark"] = clean_reason
-            entry["Logout_Remark"] = "-"
-            replaced_today = True
-            break
-
-    if not replaced_today:
-        attendance.append({
-            "Worker": matched_k,
-            "Date": today_str,
-            "Login_Time": "-",
-            "Lunch_Out": "-",
-            "Lunch_In": "-",
-            "Lunch_Duration": "-",
-            "Logout_Time": "-",
-            "Expected_Login": _format_hhmm_to_12h(exp_s),
-            "Expected_Logout": _format_hhmm_to_12h(exp_e),
-            "Duration": "0h 0m",
-            "Status": "Leave",
-            "Login_Remark": clean_reason,
-            "Lunch_Remark": "-",
-            "Logout_Remark": "-",
-            "Variance_Status": "-",
-        })
+    if status_label == "Full Day Leave":
+        replaced_today = False
+        for entry in reversed(attendance):
+            if (
+                entry.get("Worker", "").strip().lower() == w_clean.lower()
+                and _normalize_date_ist(entry.get("Date", "")) == today_str
+            ):
+                entry["Login_Time"] = "-"
+                entry["Lunch_Out"] = "-"
+                entry["Lunch_In"] = "-"
+                entry["Lunch_Duration"] = "-"
+                entry["Logout_Time"] = "-"
+                entry["Duration"] = "0h 0m"
+                entry["Status"] = status_label
+                entry["Variance_Status"] = "-"
+                entry["Login_Remark"] = final_remark
+                entry["Logout_Remark"] = "-"
+                replaced_today = True
+                break
+        if not replaced_today:
+            attendance.append({
+                "Worker": matched_k,
+                "Date": today_str,
+                "Login_Time": "-",
+                "Lunch_Out": "-",
+                "Lunch_In": "-",
+                "Lunch_Duration": "-",
+                "Logout_Time": "-",
+                "Expected_Login": _format_hhmm_to_12h(exp_s),
+                "Expected_Logout": _format_hhmm_to_12h(exp_e),
+                "Duration": "0h 0m",
+                "Status": status_label,
+                "Login_Remark": final_remark,
+                "Lunch_Remark": "-",
+                "Logout_Remark": "-",
+                "Variance_Status": "-",
+            })
+    else:
+        # Half Day Leave or Hour-Wise Permission: active session unte remark/status update chestundi, lekapothe new entry add chestundi
+        updated_active = False
+        for entry in reversed(attendance):
+            if (
+                entry.get("Worker", "").strip().lower() == w_clean.lower()
+                and _normalize_date_ist(entry.get("Date", "")) == today_str
+            ):
+                prev_rem = str(entry.get("Login_Remark", "")).strip()
+                entry["Login_Remark"] = (
+                    f"{prev_rem} | {final_remark}" if prev_rem and prev_rem != "-" else final_remark
+                )
+                if _normalize_time_ist(entry.get("Login_Time", "-")) == "-":
+                    entry["Status"] = status_label
+                updated_active = True
+                break
+        if not updated_active:
+            attendance.append({
+                "Worker": matched_k,
+                "Date": today_str,
+                "Login_Time": "-",
+                "Lunch_Out": "-",
+                "Lunch_In": "-",
+                "Lunch_Duration": "-",
+                "Logout_Time": "-",
+                "Expected_Login": _format_hhmm_to_12h(exp_s),
+                "Expected_Logout": _format_hhmm_to_12h(exp_e),
+                "Duration": "0h 0m",
+                "Status": status_label,
+                "Login_Remark": final_remark,
+                "Lunch_Remark": "-",
+                "Logout_Remark": "-",
+                "Variance_Status": "-",
+            })
 
     df_att = _build_attendance_df(attendance)
     _update_session_sheets_cache({"App_Logins": df_logins, "App_Attendance": df_att})
     _push_multiple_sheets_batch({"App_Logins": df_logins, "App_Attendance": df_att})
     st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
     _clear_sheet_runtime_caches()
+    return status_label
 
 def record_worker_logout(worker_name, logout_remark=""):
     if not worker_name:
@@ -6073,7 +6122,9 @@ def admin_attendance_dialog():
         )
 
     with st.expander(f"👁️ Preview Image — {active_rep_tab}", expanded=True):
+
         st.image(att_img_bytes, use_container_width=True)
+@st.dialog("📊 Case Worker-Wise & Today Booked Report", width="large")
 def admin_worker_wise_report_dialog():
     st.info(
         "💡 Booked cases report broken down by Case Worker, Today's activity, Total cases, and Visa Types:"
@@ -6624,19 +6675,7 @@ def admin_delete_requests_dialog():
                             st.session_state.pop("_mem_sheets_cache", None)
                             _clear_sheet_runtime_caches()
                             st.rerun()
-                with col_rej:
-                    if st.button(
-                        "❌ Reject Delete (Restore Case)",
-                        key=f"reject_del_{s_name}_{orig_idx}_{i}",
-                        use_container_width=True,
-                    ):
-                        df_target = load_data(sheet_name=s_name)
-                        if df_target is not None and orig_idx in df_target.index:
-                            df_target.at[orig_idx, "Action_Type"] = (
-                                "Delete Rejected"
-                            )
-                            save_data(df_target, sheet_name=s_name)
-                            st.rerun()
+                
 
 
 @st.dialog("👥 Users, Passwords & Permissions (All Sheets)", width="large")
@@ -9662,19 +9701,65 @@ else:
             worker_attendance_report_dialog(current_user)
         if st.session_state.get(f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"):
             st.info(f"🌴 Today ({get_ist_now().strftime('%Y-%m-%d')}) is marked as **Leave**.")
-    with st.expander("🌴 Mark Today as Leave"):
+    leave_badge_key = f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"
+        if st.session_state.get(leave_badge_key):
+            st.info(f"🌴 Today ({get_ist_now().strftime('%Y-%m-%d')}) is marked as **{st.session_state[leave_badge_key]}**.")
+
+        with st.expander("🌴 Mark Today as Leave / Hour Permission"):
+            lv_c1, lv_c2 = st.columns([1.4, 1.4], gap="small")
+            with lv_c1:
+                lv_type_w = st.selectbox(
+                    "Leave / Permission Type",
+                    options=["Full Day Leave", "Half Day Leave", "Hour-Wise Permission"],
+                    key=f"w_today_leave_type_{current_user}",
+                )
+            with lv_c2:
+                if lv_type_w == "Hour-Wise Permission":
+                    lv_hours_w = st.selectbox(
+                        "Permission Duration",
+                        options=["1 Hour", "1.5 Hours", "2 Hours", "3 Hours", "Custom Hours"],
+                        key=f"w_today_perm_hrs_{current_user}",
+                    )
+                elif lv_type_w == "Half Day Leave":
+                    lv_hours_w = st.selectbox(
+                        "Half Day Session",
+                        options=["First Half (Morning)", "Second Half (Afternoon)"],
+                        key=f"w_today_half_sess_{current_user}",
+                    )
+                else:
+                    lv_hours_w = ""
+                    st.text_input("Duration", value="Full Day", disabled=True, key=f"w_full_day_lbl_{current_user}")
+
+            custom_hrs_txt = ""
+            if lv_type_w == "Hour-Wise Permission" and lv_hours_w == "Custom Hours":
+                custom_hrs_txt = st.text_input(
+                    "Enter Hours / Time Slot",
+                    placeholder="e.g., 2.5 Hours (04:00 PM - 06:30 PM)",
+                    key=f"w_custom_perm_hrs_{current_user}",
+                )
+
             lv_reason_w = st.text_input(
-                "Leave Reason",
-                placeholder="e.g., Personal / Sick / Family leave",
+                "Leave / Permission Reason",
+                placeholder="e.g., Personal / Medical / 1 hr bank work...",
                 key=f"w_today_leave_reason_{current_user}",
             )
             if st.button(
-                "Submit Today Leave",
+                "Submit Today Leave / Permission",
                 key=f"w_submit_today_leave_{current_user}",
                 use_container_width=True,
             ):
-                record_worker_today_leave(current_user, lv_reason_w.strip())
-                st.session_state[f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"] = True
+                final_hrs_val = (
+                    custom_hrs_txt.strip()
+                    if (lv_type_w == "Hour-Wise Permission" and lv_hours_w == "Custom Hours")
+                    else lv_hours_w
+                )
+                saved_lbl = record_worker_today_leave(
+                    current_user,
+                    leave_reason=lv_reason_w.strip(),
+                    leave_type=lv_type_w,
+                    perm_hours=final_hrs_val,
+                )
+                st.session_state[leave_badge_key] = saved_lbl
                 st.rerun()
     notice_msg = get_admin_notice()
     if notice_msg:
