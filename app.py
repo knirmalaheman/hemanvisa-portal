@@ -9701,7 +9701,7 @@ else:
             worker_attendance_report_dialog(current_user)
         if st.session_state.get(f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"):
             st.info(f"🌴 Today ({get_ist_now().strftime('%Y-%m-%d')}) is marked as **Leave**.")
-    leave_badge_key = f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"
+        leave_badge_key = f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"
         if st.session_state.get(leave_badge_key):
             st.info(f"🌴 Today ({get_ist_now().strftime('%Y-%m-%d')}) is marked as **{st.session_state[leave_badge_key]}**.")
 
