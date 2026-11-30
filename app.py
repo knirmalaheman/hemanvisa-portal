@@ -1709,29 +1709,91 @@ def build_attendance_report_image_bytes(
     date_label="All Days Till Now",
 ):
     now_ist_str = get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p IST")
-    cols = ["Worker", "Date", "Login_Time", "Lunch_Duration", "Logout_Time", "Duration", "Status"]
-    avail_cols = [c for c in cols if not df_att_report.empty and c in df_att_report.columns]
-    rows_df = df_att_report[avail_cols].copy() if avail_cols else pd.DataFrame(columns=cols)
-    if not avail_cols:
-        avail_cols = cols
+    preferred_cols = [
+        "Worker",
+        "Date",
+        "Sessions",
+        "Days_Worked",
+        "Total_Sessions",
+        "First_Login",
+        "Last_Logout",
+        "Login_Time",
+        "Lunch_Out",
+        "Lunch_In",
+        "Lunch_Duration",
+        "Logout_Time",
+        "Expected_Login",
+        "Expected_Logout",
+        "Duration",
+        "Total_Duration",
+        "Total_Hours",
+        "Status",
+        "Variance_Status",
+        "Login_Remark",
+        "Lunch_Remark",
+        "Logout_Remark",
+    ]
+    if df_att_report is None or df_att_report.empty:
+        avail_cols = ["Worker", "Date", "Login_Time", "Logout_Time", "Duration", "Status"]
+        rows_df = pd.DataFrame(columns=avail_cols)
+    else:
+        ordered_present = [c for c in preferred_cols if c in df_att_report.columns]
+        extra_present = [
+            c for c in df_att_report.columns
+            if c not in ordered_present and not str(c).startswith("_")
+        ]
+        avail_cols = ordered_present + extra_present
+        if not avail_cols:
+            avail_cols = list(df_att_report.columns)
+        rows_df = df_att_report[avail_cols].copy()
 
     col_headers = {
         "Worker": "Worker",
         "Date": "Date (IST)",
+        "Sessions": "Sessions",
+        "Days_Worked": "Days",
+        "Total_Sessions": "Sessions",
+        "First_Login": "First Login",
+        "Last_Logout": "Last Logout / Till",
         "Login_Time": "Login (IST)",
+        "Lunch_Out": "Lunch Out",
+        "Lunch_In": "Lunch In",
         "Lunch_Duration": "Lunch",
         "Logout_Time": "Logout / Till Now",
-        "Duration": "Total Hrs",
+        "Expected_Login": "Exp Login",
+        "Expected_Logout": "Exp Logout",
+        "Duration": "Duration",
+        "Total_Duration": "Total Dur",
+        "Total_Hours": "Hours",
         "Status": "Status",
+        "Variance_Status": "Variance",
+        "Login_Remark": "Login Reason",
+        "Lunch_Remark": "Lunch Reason",
+        "Logout_Remark": "Logout Reason",
     }
     col_widths = {
-        "Worker": 165,
-        "Date": 125,
-        "Login_Time": 135,
-        "Lunch_Duration": 95,
-        "Logout_Time": 185,
-        "Duration": 115,
-        "Status": 145,
+        "Worker": 150,
+        "Date": 115,
+        "Sessions": 85,
+        "Days_Worked": 75,
+        "Total_Sessions": 90,
+        "First_Login": 125,
+        "Last_Logout": 175,
+        "Login_Time": 125,
+        "Lunch_Out": 115,
+        "Lunch_In": 115,
+        "Lunch_Duration": 90,
+        "Logout_Time": 175,
+        "Expected_Login": 115,
+        "Expected_Logout": 115,
+        "Duration": 95,
+        "Total_Duration": 105,
+        "Total_Hours": 85,
+        "Status": 135,
+        "Variance_Status": 175,
+        "Login_Remark": 170,
+        "Lunch_Remark": 150,
+        "Logout_Remark": 170,
     }
 
     has_summary = df_overall_summary is not None and not df_overall_summary.empty
@@ -1746,7 +1808,7 @@ def build_attendance_report_image_bytes(
     footer_h = 38
 
     table_w = sum(col_widths.get(c, 130) for c in avail_cols)
-    img_w = max(940, table_w + pad_x * 2)
+    img_w = max(920, table_w + pad_x * 2)
     num_rows = max(1, len(rows_df))
     img_h = pad_y + header_banner_h + table_hdr_h + (num_rows * row_h) + sum_section_h + footer_h + pad_y
 
@@ -1784,7 +1846,7 @@ def build_attendance_report_image_bytes(
     cur_x = pad_x
     for c in avail_cols:
         w_c = col_widths.get(c, 130)
-        draw.text((cur_x + 10, y_th + 12), col_headers.get(c, c), fill="#ffffff", font=font_th)
+        draw.text((cur_x + 10, y_th + 12), col_headers.get(c, str(c)), fill="#ffffff", font=font_th)
         cur_x += w_c
 
     y_row = y_th + table_hdr_h
@@ -1794,7 +1856,8 @@ def build_attendance_report_image_bytes(
         y_row += row_h
     else:
         for idx_r, (_, r_vals) in enumerate(rows_df.iterrows()):
-            bg_col = "#ffffff" if idx_r % 2 == 0 else "#eff6ff"
+            is_tot_r = str(r_vals.get("Worker", "")).strip() == "OVERALL TOTAL"
+            bg_col = "#fef3c7" if is_tot_r else ("#ffffff" if idx_r % 2 == 0 else "#eff6ff")
             draw.rectangle([pad_x, y_row, img_w - pad_x, y_row + row_h], fill=bg_col, outline="#cbd5e1")
             cur_x = pad_x
             for c in avail_cols:
@@ -1804,11 +1867,12 @@ def build_attendance_report_image_bytes(
                     st_chk = str(r_vals.get("Status", "")).strip().lower()
                     if st_chk in ["active", "logged in", "online", "on lunch break"]:
                         val_txt = f"Till {get_ist_now().strftime('%I:%M %p')} IST"
-                if len(val_txt) > 23:
-                    val_txt = val_txt[:22] + "…"
+                max_chars = max(12, int((w_c - 18) // 7.5))
+                if len(val_txt) > max_chars:
+                    val_txt = val_txt[: max_chars - 1] + "…"
                 txt_col = "#0f172a"
                 use_font = font_td
-                if c == "Worker":
+                if is_tot_r or c == "Worker":
                     use_font = font_td_bold
                 elif c == "Status":
                     st_low = val_txt.lower()
@@ -5515,30 +5579,44 @@ def admin_attendance_dialog():
             if _normalize_date_ist(r.get("Date", "")) == sel_att_date
         ]
 
+    now_t_lbl = get_ist_now().strftime("%I:%M:%S %p")
+
+    def _rows_to_clean_att_df(src_rows):
+        out_recs = []
+        for r in reversed(src_rows or []):
+            rc = {k: v for k, v in r.items() if not str(k).startswith("_")}
+            rc["Date"] = _normalize_date_ist(rc.get("Date", "")) or rc.get("Date", "-")
+            rc["Login_Time"] = format_unified_time(rc.get("Login_Time", "-"))
+            rc["Lunch_Out"] = format_unified_time(rc.get("Lunch_Out", "-"))
+            rc["Lunch_In"] = format_unified_time(rc.get("Lunch_In", "-"))
+            lo_val = format_unified_time(rc.get("Logout_Time", "-"))
+            st_val = str(rc.get("Status", "")).strip()
+            if lo_val == "-" and st_val.lower() in ["active", "logged in", "online", "on lunch break"]:
+                rc["Logout_Time"] = f"Till {now_t_lbl} (IST)"
+            else:
+                rc["Logout_Time"] = lo_val
+            for exp_c in ("Expected_Login", "Expected_Logout"):
+                if exp_c in rc:
+                    rc[exp_c] = format_unified_time(rc[exp_c])
+            out_recs.append(rc)
+        df_out = pd.DataFrame(out_recs)
+        if not df_out.empty:
+            df_out.index = range(1, len(df_out) + 1)
+        return df_out
+
+    today_worker_rows = [
+        r for r in filtered_att
+        if _normalize_date_ist(r.get("Date", "")) == today_ist_str
+    ]
+    df_today_att = _rows_to_clean_att_df(today_worker_rows)
+    df_att_f = _rows_to_clean_att_df(filtered_att)
     df_day_f, df_overall_f = build_attendance_summary_tables(filtered_att)
 
-    now_t_lbl = get_ist_now().strftime("%I:%M:%S %p")
-    formatted_rows = []
-    for r in reversed(filtered_att):
-        row_clean = {k: v for k, v in r.items() if not str(k).startswith("_")}
-        row_clean["Date"] = _normalize_date_ist(row_clean.get("Date", "")) or row_clean.get("Date", "-")
-        row_clean["Login_Time"] = format_unified_time(row_clean.get("Login_Time", "-"))
-        row_clean["Lunch_Out"] = format_unified_time(row_clean.get("Lunch_Out", "-"))
-        row_clean["Lunch_In"] = format_unified_time(row_clean.get("Lunch_In", "-"))
-        lo_val = format_unified_time(row_clean.get("Logout_Time", "-"))
-        st_val = str(row_clean.get("Status", "")).strip()
-        if lo_val == "-" and st_val.lower() in ["active", "logged in", "online", "on lunch break"]:
-            row_clean["Logout_Time"] = f"Till {now_t_lbl} (IST)"
-        else:
-            row_clean["Logout_Time"] = lo_val
-        for exp_c in ("Expected_Login", "Expected_Logout"):
-            if exp_c in row_clean:
-                row_clean[exp_c] = format_unified_time(row_clean[exp_c])
-        formatted_rows.append(row_clean)
-
-    df_att_f = pd.DataFrame(formatted_rows)
-    if not df_att_f.empty:
-        df_att_f.index = range(1, len(df_att_f) + 1)
+    df_var_f = pd.DataFrame()
+    if not df_att_f.empty and "Variance_Status" in df_att_f.columns:
+        df_var_f = df_att_f[df_att_f["Variance_Status"].astype(str).str.strip() != "On Time"].copy()
+        if not df_var_f.empty:
+            df_var_f.index = range(1, len(df_var_f) + 1)
 
     if not df_overall_f.empty:
         ov_last = df_overall_f.iloc[-1]
@@ -5548,51 +5626,84 @@ def admin_attendance_dialog():
             f"🔢 **Total Sessions:** `{ov_last['Total_Sessions']}`"
         )
 
-    tab_all_d, tab_ov, tab_dy, tab_reasons = st.tabs([
-        "📅 All Days Report (IST)",
-        "📈 Worker Days & Overall Total",
-        "📆 Day-Wise Worker Hours",
+    tab_options = [
+        "🕒 Today Login & Logout",
+        "📅 All Days Login & Logout",
+        "📆 Day-Wise Report",
         "⚠️ Late / Early / Overtime Reasons",
-    ])
+        "📈 Worker Day / Overall Report",
+    ]
+    active_rep_tab = st.radio(
+        "Select Attendance Report Tab",
+        options=tab_options,
+        horizontal=True,
+        key="adm_att_active_tab_radio",
+    )
 
-    with tab_all_d:
-        st.markdown("#### 📅 All Days Attendance Report (IST Date, Login, Lunch, Logout / Till Now & Remarks)")
-        st.dataframe(df_att_f, use_container_width=True)
-
-    with tab_ov:
-        st.markdown("#### 📈 Worker-Wise Days Worked & Total Hours (Till Now IST)")
-        st.dataframe(df_overall_f, use_container_width=True)
-
-    with tab_dy:
-        st.markdown("#### 📆 Day-Wise Hours per Case Worker")
-        st.dataframe(df_day_f, use_container_width=True)
-
-    with tab_reasons:
-        st.markdown("#### ⚠️ Cases Where Login/Logout/Lunch Differed")
-        if not df_att_f.empty and "Variance_Status" in df_att_f.columns:
-            df_var = df_att_f[df_att_f["Variance_Status"].astype(str).str.strip() != "On Time"].copy()
-            if df_var.empty:
-                st.success("✅ No late logins, early/overtime logouts, or extended lunches recorded.")
-            else:
-                df_var.index = range(1, len(df_var) + 1)
-                st.dataframe(df_var, use_container_width=True)
+    if active_rep_tab == "🕒 Today Login & Logout":
+        st.markdown(f"#### 🕒 Today Login & Logout Report ({today_ist_str} IST)")
+        cur_tab_df = df_today_att
+        cur_img_title = f"Today Login & Logout ({today_ist_str} IST)"
+        cur_img_sub = f"Worker: {sel_att_worker}"
+        cur_file_tag = f"Today_Login_Logout_{today_ist_str}_{sel_att_worker}"
+        if cur_tab_df.empty:
+            st.info(f"Today ({today_ist_str}) login & logout records not found for selected filter.")
         else:
-            st.info("No variance records found.")
+            st.dataframe(cur_tab_df, use_container_width=True)
+
+    elif active_rep_tab == "📅 All Days Login & Logout":
+        st.markdown("#### 📅 All Days Login & Logout Report (IST Date, Login, Lunch, Logout / Till Now & Remarks)")
+        cur_tab_df = df_att_f
+        cur_img_title = "All Days Login & Logout Report (IST)"
+        cur_img_sub = f"Worker: {sel_att_worker} | Date: {sel_att_date}"
+        cur_file_tag = f"All_Days_Login_Logout_{sel_att_date}_{sel_att_worker}"
+        st.dataframe(cur_tab_df, use_container_width=True)
+
+    elif active_rep_tab == "📆 Day-Wise Report":
+        st.markdown("#### 📆 Day-Wise Report (Per Worker / Per Date Hours)")
+        cur_tab_df = df_day_f
+        cur_img_title = "Day-Wise Attendance Report (IST)"
+        cur_img_sub = f"Worker: {sel_att_worker} | Date: {sel_att_date}"
+        cur_file_tag = f"Day_Wise_Report_{sel_att_date}_{sel_att_worker}"
+        st.dataframe(cur_tab_df, use_container_width=True)
+
+    elif active_rep_tab == "⚠️ Late / Early / Overtime Reasons":
+        st.markdown("#### ⚠️ Late / Early / Overtime Reasons")
+        cur_tab_df = df_var_f
+        cur_img_title = "Late / Early / Overtime Reasons (IST)"
+        cur_img_sub = f"Worker: {sel_att_worker} | Date: {sel_att_date}"
+        cur_file_tag = f"Late_Early_Overtime_Reasons_{sel_att_date}_{sel_att_worker}"
+        if cur_tab_df.empty:
+            st.success("✅ No late logins, early/overtime logouts, or extended lunches recorded.")
+        else:
+            st.dataframe(cur_tab_df, use_container_width=True)
+
+    else:
+        st.markdown("#### 📈 Worker Day & Overall Report (Total Days, Sessions & Hours Till Now IST)")
+        cur_tab_df = df_overall_f
+        cur_img_title = "Worker Day & Overall Report (Till Now IST)"
+        cur_img_sub = f"Worker: {sel_att_worker} | Date: {sel_att_date}"
+        cur_file_tag = f"Worker_Day_Overall_{sel_att_date}_{sel_att_worker}"
+        st.dataframe(cur_tab_df, use_container_width=True)
 
     att_buffer = io.BytesIO()
     with pd.ExcelWriter(att_buffer, engine="openpyxl") as writer:
+        if not df_today_att.empty:
+            df_today_att.to_excel(writer, sheet_name="Today_Login_Logout", index=False)
         if not df_att_f.empty:
-            df_att_f.to_excel(writer, sheet_name="All_Days_Report_IST", index=False)
-        if not df_overall_f.empty:
-            df_overall_f.to_excel(writer, sheet_name="Worker_Days_Overall", index=False)
+            df_att_f.to_excel(writer, sheet_name="All_Days_Login_Logout", index=False)
         if not df_day_f.empty:
-            df_day_f.to_excel(writer, sheet_name="Day_Wise_Hours", index=False)
+            df_day_f.to_excel(writer, sheet_name="Day_Wise_Report", index=False)
+        if not df_var_f.empty:
+            df_var_f.to_excel(writer, sheet_name="Late_Early_OT_Reasons", index=False)
+        if not df_overall_f.empty:
+            df_overall_f.to_excel(writer, sheet_name="Worker_Day_Overall", index=False)
 
     att_img_bytes = build_attendance_report_image_bytes(
-        df_att_f,
-        df_overall_summary=df_overall_f,
-        title_label=f"Attendance Report — {sel_att_worker}",
-        date_label=f"Date: {sel_att_date}",
+        cur_tab_df,
+        df_overall_summary=None,
+        title_label=cur_img_title,
+        date_label=cur_img_sub,
     )
 
     dl_c1, dl_c2 = st.columns(2, gap="small")
@@ -5600,7 +5711,7 @@ def admin_attendance_dialog():
         st.download_button(
             label="📥 Download Excel Report (.xlsx)",
             data=att_buffer.getvalue(),
-            file_name=f"Attendance_Report_{sel_att_date}_{sel_att_worker}.xlsx".replace(" ", "_"),
+            file_name=f"{cur_file_tag}.xlsx".replace(" ", "_"),
             mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
             use_container_width=True,
             key="download_attendance_excel",
@@ -5609,13 +5720,13 @@ def admin_attendance_dialog():
         st.download_button(
             label="🖼️ Download WhatsApp Image (.png)",
             data=att_img_bytes,
-            file_name=f"Attendance_WhatsApp_{sel_att_date}_{sel_att_worker}.png".replace(" ", "_"),
+            file_name=f"{cur_file_tag}.png".replace(" ", "_"),
             mime="image/png",
             use_container_width=True,
             key="download_attendance_whatsapp_img",
         )
 
-    with st.expander("👁️ Preview WhatsApp Attendance Image (Ready to Share)", expanded=True):
+    with st.expander(f"👁️ Preview Image — {active_rep_tab}", expanded=True):
         st.image(att_img_bytes, use_container_width=True)
 def admin_worker_wise_report_dialog():
     st.info(
