@@ -9692,75 +9692,75 @@ else:
                 st.rerun()
     
             att_c1, att_c2, att_c3, att_c4, att_c5 = st.columns([1.1, 1.1, 1.1, 1.2, 1.2], gap="small")
-            with att_c4:
-                st.markdown('<span class="qa-tile qa-indigo" style="display:none;"></span>', unsafe_allow_html=True)
-                if st.button(
-                    "📊  My Attendance Report",
-                    key="att_btn_my_report",
-                    use_container_width=True,
-                ):
-                    worker_attendance_report_dialog(current_user)
+    with att_c4:
+        st.markdown('<span class="qa-tile qa-indigo" style="display:none;"></span>', unsafe_allow_html=True)
+        if st.button(
+            "📊  My Attendance Report",
+            key="att_btn_my_report",
+            use_container_width=True,
+        ):
+            worker_attendance_report_dialog(current_user)
 
-            with att_c5:
-                leave_badge_key = f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"
-                _cur_lv_lbl = st.session_state.get(leave_badge_key)
-                if isinstance(_cur_lv_lbl, str) and _cur_lv_lbl.strip() and _cur_lv_lbl.strip().lower() != "true":
-                    st.caption(f"🌴 {_cur_lv_lbl.strip()}")
+    with att_c5:
+        leave_badge_key = f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"
+        _cur_lv_lbl = st.session_state.get(leave_badge_key)
+        if isinstance(_cur_lv_lbl, str) and _cur_lv_lbl.strip() and _cur_lv_lbl.strip().lower() != "true":
+            st.caption(f"🌴 {_cur_lv_lbl.strip()}")
 
-                with st.popover("🌴 Leave / Permission", use_container_width=True):
-                    lv_type_w = st.selectbox(
-                        "Type",
-                        options=["Full Day Leave", "Half Day Leave", "Hour-Wise Permission"],
-                        key=f"w_today_leave_type_{current_user}",
-                    )
-                    if lv_type_w == "Hour-Wise Permission":
-                        lv_hours_w = st.selectbox(
-                            "Hours",
-                            options=["1 Hour", "1.5 Hours", "2 Hours", "3 Hours", "Custom Hours"],
-                            key=f"w_today_perm_hrs_{current_user}",
-                        )
-                    elif lv_type_w == "Half Day Leave":
-                        lv_hours_w = st.selectbox(
-                            "Session",
-                            options=["First Half (Morning)", "Second Half (Afternoon)"],
-                            key=f"w_today_half_sess_{current_user}",
-                        )
-                    else:
-                        lv_hours_w = ""
-                        st.text_input("Duration", value="Full Day", disabled=True, key=f"w_full_day_lbl_{current_user}")
+        with st.popover("🌴 Leave / Permission", use_container_width=True):
+            lv_type_w = st.selectbox(
+                "Type",
+                options=["Full Day Leave", "Half Day Leave", "Hour-Wise Permission"],
+                key=f"w_today_leave_type_{current_user}",
+            )
+            if lv_type_w == "Hour-Wise Permission":
+                lv_hours_w = st.selectbox(
+                    "Hours",
+                    options=["1 Hour", "1.5 Hours", "2 Hours", "3 Hours", "Custom Hours"],
+                    key=f"w_today_perm_hrs_{current_user}",
+                )
+            elif lv_type_w == "Half Day Leave":
+                lv_hours_w = st.selectbox(
+                    "Session",
+                    options=["First Half (Morning)", "Second Half (Afternoon)"],
+                    key=f"w_today_half_sess_{current_user}",
+                )
+            else:
+                lv_hours_w = ""
+                st.text_input("Duration", value="Full Day", disabled=True, key=f"w_full_day_lbl_{current_user}")
 
-                    custom_hrs_txt = ""
-                    if lv_type_w == "Hour-Wise Permission" and lv_hours_w == "Custom Hours":
-                        custom_hrs_txt = st.text_input(
-                            "Enter Hours / Slot",
-                            placeholder="e.g., 2.5 Hours (04:00 PM - 06:30 PM)",
-                            key=f"w_custom_perm_hrs_{current_user}",
-                        )
+            custom_hrs_txt = ""
+            if lv_type_w == "Hour-Wise Permission" and lv_hours_w == "Custom Hours":
+                custom_hrs_txt = st.text_input(
+                    "Enter Hours / Slot",
+                    placeholder="e.g., 2.5 Hours (04:00 PM - 06:30 PM)",
+                    key=f"w_custom_perm_hrs_{current_user}",
+                )
 
-                    lv_reason_w = st.text_input(
-                        "Reason",
-                        placeholder="e.g., Personal / Medical / 1 hr permission",
-                        key=f"w_today_leave_reason_{current_user}",
-                    )
-                    if st.button(
-                        "Submit Leave / Permission",
-                        key=f"w_submit_today_leave_{current_user}",
-                        type="primary",
-                        use_container_width=True,
-                    ):
-                        final_hrs_val = (
-                            custom_hrs_txt.strip()
-                            if (lv_type_w == "Hour-Wise Permission" and lv_hours_w == "Custom Hours")
-                            else lv_hours_w
-                        )
-                        saved_lbl = record_worker_today_leave(
-                            current_user,
-                            leave_reason=lv_reason_w.strip(),
-                            leave_type=lv_type_w,
-                            perm_hours=final_hrs_val,
-                        )
-                        st.session_state[leave_badge_key] = saved_lbl
-                        st.rerun()
+            lv_reason_w = st.text_input(
+                "Reason",
+                placeholder="e.g., Personal / Medical / 1 hr permission",
+                key=f"w_today_leave_reason_{current_user}",
+            )
+            if st.button(
+                "Submit Leave / Permission",
+                key=f"w_submit_today_leave_{current_user}",
+                type="primary",
+                use_container_width=True,
+            ):
+                final_hrs_val = (
+                    custom_hrs_txt.strip()
+                    if (lv_type_w == "Hour-Wise Permission" and lv_hours_w == "Custom Hours")
+                    else lv_hours_w
+                )
+                saved_lbl = record_worker_today_leave(
+                    current_user,
+                    leave_reason=lv_reason_w.strip(),
+                    leave_type=lv_type_w,
+                    perm_hours=final_hrs_val,
+                )
+                st.session_state[leave_badge_key] = saved_lbl
+                st.rerun()
     notice_msg = get_admin_notice()
     if notice_msg:
         st.markdown(
