@@ -705,6 +705,12 @@ def load_permissions():
     meta["perms"] = perms
     return perms
 def is_worker_attendance_enabled(worker_name):
+    if not worker_name:
+        return False
+    perms = load_permissions()
+    for k, v in perms.items():
+        if str(k).strip().lower() == str(worker_name).strip().lower():
+            return bool(v.get("can_attendance", False))
     return False
 
 def save_permissions(perms_dict):
@@ -9701,12 +9707,11 @@ else:
                 auto_out_rem = f"Extra Work: {ee_out}" if es_out == "EXTRA_WORK" else "On Time"
                 record_worker_logout(current_user, logout_remark=auto_out_rem)
                 st.rerun()
-if is_worker_attendance_enabled(current_user):
     att_c1, att_c2, att_c3, att_c4, att_c5 = st.columns([1.1, 1.1, 1.1, 1.2, 1.2], gap="small")
     with att_c4:
         st.markdown('<span class="qa-tile qa-indigo" style="display:none;"></span>', unsafe_allow_html=True)
         if st.button(
-            "📊 My Attendance Report",
+            "📊  My Attendance Report",
             key="att_btn_my_report",
             use_container_width=True,
         ):
@@ -9772,22 +9777,21 @@ if is_worker_attendance_enabled(current_user):
                 )
                 st.session_state[leave_badge_key] = saved_lbl
                 st.rerun()
+    notice_msg = get_admin_notice()
+    if notice_msg:
+        st.markdown(
+            f'<div class="marquee-container"><marquee behavior="scroll" direction="left" scrollamount="6">📢 ADMIN NOTICE: {notice_msg}</marquee></div>',
+            unsafe_allow_html=True,
+        )
 
-notice_msg = get_admin_notice()
-if notice_msg:
-    st.markdown(
-        f'<div class="marquee-container"><marquee behavior="scroll" direction="left" scrollamount="6">📢 ADMIN NOTICE: {notice_msg}</marquee></div>',
-        unsafe_allow_html=True,
-    )
+    unread_w_cnt = get_unread_messages_count(current_user, role="worker")
+    if unread_w_cnt > 0:
+        st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
 
-unread_w_cnt = get_unread_messages_count(current_user, role="worker")
-if unread_w_cnt > 0:
-    st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
-
-msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
-w_c1, w_c2, w_c3, w_c4, w_c5, w_c6 = st.columns([1.15, 1.15, 1.2, 1.2, 1.15, 1.25], gap="small")
-with w_c1:
-    if can_add:
+    msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
+    w_c1, w_c2, w_c3, w_c4, w_c5, w_c6 = st.columns([1.15, 1.15, 1.2, 1.2, 1.15, 1.25], gap="small")
+    with w_c1:
+        if can_add:
             st.markdown(
                 '<span class="admin-btn-1" style="display:none;"></span>',
                 unsafe_allow_html=True,
