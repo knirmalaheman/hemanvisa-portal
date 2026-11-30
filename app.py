@@ -681,6 +681,8 @@ def load_permissions():
         w = r.get("Worker", "").strip()
         if w:
             perms[w] = {
+                "can_attendance": str(r.get("can_attendance", "False")).strip().lower()
+                in ["true", "1", "yes"],
                 "can_edit": str(r.get("can_edit", "True")).strip().lower()
                 in ["true", "1", "yes"],
                 "can_delete_req": str(r.get("can_delete_req", "True")).strip().lower()
@@ -702,12 +704,20 @@ def load_permissions():
             }
     meta["perms"] = perms
     return perms
-
+def is_worker_attendance_enabled(worker_name):
+    if not worker_name:
+        return False
+    perms = load_permissions()
+    for k, v in perms.items():
+        if str(k).strip().lower() == str(worker_name).strip().lower():
+            return bool(v.get("can_attendance", False))
+    return False
 
 def save_permissions(perms_dict):
     cols = [
         "Worker", "can_edit", "can_delete_req", "can_reschedule", "can_add",
         "can_update", "can_search", "can_download", "can_sync", "block_login",
+        "can_update", "can_search", "can_download", "can_sync", "block_login", "can_attendance",
     ]
     records = []
     for w, p in (perms_dict or {}).items():
@@ -723,6 +733,7 @@ def save_permissions(perms_dict):
                 "can_download": str(p.get("can_download", False)),
                 "can_sync": str(p.get("can_sync", False)),
                 "block_login": str(p.get("block_login", False)),
+                "can_attendance": str(p.get("can_attendance", False)),
             })
     _write_sheet_records("App_Permissions", cols, records)
 
@@ -6888,8 +6899,8 @@ def permissions_dialog():
                         record_worker_logout(u_name)
                         st.rerun()
 
-            c1, c2, c3, c4, c5, c6, c_btn = st.columns(
-                [2.1, 0.9, 0.9, 0.9, 0.9, 0.9, 1.4], gap="small"
+            c1, c2, c3, c4, c5, c6, c_att, c_btn = st.columns(
+                [1.9, 0.85, 0.85, 0.85, 0.85, 0.85, 0.95, 1.3], gap="small"
             )
             with c1:
                 new_pwd_val = st.text_input(
@@ -6924,6 +6935,12 @@ def permissions_dialog():
                     "Sync",
                     value=w_perm.get("can_sync", False),
                     key=f"dlg_sync_{idx}",
+                )
+            with c_att:
+                new_att_val = st.checkbox(
+                    "Attendance",
+                    value=w_perm.get("can_attendance", False),
+                    key=f"dlg_att_{idx}",
                 )
             with c_btn:
                 if st.button(
