@@ -706,16 +706,6 @@ def load_permissions():
     return perms
 def is_worker_attendance_enabled(worker_name):
     return False
-```[cite: 6]
-
-*(Optional cleanup)* Lines 719–720 lo duplicate column names (`"can_update"`, `"can_search"`, `"can_download"`, `"can_sync"`, `"block_login"`) repeat ayyi unnai — clean ga unchadaniki line 720 ni remove cheyochu[cite: 6]:
-
-```python
-    cols = [
-        "Worker", "can_edit", "can_delete_req", "can_reschedule", "can_add",
-        "can_update", "can_search", "can_download", "can_sync", "block_login", "can_attendance",
-    ]
-```[cite: 6]
 
 def save_permissions(perms_dict):
     cols = [
