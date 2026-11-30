@@ -9690,8 +9690,7 @@ else:
                 auto_out_rem = f"Extra Work: {ee_out}" if es_out == "EXTRA_WORK" else "On Time"
                 record_worker_logout(current_user, logout_remark=auto_out_rem)
                 st.rerun()
-    
-            att_c1, att_c2, att_c3, att_c4, att_c5 = st.columns([1.1, 1.1, 1.1, 1.2, 1.2], gap="small")
+    att_c1, att_c2, att_c3, att_c4, att_c5 = st.columns([1.1, 1.1, 1.1, 1.2, 1.2], gap="small")
     with att_c4:
         st.markdown('<span class="qa-tile qa-indigo" style="display:none;"></span>', unsafe_allow_html=True)
         if st.button(
