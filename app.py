@@ -5818,16 +5818,46 @@ def admin_delete_requests_dialog():
                 col_acc, col_rej = st.columns(2)
                 with col_acc:
                     if st.button(
-                        "✅ Accept Delete (Permanent Delete)",
-                        key=f"accept_del_{s_name}_{orig_idx}_{i}",
-                        type="primary",
-                        use_container_width=True,
-                    ):
-                        df_target = load_data(sheet_name=s_name)
-                        if df_target is not None and orig_idx in df_target.index:
-                            df_target = df_target.drop(orig_idx)
-                            save_data(df_target, sheet_name=s_name)
-                            st.rerun()
+                    "✅ Accept Delete (Permanent Delete)",
+                    key=f"accept_del_{s_name}_{orig_idx}_{i}",
+                    type="primary",
+                    use_container_width=True,
+                ):
+                    df_target = load_data(sheet_name=s_name)
+                    if df_target is not None and orig_idx in df_target.index:
+                        deleted_row = df_target.loc[orig_idx].copy()
+                        deleted_row["Action_Type"] = "Deleted"
+                        deleted_row["Booking_Status"] = "Deleted"
+                        deleted_row["Updated_By"] = f"{worker_name} (Approved by {st.session_state.get('username', 'admin')})"
+                        deleted_row["Updated_At"] = get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p")
+
+                        sheets_all = get_sheet_names()
+                        del_sheet_name = next(
+                            (s for s in sheets_all if "delet" in str(s).strip().lower()),
+                            "Deleted Cases",
+                        )
+
+                        if del_sheet_name != s_name:
+                            df_del_sheet = load_data(sheet_name=del_sheet_name)
+                            if df_del_sheet is None or df_del_sheet.empty:
+                                df_del_sheet = pd.DataFrame(columns=df_target.columns)
+                            for c_col in df_del_sheet.columns:
+                                if c_col not in deleted_row:
+                                    deleted_row[c_col] = ""
+                            deleted_row["Original_Sheet"] = s_name
+                            if "Original_Sheet" not in df_del_sheet.columns:
+                                df_del_sheet["Original_Sheet"] = ""
+
+                            df_del_sheet = pd.concat(
+                                [df_del_sheet, pd.DataFrame([deleted_row])],
+                                ignore_index=True,
+                            )
+                            save_data(df_del_sheet, sheet_name=del_sheet_name)
+
+                        df_target = df_target.drop(orig_idx).reset_index(drop=True)
+                        save_data(df_target, sheet_name=s_name)
+                        _clear_sheet_runtime_caches()
+                        st.rerun()
                 with col_rej:
                     if st.button(
                         "❌ Reject Delete (Restore Case)",
