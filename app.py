@@ -5617,7 +5617,6 @@ def admin_attendance_dialog():
 
     with st.expander("👁️ Preview WhatsApp Attendance Image (Ready to Share)", expanded=True):
         st.image(att_img_bytes, use_container_width=True)
-)
 def admin_worker_wise_report_dialog():
     st.info(
         "💡 Booked cases report broken down by Case Worker, Today's activity, Total cases, and Visa Types:"
