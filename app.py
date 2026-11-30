@@ -9701,11 +9701,12 @@ else:
                 auto_out_rem = f"Extra Work: {ee_out}" if es_out == "EXTRA_WORK" else "On Time"
                 record_worker_logout(current_user, logout_remark=auto_out_rem)
                 st.rerun()
+    if is_worker_attendance_enabled(current_user):
     att_c1, att_c2, att_c3, att_c4, att_c5 = st.columns([1.1, 1.1, 1.1, 1.2, 1.2], gap="small")
     with att_c4:
         st.markdown('<span class="qa-tile qa-indigo" style="display:none;"></span>', unsafe_allow_html=True)
         if st.button(
-            "📊  My Attendance Report",
+            "📊 My Attendance Report",
             key="att_btn_my_report",
             use_container_width=True,
         ):
@@ -9771,6 +9772,9 @@ else:
                 )
                 st.session_state[leave_badge_key] = saved_lbl
                 st.rerun()
+```[cite: 11, 12, 13]
+
+*(Note: Line 9704 paina unna `Shift Time`, `Daily Attendance`, `Log In`, `Lunch Break`, `Log Out` block kuda kanipinchali ante, aa lines with line numbers share chesthe daniki kuda exact replacement snippet isthanu[cite: 9, 11].)*
     notice_msg = get_admin_notice()
     if notice_msg:
         st.markdown(
