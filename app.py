@@ -5780,8 +5780,6 @@ def admin_attendance_dialog():
             if "Variance_Status" in rc:
                 rc["Variance_Status"] = _format_variance_mins_and_hrs(rc["Variance_Status"])
             out_recs.append(rc)
-                    rc[exp_c] = format_unified_time(rc[exp_c])
-            out_recs.append(rc)
         df_out = pd.DataFrame(out_recs)
         if not df_out.empty:
             df_out.index = range(1, len(df_out) + 1)
