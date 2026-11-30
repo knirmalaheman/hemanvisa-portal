@@ -1036,15 +1036,52 @@ def _format_variance_mins_and_hrs(raw_var_str):
     return re.sub(r"\(([+-]?)(\d+)\s*mins(\s*early)?\)", _repl_mins, s, flags=re.IGNORECASE)
 
 
-def _format_hr_min_phrase(total_mins):
+def _format_hours_minutes_phrase(total_mins):
     mins_abs = max(0, int(abs(total_mins)))
     hrs = mins_abs // 60
     rem_m = mins_abs % 60
+    h_lbl = "1 hour" if hrs == 1 else f"{hrs} hours"
+    m_lbl = "1 minute" if rem_m == 1 else f"{rem_m} minutes"
     if hrs > 0 and rem_m > 0:
-        return f"{hrs} hr {rem_m} min"
+        return f"{h_lbl} {m_lbl}"
     if hrs > 0:
-        return f"{hrs} hr"
-    return f"{rem_m} min"
+        return h_lbl
+    return m_lbl
+
+
+def _format_variance_mins_and_hrs(raw_var_str):
+    s = str(raw_var_str or "").strip()
+    if not s or s == "-":
+        return "-"
+    s_low = s.lower()
+    if s_low == "on time":
+        return "On Time"
+    if re.search(r"\b(hours?|minutes?)\s+(late|early)(\s+logout)?$", s_low):
+        return s
+
+    m_mins = re.search(r"\(([+-]?)(\d+)\s*mins", s, re.IGNORECASE)
+    if m_mins:
+        phrase = _format_hours_minutes_phrase(int(m_mins.group(2)))
+    else:
+        m_hm = re.search(r"\(([+-]?)(\d+)\s*h(?:\s*(\d+)\s*m)?", s, re.IGNORECASE)
+        if m_hm:
+            h_v = int(m_hm.group(2) or 0)
+            m_v = int(m_hm.group(3) or 0)
+            phrase = _format_hours_minutes_phrase(h_v * 60 + m_v)
+        else:
+            m_fr = re.search(r"^(?:late|early)(?:\s+logout)?\s+for\s+(.+)$", s, re.IGNORECASE)
+            if m_fr:
+                phrase = m_fr.group(1).strip()
+            else:
+                return s
+
+    if "early logout" in s_low:
+        return f"{phrase} early logout"
+    if "late" in s_low and "logout" in s_low:
+        return f"{phrase} late logout"
+    if "early" in s_low:
+        return f"{phrase} early"
+    return f"{phrase} late"
 
 
 def check_login_timing_variance(worker_name, now_dt=None):
@@ -1061,18 +1098,46 @@ def check_login_timing_variance(worker_name, now_dt=None):
         diff_mins = 0
 
     abs_diff = abs(diff_mins)
-    phrase = _format_hr_min_phrase(abs_diff)
+    phrase = _format_hours_minutes_phrase(abs_diff)
 
     if abs_diff < REASON_THRESHOLD_MINUTES:
         if abs_diff <= SHIFT_GRACE_MINUTES:
             return False, "On Time", exp_start_str, exp_end_str
         if diff_mins > 0:
-            return False, f"late for {phrase}", exp_start_str, exp_end_str
-        return False, f"early for {phrase}", exp_start_str, exp_end_str
+            return False, f"{phrase} late", exp_start_str, exp_end_str
+        return False, f"{phrase} early", exp_start_str, exp_end_str
 
     if diff_mins >= REASON_THRESHOLD_MINUTES:
-        return True, f"late for {phrase}", exp_start_str, exp_end_str
-    return True, f"early for {phrase}", exp_start_str, exp_end_str
+        return True, f"{phrase} late", exp_start_str, exp_end_str
+    return True, f"{phrase} early", exp_start_str, exp_end_str
+
+
+def check_logout_timing_variance(worker_name, now_dt=None):
+    now_dt = now_dt or get_ist_now()
+    exp_start_str, exp_end_str, _ = get_worker_shift_schedule(worker_name)
+    if str(exp_start_str).strip().upper() == "EXTRA_WORK":
+        purpose_lbl = str(exp_end_str).strip() or "Extra Work"
+        return False, f"Extra Work ({purpose_lbl})", "EXTRA_WORK", purpose_lbl
+    try:
+        end_t = datetime.datetime.strptime(exp_end_str, "%H:%M").time()
+        exp_dt = datetime.datetime.combine(now_dt.date(), end_t)
+        diff_mins = int((now_dt - exp_dt).total_seconds() // 60)
+    except Exception:
+        diff_mins = 0
+
+    abs_diff = abs(diff_mins)
+    phrase = _format_hours_minutes_phrase(abs_diff)
+
+    if abs_diff < REASON_THRESHOLD_MINUTES:
+        if abs_diff <= SHIFT_GRACE_MINUTES:
+            return False, "On Time", exp_start_str, exp_end_str
+        if diff_mins < 0:
+            return False, f"{phrase} early logout", exp_start_str, exp_end_str
+        return False, f"{phrase} late logout", exp_start_str, exp_end_str
+
+    if diff_mins <= -REASON_THRESHOLD_MINUTES:
+        return True, f"{phrase} early logout", exp_start_str, exp_end_str
+    return True, f"{phrase} late logout", exp_start_str, exp_end_str
 
 
 def check_logout_timing_variance(worker_name, now_dt=None):
@@ -2001,7 +2066,7 @@ def build_attendance_report_image_bytes(
         "Lunch_Duration": "Lunch Dur",
         "Duration": "Total Time (Hrs / Mins)",
         "Status": "Status",
-        "Variance_Status": "Late / Early (Mins & Hrs)",
+        "Variance_Status": "Entha Time Late Ayyadu (Hrs & Mins)",
         "Login_Remark": "Login Reason",
         "Logout_Remark": "Logout Reason",
     }
@@ -2017,7 +2082,7 @@ def build_attendance_report_image_bytes(
         "Lunch_Duration": 120,
         "Duration": 165,
         "Status": 135,
-        "Variance_Status": 265,
+        "Variance_Status": 295,
         "Login_Remark": 165,
         "Logout_Remark": 165,
     }
