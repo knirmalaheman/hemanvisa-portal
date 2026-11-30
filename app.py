@@ -9762,11 +9762,11 @@ else:
             
                 
         
-        with att_c5:
-            leave_badge_key = f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"
-            _cur_lv_lbl = st.session_state.get(leave_badge_key)
-            if isinstance(_cur_lv_lbl, str) and _cur_lv_lbl.strip() and _cur_lv_lbl.strip().lower() != "true":
-                st.caption(f"🌴 {_cur_lv_lbl.strip()}")
+            with att_c5:
+                leave_badge_key = f"worker_marked_leave_{current_user}_{get_ist_now().strftime('%Y-%m-%d')}"
+                _cur_lv_lbl = st.session_state.get(leave_badge_key)
+                if isinstance(_cur_lv_lbl, str) and _cur_lv_lbl.strip() and _cur_lv_lbl.strip().lower() != "true":
+                    st.caption(f"🌴 {_cur_lv_lbl.strip()}")
 
             with st.popover("🌴 Leave / Permission", use_container_width=True):
                 lv_type_w = st.selectbox(
