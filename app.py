@@ -6199,7 +6199,6 @@ def permissions_dialog():
 
 
 @st.dialog("🔑 Change Admin Password", width="medium")
-@st.dialog("🔑 Change Admin Password", width="medium")
 def admin_password_dialog():
     accounts = get_admin_accounts()
     primary_u, primary_p = get_admin_creds()
@@ -6213,21 +6212,21 @@ def admin_password_dialog():
         f"Active Admin Logins: **Kiran** (`{kiran_u}`) | **Shanthi** (`{shanthi_u}`) | **Primary** (`{primary_u}`)"
     )
 
-    with st.form("dlg_admin_pass_form"):
-        target_acc = st.selectbox(
-            "Select Admin Account",
-            options=["Lead - Kiran", "Lead - Shanthi", "Primary Admin"],
-            key="dlg_adm_acc_sel",
-        )
+    target_acc = st.selectbox(
+        "Select Admin Account",
+        options=["Lead - Kiran", "Lead - Shanthi", "Primary Admin"],
+        key="dlg_adm_acc_sel",
+    )
+
+    default_u = (
+        kiran_u if target_acc == "Lead - Kiran"
+        else shanthi_u if target_acc == "Lead - Shanthi"
+        else primary_u
+    )
+
+    with st.form(f"dlg_admin_pass_form_{target_acc}"):
         curr_p = st.text_input("Current Password", type="password")
-        new_u = st.text_input(
-            "Username",
-            value=(
-                kiran_u if target_acc == "Lead - Kiran"
-                else shanthi_u if target_acc == "Lead - Shanthi"
-                else primary_u
-            ),
-        )
+        new_u = st.text_input("Username", value=default_u)
         new_p = st.text_input("New Password", type="password")
         conf_p = st.text_input("Confirm Password", type="password")
 
