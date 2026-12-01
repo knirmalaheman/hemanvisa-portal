@@ -5002,9 +5002,14 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
 
     else:
         st.markdown("### ✏️ Edit Case & Booking Status")
-        opts = ["Active", "Booked", "Rescheduled", "Issues", "DS160s 2026-27"]
+        opts = ["Active", "Booked", "Issues", "Rescheduled", "DS160s 2026-27"]
         curr_bs = str(row_data.get("Booking_Status", "Active")).strip()
-        if "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower()) and curr_bs.lower() not in ["booked", "rescheduled", "issues"]:
+        if "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower()) and curr_bs.lower() not in [
+            "active",
+            "booked",
+            "issues",
+            "rescheduled",
+        ]:
             curr_bs = "DS160s 2026-27"
 
         b_idx = next(
@@ -5016,7 +5021,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
             "📌 Select Status",
             options=opts,
             index=b_idx,
-            key=f"popup_bs_ds160_{sheet_name}_{row_idx}_{b_idx}",
+            key=f"popup_bs_{sheet_name}_{row_idx}_{b_idx}",
         )
 
         with st.form(f"popup_edit_form_{row_idx}"):
@@ -5360,6 +5365,26 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                 save_data(
                                     df_target_issues, sheet_name=issues_sheet_name
                                 )
+                        elif booking_status_choice == "DS160s 2026-27":
+                            sheets_all = get_sheet_names()
+                            ds160_target_sheet = next(
+                                (s for s in sheets_all if s.strip().lower() == "ds160s 2026-27"),
+                                "DS160s 2026-27",
+                            )
+                            if ds160_target_sheet != sheet_name:
+                                df_target_ds160 = load_data(sheet_name=ds160_target_sheet)
+                                if df_target_ds160 is None:
+                                    df_target_ds160 = pd.DataFrame(columns=df_full.columns)
+                                row_to_transfer = {
+                                    col: str(df_full.at[row_idx, col]) if col in df_full.columns else ""
+                                    for col in df_target_ds160.columns
+                                }
+                                df_target_ds160 = pd.concat(
+                                    [df_target_ds160, pd.DataFrame([row_to_transfer])],
+                                    ignore_index=True,
+                                )
+                                save_data(df_target_ds160, sheet_name=ds160_target_sheet)
+                                df_full = df_full.drop(row_idx)
                                 df_full = df_full.drop(row_idx)
                         elif "ds160" in re.sub(r"[^a-z0-9]", "", str(booking_status_choice).lower()):
                             sheets_all = get_sheet_names()
