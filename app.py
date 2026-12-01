@@ -5021,7 +5021,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
             "📌 Select Status",
             options=opts,
             index=b_idx,
-            key=f"popup_bs_{row_idx}",
+            key=f"popup_bs_{sheet_name}_{row_idx}",
         )
 
         with st.form(f"popup_edit_form_{row_idx}"):
