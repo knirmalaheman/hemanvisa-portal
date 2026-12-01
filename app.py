@@ -5007,11 +5007,14 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
             (s for s in all_sheets_for_opts if "ds160" in re.sub(r"[^a-z0-9]", "", str(s).lower())),
             "DS160s 2026-27",
         )
+        opts = ["Active", "Booked", "Rescheduled", "Issues", ds160_sheet_opt]
+        if "ds1602026_27" not in [o.lower() for o in opts]:
+            opts.append("ds1602026_27")
+
         curr_bs = str(row_data.get("Booking_Status", "Active")).strip()
         if "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower()) and curr_bs.lower() not in ["booked", "rescheduled", "issues"]:
             curr_bs = ds160_sheet_opt
 
-        opts = ["Active", "Booked", "Rescheduled", "Issues", ds160_sheet_opt]
         b_idx = next(
             (i for i, o in enumerate(opts) if o.lower() == curr_bs.lower()),
             0,
@@ -5021,7 +5024,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
             "📌 Select Status",
             options=opts,
             index=b_idx,
-            key=f"popup_bs_{sheet_name}_{row_idx}",
+            key=f"popup_bs_{sheet_name}_{row_idx}_{b_idx}",
         )
 
         with st.form(f"popup_edit_form_{row_idx}"):
