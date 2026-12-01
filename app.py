@@ -5374,16 +5374,29 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                     if col not in row_to_transfer:
                                         row_to_transfer[col] = ""
 
-                                df_target_active = pd.concat(
-                                    [
-                                        df_target_active,
-                                        pd.DataFrame([row_to_transfer]),
-                                    ],
-                                    ignore_index=True,
-                                )
-                                save_data(
-                                    df_target_active, sheet_name=active_sheet_name
-                                )
+                                already_in_active = False
+                                cid_chk = str(row_to_transfer.get("Case_ID", "")).strip().lower()
+                                disp_c_act = find_display_username_column(df_target_active)
+                                u_chk = str(row_to_transfer.get(disp_c_act, "")).strip().lower() if disp_c_act in row_to_transfer.index else ""
+                                if not df_target_active.empty and (cid_chk or u_chk):
+                                    for _, r_act in df_target_active.iterrows():
+                                        act_cid = str(r_act.get("Case_ID", "")).strip().lower() if "Case_ID" in df_target_active.columns else ""
+                                        act_u = str(r_act.get(disp_c_act, "")).strip().lower() if (disp_c_act and disp_c_act in df_target_active.columns) else ""
+                                        if (cid_chk and act_cid == cid_chk) or (u_chk and act_u == u_chk):
+                                            already_in_active = True
+                                            break
+
+                                if not already_in_active:
+                                    df_target_active = pd.concat(
+                                        [
+                                            df_target_active,
+                                            pd.DataFrame([row_to_transfer]),
+                                        ],
+                                        ignore_index=True,
+                                    )
+                                    save_data(
+                                        df_target_active, sheet_name=active_sheet_name
+                                    )
                                 df_full = df_full.drop(row_idx)
                                 df_target_issues = pd.concat(
                                     [
