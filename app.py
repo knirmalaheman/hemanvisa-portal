@@ -4422,11 +4422,12 @@ def render_clickable_table(
                 st.session_state[page_state_key] = int(jump_page)
                 st.rerun()
 
-    cols_to_hide = (
-        ["Appointment_PDF", "__orig_idx__"]
-        if allow_edit
-        else [p_col, "Appointment_PDF", "__orig_idx__"]
-    )
+    pw_like_cols = [
+        c for c in page_df.columns
+        if "password" in str(c).strip().lower()
+        or str(c).strip().lower() in {"pass", "emp_password"}
+    ]
+    cols_to_hide = list(dict.fromkeys([p_col, "Appointment_PDF", "__orig_idx__"] + pw_like_cols))
     display_cols = [c for c in page_df.columns if c not in cols_to_hide]
 
     if "Sheet_Name" in display_cols:
