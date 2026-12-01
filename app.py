@@ -5008,7 +5008,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
             "DS160s 2026-27",
         )
         curr_bs = str(row_data.get("Booking_Status", "Active")).strip()
-        if "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower()) and curr_bs.lower() == "active":
+        if "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower()) and curr_bs.lower() not in ["booked", "rescheduled", "issues"]:
             curr_bs = ds160_sheet_opt
 
         opts = ["Active", "Booked", "Rescheduled", "Issues", ds160_sheet_opt]
