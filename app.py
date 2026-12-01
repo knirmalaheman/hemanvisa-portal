@@ -5002,16 +5002,16 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
 
     else:
         st.markdown("### ✏️ Edit Case & Booking Status")
-        opts = ["Active", "Booked", "Rescheduled", "Issues", "DS160s 2026-27"]
+        opts = ["Active", "Booked", "Issues", "Rescheduled", "DS160s 2026-27"]
         curr_bs = str(row_data.get("Booking_Status", "Active")).strip()
         if "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower()) and curr_bs.lower() not in [
+            "active",
             "booked",
-            "rescheduled",
             "issues",
+            "rescheduled",
         ]:
             curr_bs = "DS160s 2026-27"
 
-        opts = ["Active", "Booked", "Issues", "Rescheduled", "DS160s 2026-27"]
         b_idx = next(
             (i for i, o in enumerate(opts) if o.lower() == curr_bs.lower()),
             0,
@@ -5021,7 +5021,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
             "📌 Select Status",
             options=opts,
             index=b_idx,
-            key=f"popup_bs_final_{sheet_name}_{row_idx}_{b_idx}",
+            key=f"popup_bs_ds160s_2026_27_{sheet_name}_{row_idx}_{b_idx}",
         )
 
         with st.form(f"popup_edit_form_{row_idx}"):
