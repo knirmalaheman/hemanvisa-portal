@@ -4444,7 +4444,8 @@ def render_clickable_table(
         sheet_for_link
         or qp.get("active_sheet", st.session_state.get("active_sheet", ""))
     )
-
+    login_c_tbl = find_login_user_column(page_df)
+    p_col_tbl = find_password_column(page_df)
     html_parts = [
         '<div style="max-height: 500px; overflow-y: auto; overflow-x: auto; border: 1px solid #cbd5e1; border-radius: 12px; margin-bottom: 14px;">',
         '<table style="width:100%; border-collapse: collapse; font-size: 13px; font-family: sans-serif;">',
