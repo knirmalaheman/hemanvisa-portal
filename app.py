@@ -5002,16 +5002,8 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
 
     else:
         st.markdown("### ✏️ Edit Case & Booking Status")
-        all_sheets_for_opts = get_sheet_names()
-        ds160_sheet_opt = next(
-            (s for s in all_sheets_for_opts if "ds160" in re.sub(r"[^a-z0-9]", "", str(s).lower())),
-            "ds1602026_27",
-        )
         curr_bs = str(row_data.get("Booking_Status", "Active")).strip()
-        if "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower()) and curr_bs.lower() == "active":
-            curr_bs = ds160_sheet_opt
-
-        opts = ["Active", "Booked", "Rescheduled", "Issues", ds160_sheet_opt]
+        opts = ["Active", "Booked", "Rescheduled", "Issues"]
         b_idx = next(
             (i for i, o in enumerate(opts) if o.lower() == curr_bs.lower()),
             0,
@@ -5308,116 +5300,66 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                             else:
                                 df_full.at[row_idx, "Action_Type"] = "Updated Case"
 
-                        sheets_all = get_sheet_names()
-                        is_from_issues_sheet = "issue" in str(sheet_name).strip().lower()
-                        active_sheet_name = get_default_active_sheet(sheets_all)
-                        booked_sheet_name = next(
-                            (s for s in sheets_all if "booked" in s.lower()),
-                            None,
-                        )
-                        issues_sheet_name = next(
-                            (s for s in sheets_all if "issue" in s.lower()),
-                            "Issues",
-                        )
-
-                        def _exists_in_sheet(df_chk, cid_check, uname_check):
-                            if df_chk is None or df_chk.empty:
-                                return False
-                            if cid_check and "Case_ID" in df_chk.columns:
-                                if (df_chk["Case_ID"].astype(str).str.strip().str.lower() == cid_check.lower()).any():
-                                    return True
-                            u_col_chk = _detect_case_username_col(df_chk)
-                            if uname_check and _is_valid_case_username(uname_check) and u_col_chk in df_chk.columns:
-                                if (df_chk[u_col_chk].astype(str).str.strip().str.lower() == uname_check.lower()).any():
-                                    return True
-                            return False
-
-                        curr_uname_val = str(df_full.at[row_idx, display_c]).strip() if display_c in df_full.columns else ""
-                        block_save_due_to_dup = False
-
-                        # Active sheet lone edit chestunnappudu Case_ID / Username duplicate check
-                        if str(sheet_name).strip().lower() == str(active_sheet_name).strip().lower() and booking_status_choice == "Active":
-                            other_rows = df_full.drop(index=row_idx)
-                            if _exists_in_sheet(other_rows, active_case_id, curr_uname_val):
-                                st.error(f"⚠️ `{active_sheet_name}` sheet lo already Case ID `{active_case_id}` (or `{curr_uname_val}`) undi! Active sheet lo duplicates allowed levu.")
-                                block_save_due_to_dup = True
-
-                        if not block_save_due_to_dup:
-                            if booking_status_choice == "Booked":
-                                if booked_sheet_name and booked_sheet_name != sheet_name:
-                                    df_target_booked = load_data(sheet_name=booked_sheet_name)
-                                    if df_target_booked is None:
-                                        df_target_booked = pd.DataFrame(columns=df_full.columns)
-                                    row_to_transfer = {
-                                        col: str(df_full.at[row_idx, col]) if col in df_full.columns else ""
-                                        for col in df_target_booked.columns
-                                    }
-                                    df_target_booked = pd.concat(
-                                        [df_target_booked, pd.DataFrame([row_to_transfer])],
-                                        ignore_index=True,
-                                    )
-                                    save_data(df_target_booked, sheet_name=booked_sheet_name)
-                                    df_full = df_full.drop(row_idx).reset_index(drop=True)
-
-                            elif booking_status_choice == "Issues":
-                                if issues_sheet_name != sheet_name:
-                                    df_target_issues = load_data(sheet_name=issues_sheet_name)
-                                    if df_target_issues is None:
-                                        df_target_issues = pd.DataFrame(columns=df_full.columns)
-                                    row_to_transfer = {
-                                        col: str(df_full.at[row_idx, col]) if col in df_full.columns else ""
-                                        for col in df_target_issues.columns
-                                    }
-                                    df_target_issues = pd.concat(
-                                        [df_target_issues, pd.DataFrame([row_to_transfer])],
-                                        ignore_index=True,
-                                    )
-                                    save_data(df_target_issues, sheet_name=issues_sheet_name)
-                                    df_full = df_full.drop(row_idx).reset_index(drop=True)
-
-                            elif is_from_issues_sheet and booking_status_choice in ["Active", "Rescheduled"]:
-                                # Issues sheet nundi Active / Rescheduled ki move chesinappudu Active sheet lo duplicate check + Issues nundi drop
-                                if active_sheet_name and active_sheet_name != sheet_name:
-                                    df_target_active = load_data(sheet_name=active_sheet_name)
-                                    if df_target_active is None:
-                                        df_target_active = pd.DataFrame(columns=df_full.columns)
-                                    if _exists_in_sheet(df_target_active, active_case_id, curr_uname_val):
-                                        st.error(
-                                            f"⚠️ `{active_sheet_name}` sheet lo already Case ID `{active_case_id}` (or `{curr_uname_val}`) undi! Duplicate add avvadhu."
-                                        )
-                                        block_save_due_to_dup = True
-                                    else:
-                                        row_to_transfer = {
-                                            col: str(df_full.at[row_idx, col]) if col in df_full.columns else ""
-                                            for col in df_target_active.columns
-                                        }
-                                        df_target_active = pd.concat(
-                                            [df_target_active, pd.DataFrame([row_to_transfer])],
-                                            ignore_index=True,
-                                        )
-                                        save_data(df_target_active, sheet_name=active_sheet_name)
-                                        df_full = df_full.drop(row_idx).reset_index(drop=True)
-                            elif "ds160" in re.sub(r"[^a-z0-9]", "", str(booking_status_choice).lower()):
-                                ds160_target_sheet = next(
-                                    (s for s in sheets_all if s.strip().lower() == str(booking_status_choice).strip().lower()),
-                                    booking_status_choice,
+                        if booking_status_choice == "Booked":
+                            sheets_all = get_sheet_names()
+                            booked_sheet_name = next(
+                                (s for s in sheets_all if "booked" in s.lower()),
+                                None,
+                            )
+                            if booked_sheet_name and booked_sheet_name != sheet_name:
+                                df_target_booked = load_data(
+                                    sheet_name=booked_sheet_name
                                 )
-                                if ds160_target_sheet != sheet_name:
-                                    df_target_ds160 = load_data(sheet_name=ds160_target_sheet)
-                                    if df_target_ds160 is None:
-                                        df_target_ds160 = pd.DataFrame(columns=df_full.columns)
-                                    row_to_transfer = {
-                                        col: str(df_full.at[row_idx, col]) if col in df_full.columns else ""
-                                        for col in df_target_ds160.columns
-                                    }
-                                    df_target_ds160 = pd.concat(
-                                        [df_target_ds160, pd.DataFrame([row_to_transfer])],
-                                        ignore_index=True,
+                                row_to_transfer = df_full.loc[row_idx].copy()
+
+                                for col in df_target_booked.columns:
+                                    if col not in row_to_transfer:
+                                        row_to_transfer[col] = ""
+
+                                df_target_booked = pd.concat(
+                                    [
+                                        df_target_booked,
+                                        pd.DataFrame([row_to_transfer]),
+                                    ],
+                                    ignore_index=True,
+                                )
+                                save_data(
+                                    df_target_booked, sheet_name=booked_sheet_name
+                                )
+                                df_full = df_full.drop(row_idx)
+
+                        elif booking_status_choice == "Issues":
+                            sheets_all = get_sheet_names()
+                            issues_sheet_name = next(
+                                (s for s in sheets_all if "issue" in s.lower()),
+                                "Issues",
+                            )
+                            if issues_sheet_name != sheet_name:
+                                df_target_issues = load_data(
+                                    sheet_name=issues_sheet_name
+                                )
+                                row_to_transfer = df_full.loc[row_idx].copy()
+                                if df_target_issues is None:
+                                    df_target_issues = pd.DataFrame(
+                                        columns=df_full.columns
                                     )
-                                    save_data(df_target_ds160, sheet_name=ds160_target_sheet)
-                                    df_full = df_full.drop(row_idx).reset_index(drop=True)
-                        if not block_save_due_to_dup:
-                            save_data(df_full, sheet_name=sheet_name)
+                                for col in df_target_issues.columns:
+                                    if col not in row_to_transfer:
+                                        row_to_transfer[col] = ""
+
+                                df_target_issues = pd.concat(
+                                    [
+                                        df_target_issues,
+                                        pd.DataFrame([row_to_transfer]),
+                                    ],
+                                    ignore_index=True,
+                                )
+                                save_data(
+                                    df_target_issues, sheet_name=issues_sheet_name
+                                )
+                                df_full = df_full.drop(row_idx)
+
+                        save_data(df_full, sheet_name=sheet_name)
 
                         if booking_status_choice == "Rescheduled" and is_booked_sheet:
                             active_worker_pick = str(
@@ -7361,73 +7303,12 @@ def add_case_dialog(worker_name):
                 for k, v in form_data.items():
                     new_row[k] = v
 
-                disp_col_add = _detect_case_username_col(target_df)
-                new_u_val = str(new_row.get(disp_col_add, "")).strip() if disp_col_add else ""
-
-                # Active Cases, Booked Cases, and Issues ee 3 sheets lo username already undo ledo check cheyadam
-                all_sheets_chk = load_all_sheets_cached(_get_file_mtime())
-                active_s_nm = get_default_active_sheet()
-                found_locations = []
-
-                if _is_valid_case_username(new_u_val):
-                    u_low_chk = new_u_val.lower()
-                    for s_nm_chk, df_chk in all_sheets_chk.items():
-                        s_clean_chk = str(s_nm_chk).strip()
-                        if s_clean_chk in SYSTEM_SHEETS or df_chk is None or df_chk.empty:
-                            continue
-                        is_target_3_sheet = (
-                            s_clean_chk.lower() == str(active_s_nm).strip().lower()
-                            or "active" in s_clean_chk.lower()
-                            or "booked" in s_clean_chk.lower()
-                            or "issue" in s_clean_chk.lower()
-                        )
-                        if not is_target_3_sheet:
-                            continue
-                        u_col_s = _detect_case_username_col(df_chk)
-                        if u_col_s and u_col_s in df_chk.columns:
-                            matched_u_rows = df_chk[
-                                df_chk[u_col_s].astype(str).str.strip().str.lower() == u_low_chk
-                            ]
-                            if not matched_u_rows.empty:
-                                existing_cids = ", ".join(
-                                    sorted(
-                                        {
-                                            str(x).strip()
-                                            for x in matched_u_rows.get("Case_ID", pd.Series(dtype=str)).astype(str)
-                                            if str(x).strip() and str(x).strip().lower() != "nan"
-                                        }
-                                    )
-                                )
-                                cid_note = f" (Case ID: {existing_cids})" if existing_cids else ""
-                                found_locations.append(f"**{s_clean_chk}**{cid_note}")
-
-                if found_locations:
-                    locs_str = " , ".join(found_locations)
-                    st.error(
-                        f"⚠️ Case Username **`{new_u_val}`** already ee sheet(s) lo undi: {locs_str}. Active, Booked, leda Issues sheets lo unna username malli add avvadhu!"
-                    )
-                else:
-                    final_new_case_id = resolve_and_sync_case_id_by_username(
-                        new_u_val, final_new_case_id, worker_name, new_row["Updated_At"]
-                    )
-                    new_row["Case_ID"] = final_new_case_id
-
-                    # Active sheet lo Case_ID duplicate check
-                    is_active_target = str(selected_target_sheet).strip().lower() == str(active_s_nm).strip().lower()
-                    if (
-                        is_active_target
-                        and not target_df.empty
-                        and "Case_ID" in target_df.columns
-                        and (target_df["Case_ID"].astype(str).str.strip().str.lower() == final_new_case_id.lower()).any()
-                    ):
-                        st.error(f"⚠️ `{selected_target_sheet}` sheet lo already Case ID `{final_new_case_id}` undi! Duplicate add avvadhu.")
-                    else:
-                        updated_target_df = pd.concat(
-                            [target_df, pd.DataFrame([new_row])], ignore_index=True
-                        )
-                        save_data(updated_target_df, sheet_name=selected_target_sheet)
-                        st.session_state["open_dialog"] = None
-                        st.rerun()
+                updated_target_df = pd.concat(
+                    [target_df, pd.DataFrame([new_row])], ignore_index=True
+                )
+                save_data(updated_target_df, sheet_name=selected_target_sheet)
+                st.session_state["open_dialog"] = None
+                st.rerun()
             except Exception as e:
                 st.error(f"❌ Error: {e}")
 
