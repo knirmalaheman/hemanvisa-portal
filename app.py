@@ -5011,6 +5011,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
         ]:
             curr_bs = "DS160s 2026-27"
 
+        opts = ["Active", "Booked", "Issues", "Rescheduled", "DS160s 2026-27"]
         b_idx = next(
             (i for i, o in enumerate(opts) if o.lower() == curr_bs.lower()),
             0,
