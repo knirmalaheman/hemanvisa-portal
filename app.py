@@ -2354,9 +2354,9 @@ def close_case_popup_state():
 def _display_col_header_label(col_name, login_user_col=None, password_col=None):
     c_str = str(col_name).strip()
     if login_user_col and c_str == str(login_user_col).strip():
-        return "EMP_NAME"
+        return "Emp_Name"
     if password_col and c_str == str(password_col).strip():
-        return "EMP_PASSWORD"
+        return "Emp_Password"
     return col_name
 def reorder_dataframe_columns(df):
     if df is None or df.empty:
