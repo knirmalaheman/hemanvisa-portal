@@ -8243,7 +8243,7 @@ def internal_messages_dialog(current_user, role="worker"):
                     )
                     with st.expander(
                         f"📅 Date: {d_folder_name} ({len(cases_in_date)} Case Folder(s), {date_total_files} file(s))",
-                        expanded=(len(sorted_dates) == 1 or filter_file_date != "All" or bool(filter_file_search)),
+                        expanded=False,
                     ):
                         for f_grp_idx, (c_folder_name, folder_items) in enumerate(
                             cases_in_date.items()
@@ -8260,7 +8260,7 @@ def internal_messages_dialog(current_user, role="worker"):
                             )
                             with st.expander(
                                 f"📁 Case Folder: {c_folder_name} ({total_files_in_folder} file(s))",
-                                expanded=True,
+                                expanded=False,
                             ):
                                 zip_bytes = _build_date_case_folder_zip_bytes(
                                     d_folder_name, c_folder_name, folder_items
