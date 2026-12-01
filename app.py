@@ -2351,7 +2351,13 @@ def close_case_popup_state():
         except Exception:
             pass
 
-
+def _display_col_header_label(col_name, login_user_col=None, password_col=None):
+    c_str = str(col_name).strip()
+    if login_user_col and c_str == str(login_user_col).strip():
+        return "EMP_NAME"
+    if password_col and c_str == str(password_col).strip():
+        return "EMP_PASSWORD"
+    return col_name
 def reorder_dataframe_columns(df):
     if df is None or df.empty:
         return df
@@ -4427,7 +4433,8 @@ def render_clickable_table(
         display_cols = ["Sheet_Name"] + [
             c for c in display_cols if c != "Sheet_Name"
         ]
-
+        login_c_tbl = find_login_user_column(page_df)
+        p_col_tbl = find_password_column(page_df)
     curr_logged = qp.get(
         "logged_in", "true" if st.session_state.get("logged_in") else "false"
     )
@@ -4445,8 +4452,9 @@ def render_clickable_table(
         '<th style="padding: 11px 10px; border: 1px solid #334155; text-align: center;">#</th>',
     ]
     for col in display_cols:
+        hdr_label = _display_col_header_label(col, login_c_tbl, p_col_tbl)
         html_parts.append(
-            f'<th style="padding: 11px 10px; border: 1px solid #334155; text-align: left; white-space: nowrap;">{col}</th>'
+            f'<th style="padding: 11px 10px; border: 1px solid #334155; text-align: left; white-space: nowrap;">{hdr_label}</th>'
         )
     html_parts.append(
         '<th style="padding: 11px 10px; border: 1px solid #334155; text-align: left; white-space: nowrap;">Status</th>'
