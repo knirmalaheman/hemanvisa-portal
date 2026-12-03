@@ -4423,52 +4423,7 @@ def render_clickable_table(
                 on_click=_go_next_page,
                 use_container_width=True,
             )
-        with p_c4:
-            st.number_input(
-                "Page",
-                min_value=1,
-                max_value=total_pages,
-                label_visibility="collapsed",
-                key=jump_widget_key,
-                on_change=_on_jump_page_change,
-            )
-        p_c1, p_c2, p_c3, p_c4 = st.columns([1.2, 2.6, 1.2, 1.2], gap="small")
-        with p_c1:
-            if st.button(
-                "⬅️ Previous",
-                key=f"prev_{table_key}",
-                disabled=(curr_page <= 1),
-                use_container_width=True,
-            ):
-                st.session_state[page_state_key] = curr_page - 1
-                st.rerun()
-        with p_c2:
-            st.markdown(
-                f"<div style='text-align:center; padding-top:10px; font-weight:700; color:#1e293b; font-size:13.5px;'>"
-                f"Page {curr_page} of {total_pages} &nbsp;|&nbsp; Showing {start_idx + 1}–{end_idx} of {total_rows} cases</div>",
-                unsafe_allow_html=True,
-            )
-        with p_c3:
-            if st.button(
-                "Next ➡️",
-                key=f"next_{table_key}",
-                disabled=(curr_page >= total_pages),
-                use_container_width=True,
-            ):
-                st.session_state[page_state_key] = curr_page + 1
-                st.rerun()
-        with p_c4:
-            jump_page = st.number_input(
-                "Page",
-                min_value=1,
-                max_value=total_pages,
-                value=curr_page,
-                label_visibility="collapsed",
-                key=f"jump_{table_key}",
-            )
-            if jump_page != curr_page:
-                st.session_state[page_state_key] = int(jump_page)
-                st.rerun()
+        
 
     pw_like_cols = [
         c for c in page_df.columns
