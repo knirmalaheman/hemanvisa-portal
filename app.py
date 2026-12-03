@@ -4368,20 +4368,70 @@ def render_clickable_table(
     total_rows = len(df)
     total_pages = max(1, math.ceil(total_rows / page_size))
     page_state_key = f"page_num_{table_key}"
+    jump_widget_key = f"jump_{table_key}"
 
     if page_state_key not in st.session_state:
         st.session_state[page_state_key] = 1
-    if st.session_state[page_state_key] > total_pages:
-        st.session_state[page_state_key] = total_pages
-    if st.session_state[page_state_key] < 1:
-        st.session_state[page_state_key] = 1
+    st.session_state[page_state_key] = max(
+        1, min(int(st.session_state[page_state_key]), total_pages)
+    )
 
-    curr_page = st.session_state[page_state_key]
+    def _go_prev_page():
+        st.session_state[page_state_key] = max(
+            1, int(st.session_state.get(page_state_key, 1)) - 1
+        )
+        st.session_state[jump_widget_key] = st.session_state[page_state_key]
+
+    def _go_next_page():
+        st.session_state[page_state_key] = min(
+            total_pages, int(st.session_state.get(page_state_key, 1)) + 1
+        )
+        st.session_state[jump_widget_key] = st.session_state[page_state_key]
+
+    def _on_jump_page_change():
+        picked = int(st.session_state.get(jump_widget_key, 1))
+        st.session_state[page_state_key] = max(1, min(picked, total_pages))
+
+    curr_page = int(st.session_state[page_state_key])
+    st.session_state[jump_widget_key] = curr_page
+
     start_idx = (curr_page - 1) * page_size
     end_idx = min(start_idx + page_size, total_rows)
     page_df = df.iloc[start_idx:end_idx]
 
     if total_pages > 1:
+        p_c1, p_c2, p_c3, p_c4 = st.columns([1.2, 2.6, 1.2, 1.2], gap="small")
+        with p_c1:
+            st.button(
+                "⬅️ Previous",
+                key=f"prev_{table_key}",
+                disabled=(curr_page <= 1),
+                on_click=_go_prev_page,
+                use_container_width=True,
+            )
+        with p_c2:
+            st.markdown(
+                f"<div style='text-align:center; padding-top:10px; font-weight:700; color:#1e293b; font-size:13.5px;'>"
+                f"Page {curr_page} of {total_pages} &nbsp;|&nbsp; Showing {start_idx + 1}–{end_idx} of {total_rows} cases</div>",
+                unsafe_allow_html=True,
+            )
+        with p_c3:
+            st.button(
+                "Next ➡️",
+                key=f"next_{table_key}",
+                disabled=(curr_page >= total_pages),
+                on_click=_go_next_page,
+                use_container_width=True,
+            )
+        with p_c4:
+            st.number_input(
+                "Page",
+                min_value=1,
+                max_value=total_pages,
+                label_visibility="collapsed",
+                key=jump_widget_key,
+                on_change=_on_jump_page_change,
+            )
         p_c1, p_c2, p_c3, p_c4 = st.columns([1.2, 2.6, 1.2, 1.2], gap="small")
         with p_c1:
             if st.button(
