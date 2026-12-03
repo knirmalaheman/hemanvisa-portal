@@ -5002,7 +5002,6 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
 
     else:
         st.markdown("### ✏️ Edit Case & Booking Status")
-        st.caption(f"DEBUG opts: {opts} | b_idx: {b_idx}")
         opts = ["Active", "Booked", "Issues", "Rescheduled", "DS160s 2026-27"]
         curr_bs = str(row_data.get("Booking_Status", "Active")).strip()
         if "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower()) and curr_bs.lower() not in [
@@ -5017,6 +5016,8 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
             (i for i, o in enumerate(opts) if o.lower() == curr_bs.lower()),
             0,
         )
+
+        st.caption(f"DEBUG opts: {opts} | b_idx: {b_idx}")
         
         booking_status_choice = st.selectbox(
             "📌 Select Status",
