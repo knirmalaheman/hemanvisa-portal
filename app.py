@@ -4408,20 +4408,14 @@ components.html(
                 use_container_width=True,
             )
         with p_c4:
-            st.number_input(
-                "Page",
-                min_value=1,
-                max_value=total_pages,
-                label_visibility="collapsed",
-                key=jump_widget_key,
-                on_change=_on_jump_page_change,
-            )
-```[cite: 1, 15, 16]
-
-* **Check:** `page_state_key` mariyu `jump_widget_key` rendu `def render_clickable_table(...)` lopala unna normal code tho **same (4 spaces)** indent lo undali[cite: 1, 16].
-* Save chesaka app reload ayyi `IndentationError` potundi[cite: 16].
-
-Ee indentation fix taruvatha app clean ga load avuthunda, leda inkemaina error kanipisthunda?
+                st.number_input(
+                    "Page",
+                    min_value=1,
+                    max_value=total_pages,
+                    label_visibility="collapsed",
+                    key=jump_widget_key,
+                    on_change=_on_jump_page_change,
+                )
 
     pw_like_cols = [
         c for c in page_df.columns
