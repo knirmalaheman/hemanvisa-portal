@@ -4352,33 +4352,37 @@ components.html(
 
 
 
-def render_clickable_table(
-    df,
-    display_c,
-    p_col,
-    table_key="main",
-    sheet_for_link="",
-    page_size=100,
-    allow_edit=True,
-    restrict_edit_to_user=None,
-):
-    if df.empty:
-        st.info("No cases found.")
-        return
-
-    df = reorder_dataframe_columns(df)
-    total_rows = len(df)
-    total_pages = max(1, math.ceil(total_rows / page_size))
-    page_state_key = f"page_num_{table_key}"
+page_state_key = f"page_num_{table_key}"
+    jump_widget_key = f"jump_{table_key}"
 
     if page_state_key not in st.session_state:
         st.session_state[page_state_key] = 1
-    if st.session_state[page_state_key] > total_pages:
-        st.session_state[page_state_key] = total_pages
-    if st.session_state[page_state_key] < 1:
-        st.session_state[page_state_key] = 1
+    st.session_state[page_state_key] = max(
+        1, min(int(st.session_state[page_state_key]), total_pages)
+    )
 
-    curr_page = st.session_state[page_state_key]
+    def _go_prev_page():
+        st.session_state[page_state_key] = max(
+            1, int(st.session_state.get(page_state_key, 1)) - 1
+        )
+        st.session_state[jump_widget_key] = st.session_state[page_state_key]
+
+    def _go_next_page():
+        st.session_state[page_state_key] = min(
+            total_pages, int(st.session_state.get(page_state_key, 1)) + 1
+        )
+        st.session_state[jump_widget_key] = st.session_state[page_state_key]
+
+    def _on_jump_page_change():
+        picked = int(st.session_state.get(jump_widget_key, 1))
+        st.session_state[page_state_key] = max(1, min(picked, total_pages))
+
+    curr_page = int(st.session_state[page_state_key])
+    if jump_widget_key not in st.session_state:
+        st.session_state[jump_widget_key] = curr_page
+    else:
+        st.session_state[jump_widget_key] = curr_page
+
     start_idx = (curr_page - 1) * page_size
     end_idx = min(start_idx + page_size, total_rows)
     page_df = df.iloc[start_idx:end_idx]
@@ -4386,14 +4390,13 @@ def render_clickable_table(
     if total_pages > 1:
         p_c1, p_c2, p_c3, p_c4 = st.columns([1.2, 2.6, 1.2, 1.2], gap="small")
         with p_c1:
-            if st.button(
+            st.button(
                 "⬅️ Previous",
                 key=f"prev_{table_key}",
                 disabled=(curr_page <= 1),
+                on_click=_go_prev_page,
                 use_container_width=True,
-            ):
-                st.session_state[page_state_key] = curr_page - 1
-                st.rerun()
+            )
         with p_c2:
             st.markdown(
                 f"<div style='text-align:center; padding-top:10px; font-weight:700; color:#1e293b; font-size:13.5px;'>"
@@ -4401,26 +4404,25 @@ def render_clickable_table(
                 unsafe_allow_html=True,
             )
         with p_c3:
-            if st.button(
+            st.button(
                 "Next ➡️",
                 key=f"next_{table_key}",
                 disabled=(curr_page >= total_pages),
+                on_click=_go_next_page,
                 use_container_width=True,
-            ):
-                st.session_state[page_state_key] = curr_page + 1
-                st.rerun()
+            )
         with p_c4:
-            jump_page = st.number_input(
+            st.number_input(
                 "Page",
                 min_value=1,
                 max_value=total_pages,
-                value=curr_page,
                 label_visibility="collapsed",
-                key=f"jump_{table_key}",
+                key=jump_widget_key,
+                on_change=_on_jump_page_change,
             )
-            if jump_page != curr_page:
-                st.session_state[page_state_key] = int(jump_page)
-                st.rerun()
+```[cite: 1, 15]
+
+Ee block update chesaka `Page 5 of 5` lo unnapudu **⬅️ Previous** click chesthe `Page 4 of 5` (`Showing 301–400 of 422 cases`) ki maruthunda, leda button click chesinappudu emaina jaruguthunda?
 
     pw_like_cols = [
         c for c in page_df.columns
