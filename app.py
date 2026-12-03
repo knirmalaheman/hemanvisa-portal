@@ -4351,7 +4351,6 @@ components.html(
 )
 
 
-
     page_state_key = f"page_num_{table_key}"
     jump_widget_key = f"jump_{table_key}"
 
