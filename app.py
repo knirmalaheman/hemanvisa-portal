@@ -4408,9 +4408,8 @@ def render_clickable_table(
                 disabled=(curr_page <= 1),
                 on_click=_go_prev_page,
                 use_container_width=True,
-            ):
-                st.session_state[page_state_key] = curr_page - 1
-                st.rerun()
+            )
+                
         with p_c2:
             st.markdown(
                 f"<div style='text-align:center; padding-top:10px; font-weight:700; color:#1e293b; font-size:13.5px;'>"
@@ -4424,10 +4423,8 @@ def render_clickable_table(
                 disabled=(curr_page >= total_pages),
                 on_click=_go_next_page,
                 use_container_width=True,
-            ):
-                st.session_state[page_state_key] = curr_page + 1
-                st.rerun()
-        
+            )
+                        
 
     pw_like_cols = [
         c for c in page_df.columns
