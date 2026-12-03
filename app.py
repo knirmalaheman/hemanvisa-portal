@@ -4352,7 +4352,7 @@ components.html(
 
 
 
-page_state_key = f"page_num_{table_key}"
+    page_state_key = f"page_num_{table_key}"
     jump_widget_key = f"jump_{table_key}"
 
     if page_state_key not in st.session_state:
@@ -4378,10 +4378,7 @@ page_state_key = f"page_num_{table_key}"
         st.session_state[page_state_key] = max(1, min(picked, total_pages))
 
     curr_page = int(st.session_state[page_state_key])
-    if jump_widget_key not in st.session_state:
-        st.session_state[jump_widget_key] = curr_page
-    else:
-        st.session_state[jump_widget_key] = curr_page
+    st.session_state[jump_widget_key] = curr_page
 
     start_idx = (curr_page - 1) * page_size
     end_idx = min(start_idx + page_size, total_rows)
@@ -4420,9 +4417,12 @@ page_state_key = f"page_num_{table_key}"
                 key=jump_widget_key,
                 on_change=_on_jump_page_change,
             )
-```[cite: 1, 15]
+```[cite: 1, 15, 16]
 
-Ee block update chesaka `Page 5 of 5` lo unnapudu **⬅️ Previous** click chesthe `Page 4 of 5` (`Showing 301–400 of 422 cases`) ki maruthunda, leda button click chesinappudu emaina jaruguthunda?
+* **Check:** `page_state_key` mariyu `jump_widget_key` rendu `def render_clickable_table(...)` lopala unna normal code tho **same (4 spaces)** indent lo undali[cite: 1, 16].
+* Save chesaka app reload ayyi `IndentationError` potundi[cite: 16].
+
+Ee indentation fix taruvatha app clean ga load avuthunda, leda inkemaina error kanipisthunda?
 
     pw_like_cols = [
         c for c in page_df.columns
