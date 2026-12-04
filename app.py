@@ -7835,6 +7835,76 @@ def _read_attachment_bytes_universal(path_token, fallback_name=""):
 
 
 def save_worker_chat_attachments(uploaded_files, sender_name, case_id=""):
+    if not uploaded_files:
+        return [], []
+    files_list = (
+        list(uploaded_files)
+        if isinstance(uploaded_files, (list, tuple))
+        else [uploaded_files]
+    )
+    saved_paths = []
+    saved_names = []
+    now_dt = get_ist_now()
+    date_folder_name = now_dt.strftime("%Y-%m-%d")
+    case_folder_name = _sanitize_case_folder_name(case_id)
+
+    target_folder_path = os.path.join(
+        WORKER_FILES_DIR, date_folder_name, case_folder_name
+    )
+    if not os.path.exists(target_folder_path):
+        os.makedirs(target_folder_path)
+
+    safe_sender = re.sub(
+        r"[^a-zA-Z0-9_-]", "_", str(sender_name).strip() or "worker"
+    )
+    webapp_url = get_webapp_url()
+
+    for idx_u, up_f in enumerate(files_list):
+        if up_f is None:
+            continue
+        orig_name = os.path.basename(str(up_f.name))
+        safe_orig = re.sub(r"[^a-zA-Z0-9._-]", "_", orig_name)
+        file_bytes = bytes(up_f.getbuffer())
+        mime_type = getattr(up_f, "type", "") or "application/octet-stream"
+        saved_filename = (
+            f"{safe_sender}_{int(now_dt.timestamp())}_{idx_u + 1}_{safe_orig}"
+        )
+        full_path = os.path.join(target_folder_path, saved_filename)
+        try:
+            with open(full_path, "wb") as f_out:
+                f_out.write(file_bytes)
+        except Exception:
+            pass
+
+        drive_token = ""
+        if webapp_url:
+            try:
+                payload = {
+                    "action": "upload_file",
+                    "date_folder": date_folder_name,
+                    "case_folder": case_folder_name,
+                    "file_name": saved_filename,
+                    "mime_type": mime_type,
+                    "base64_data": base64.b64encode(file_bytes).decode("ascii"),
+                }
+                resp = requests.post(
+                    webapp_url, json=payload, timeout=30, allow_redirects=True
+                )
+                resp.raise_for_status()
+                res_j = resp.json()
+                if (
+                    isinstance(res_j, dict)
+                    and res_j.get("status") == "success"
+                    and res_j.get("file_id")
+                ):
+                    drive_token = f"GDRIVE::{res_j['file_id']}::{orig_name}"
+            except Exception as e:
+                st.warning(f"⚠️ Drive upload fallback used for {orig_name}: {e}")
+
+        saved_paths.append(drive_token if drive_token else full_path)
+        saved_names.append(orig_name)
+
+    return saved_paths, saved_names
 
 
 def render_message_attachments(
