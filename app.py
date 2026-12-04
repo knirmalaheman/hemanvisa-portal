@@ -6357,7 +6357,7 @@ def admin_worker_wise_report_dialog():
             st.dataframe(df_visa, use_container_width=True)
 def build_leads_wise_active_cases_text(
     df_active,
-    worker_to_lead_map: dict,
+    worker_to_lead_map: dict = None,
     lead_names=("Kiran", "Shanthi"),
 ):
     if df_active is None or df_active.empty:
@@ -6389,15 +6389,13 @@ def build_leads_wise_active_cases_text(
 
     worker_col = None
     for candidate in [
+        "emp name",
+        "emp_name",
         "case worker",
         "worker",
         "assigned to",
-        "lead / worker",
-        "case_worker",
         "worker name",
         "case owner",
-        "owner",
-        "lead",
     ]:
         norm_c = candidate.strip().lower().replace("_", " ")
         if norm_c in col_lookup:
@@ -6415,6 +6413,23 @@ def build_leads_wise_active_cases_text(
             "Worker column not found in Active Cases. Available columns: "
             + ", ".join(str(c) for c in df_only_active.columns)
         )
+
+    user_col = None
+    for candidate in [
+        "username",
+        "case username",
+        "applicant name",
+        "case id",
+    ]:
+        norm_c = candidate.strip().lower().replace("_", " ")
+        if norm_c in col_lookup:
+            user_col = col_lookup[norm_c]
+            break
+    if not user_col and "find_display_username_column" in globals():
+        try:
+            user_col = find_display_username_column(df_only_active)
+        except Exception:
+            user_col = None
 
     visa_col = None
     for candidate in ["visa type", "visa_type", "category", "visa"]:
@@ -6439,12 +6454,7 @@ def build_leads_wise_active_cases_text(
     }
 
     def _resolve_lead(w_name: str, row_lead_val: str) -> str:
-        candidates_to_check = [
-            row_lead_val,
-            normalized_worker_lead.get(w_name.lower(), ""),
-            w_name,
-        ]
-        for raw_val in candidates_to_check:
+        for raw_val in [row_lead_val, normalized_worker_lead.get(w_name.lower(), "")]:
             cleaned = str(raw_val or "").strip().lower()
             if not cleaned:
                 continue
@@ -6456,23 +6466,17 @@ def build_leads_wise_active_cases_text(
         ).strip()
         return mapped if mapped else "Other / Unassigned"
 
-    def _format_case_label(raw_visa: str, index_num: int) -> str:
-        v_clean = str(raw_visa or "").strip().lower().replace(" ", "-")
-        if not v_clean:
-            return f"case-b{index_num}"
-        if v_clean.startswith("case-"):
-            return v_clean
-        return f"case-{v_clean}"
-
     lead_worker_cases = {}
     for _, row in df_only_active.iterrows():
         w_name = str(row.get(worker_col, "") or "").strip() or "Unassigned Worker"
-        v_type = str(row.get(visa_col, "") or "").strip() if visa_col else ""
+        u_name = str(row.get(user_col, "") or "").strip() if user_col else "N/A"
+        v_type = str(row.get(visa_col, "") or "").strip() if visa_col else "N/A"
         r_lead = str(row.get(lead_col, "") or "").strip() if lead_col else ""
 
         resolved_lead = _resolve_lead(w_name, r_lead)
+        entry_txt = f"{u_name} - {v_type}" if v_type and v_type != "N/A" else u_name
         lead_worker_cases.setdefault(resolved_lead, {}).setdefault(w_name, []).append(
-            v_type
+            entry_txt
         )
 
     ordered_lead_keys = []
@@ -6489,15 +6493,17 @@ def build_leads_wise_active_cases_text(
     lines = []
     for l_name in ordered_lead_keys:
         workers_dict = lead_worker_cases[l_name]
-        lines.append(f"Lead {l_name}")
+        total_lead_cases = sum(len(v) for v in workers_dict.values())
+        lines.append(f"Lead {l_name} ({total_lead_cases})")
+        lines.append("")
         sorted_workers = sorted(
             workers_dict.items(), key=lambda w_item: len(w_item[1]), reverse=True
         )
-        for w_name, visa_list in sorted_workers:
-            lines.append(f"  Caseworker: {w_name}")
-            for idx, v_raw in enumerate(visa_list, start=1):
-                lines.append(f"    {idx}. {_format_case_label(v_raw, idx)}")
-        lines.append("")
+        for w_name, case_list in sorted_workers:
+            lines.append(f"{w_name} ({len(case_list)})")
+            for idx, c_entry in enumerate(case_list, start=1):
+                lines.append(f"{idx}. {c_entry}")
+            lines.append("")
 
     return "\n".join(lines).strip()
 @st.dialog("📋 Active Worker Cases", width="large")
