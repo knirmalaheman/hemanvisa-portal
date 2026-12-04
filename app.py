@@ -6358,44 +6358,125 @@ def admin_worker_wise_report_dialog():
 def build_leads_wise_active_cases_text(
     df_active,
     worker_to_lead_map: dict,
-    default_lead_name: str = "Unassigned Lead",
+    lead_names=("Kiran", "Shanthi"),
 ):
     if df_active is None or df_active.empty:
         return "No active cases found."
 
-    worker_col = next(
-        (c for c in ["Case Worker", "Worker", "Assigned To", "Lead / Worker"] if c in df_active.columns),
-        None,
-    )
-    user_col = find_display_username_column(df_active) if "find_display_username_column" in globals() else None
-    if not user_col:
-        user_col = next((c for c in ["Case Username", "Username", "Applicant Name"] if c in df_active.columns), None)
-    visa_col = next((c for c in ["Visa Type", "Visa_Type", "Category"] if c in df_active.columns), None)
+    col_lookup = {
+        str(c).strip().lower().replace("_", " "): c for c in df_active.columns
+    }
+
+    worker_col = None
+    for candidate in [
+        "case worker",
+        "worker",
+        "assigned to",
+        "lead / worker",
+        "case_worker",
+        "worker name",
+        "case owner",
+        "owner",
+        "lead",
+    ]:
+        norm_c = candidate.strip().lower().replace("_", " ")
+        if norm_c in col_lookup:
+            worker_col = col_lookup[norm_c]
+            break
+
+    if not worker_col and "find_worker_column" in globals():
+        try:
+            worker_col = find_worker_column(df_active)
+        except Exception:
+            worker_col = None
 
     if not worker_col:
-        return "Worker column not found in Active Cases."
+        return (
+            "Worker column not found in Active Cases. Available columns: "
+            + ", ".join(str(c) for c in df_active.columns)
+        )
+
+    user_col = None
+    if "find_display_username_column" in globals():
+        try:
+            user_col = find_display_username_column(df_active)
+        except Exception:
+            user_col = None
+    if not user_col:
+        for candidate in [
+            "case username",
+            "username",
+            "applicant name",
+            "case id",
+            "case_id",
+        ]:
+            norm_c = candidate.strip().lower().replace("_", " ")
+            if norm_c in col_lookup:
+                user_col = col_lookup[norm_c]
+                break
+
+    visa_col = None
+    for candidate in ["visa type", "visa_type", "category", "visa"]:
+        norm_c = candidate.strip().lower().replace("_", " ")
+        if norm_c in col_lookup:
+            visa_col = col_lookup[norm_c]
+            break
+
+    lead_col = None
+    for candidate in ["lead", "team lead", "assigned lead", "case lead"]:
+        norm_c = candidate.strip().lower().replace("_", " ")
+        if norm_c in col_lookup:
+            lead_col = col_lookup[norm_c]
+            break
+
+    canonical_leads = [str(x).strip() for x in lead_names if str(x).strip()]
+    lead_lower_map = {name.lower(): name for name in canonical_leads}
+    normalized_worker_lead = {
+        str(k).strip().lower(): str(v).strip()
+        for k, v in (worker_to_lead_map or {}).items()
+        if str(k).strip() and str(v).strip()
+    }
+
+    def _resolve_lead(w_name: str, row_lead_val: str) -> str:
+        candidates_to_check = [row_lead_val, normalized_worker_lead.get(w_name.lower(), ""), w_name]
+        for raw_val in candidates_to_check:
+            cleaned = str(raw_val or "").strip().lower()
+            if not cleaned:
+                continue
+            for l_low, l_canon in lead_lower_map.items():
+                if l_low == cleaned or f" {l_low} " in f" {cleaned} ":
+                    return l_canon
+        mapped = str(row_lead_val or normalized_worker_lead.get(w_name.lower(), "")).strip()
+        return mapped if mapped else "Other / Unassigned"
 
     lead_workers_cases = {}
     for _, row in df_active.iterrows():
         w_name = str(row.get(worker_col, "") or "").strip() or "Unassigned Worker"
         u_name = str(row.get(user_col, "") or "").strip() if user_col else "N/A"
         v_type = str(row.get(visa_col, "") or "").strip() if visa_col else "N/A"
-        lead_name = str(worker_to_lead_map.get(w_name, default_lead_name) or default_lead_name).strip()
+        r_lead = str(row.get(lead_col, "") or "").strip() if lead_col else ""
 
-        lead_workers_cases.setdefault(lead_name, {}).setdefault(w_name, []).append(
+        resolved_lead = _resolve_lead(w_name, r_lead)
+        lead_workers_cases.setdefault(resolved_lead, {}).setdefault(w_name, []).append(
             f"{u_name} - {v_type}"
         )
 
-    sorted_leads = sorted(
-        lead_workers_cases.items(),
-        key=lambda item: sum(len(v) for v in item[1].values()),
+    ordered_lead_keys = []
+    for c_lead in canonical_leads:
+        if c_lead in lead_workers_cases:
+            ordered_lead_keys.append(c_lead)
+    extra_leads = sorted(
+        [k for k in lead_workers_cases.keys() if k not in ordered_lead_keys],
+        key=lambda k: sum(len(v) for v in lead_workers_cases[k].values()),
         reverse=True,
     )
+    ordered_lead_keys.extend(extra_leads)
 
     lines = []
-    for lead_name, workers_dict in sorted_leads:
+    for l_name in ordered_lead_keys:
+        workers_dict = lead_workers_cases[l_name]
         total_lead_cases = sum(len(v) for v in workers_dict.values())
-        lines.append(f"{lead_name} ({total_lead_cases} Cases | {len(workers_dict)} Workers)")
+        lines.append(f"{l_name} ({total_lead_cases} Cases | {len(workers_dict)} Workers)")
         sorted_workers = sorted(
             workers_dict.items(), key=lambda w_item: len(w_item[1]), reverse=True
         )
