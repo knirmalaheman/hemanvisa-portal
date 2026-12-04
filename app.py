@@ -6430,7 +6430,11 @@ def admin_active_worker_cases_dialog():
                 ).strip()
                 if _lead_val:
                     _worker_to_lead[str(_w_key).strip()] = _lead_val
-
+    df_active = load_data(sheet_name=target_sheet_name)
+    leads_wise_txt = build_leads_wise_active_cases_text(
+        df_active=df_active,
+        worker_to_lead_map=_worker_to_lead,
+    )
     leads_wise_txt = build_leads_wise_active_cases_text(
         df_active=df_active,
         worker_to_lead_map=_worker_to_lead,
