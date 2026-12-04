@@ -6501,17 +6501,14 @@ def build_leads_wise_active_cases_text(
     lines = []
     for l_name in ordered_lead_keys:
         workers_dict = lead_worker_cases[l_name]
-        total_lead_cases = sum(len(v) for v in workers_dict.values())
-        lines.append(
-            f"{l_name} ({total_lead_cases} Active Cases | {len(workers_dict)} Case Workers)"
-        )
+        lines.append(f"Lead {l_name}")
         sorted_workers = sorted(
             workers_dict.items(), key=lambda w_item: len(w_item[1]), reverse=True
         )
         for w_name, case_list in sorted_workers:
-            lines.append(f"  • {w_name} ({len(case_list)})")
+            lines.append(f"  Caseworker: {w_name}")
             for idx, c_entry in enumerate(case_list, start=1):
-                lines.append(f"      {idx}. {c_entry}")
+                lines.append(f"    Case-b{idx}: {c_entry}")
         lines.append("")
 
     return "\n".join(lines).strip()
