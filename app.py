@@ -5280,6 +5280,16 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                 full_pdf_path = os.path.join(
                                     date_folder, pdf_filename
                                 )
+                                _pdf_bytes = bytes(uploaded_pdf_file.getbuffer())
+                                with open(full_pdf_path, "wb") as _f_pdf:
+                                    _f_pdf.write(_pdf_bytes)
+                                _appt_case_folder = f"{active_case_id}_{safe_uname}".strip("_") or "Appointment_PDFs"
+                                _gdrive_pdf_ref = upload_appointment_pdf_to_drive(
+                                    pdf_bytes=_pdf_bytes,
+                                    file_name=pdf_filename,
+                                    case_id=_appt_case_folder,
+                                    date_str=today_date_str,
+                                )
                                 with open(full_pdf_path, "wb") as pf:
                                     pf.write(uploaded_pdf_file.getbuffer())
                                 df_full.at[row_idx, "Appointment_PDF"] = (
