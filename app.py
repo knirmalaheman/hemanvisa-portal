@@ -6363,9 +6363,29 @@ def build_leads_wise_active_cases_text(
     if df_active is None or df_active.empty:
         return "No active cases found."
 
+    df_only_active = df_active.copy()
     col_lookup = {
-        str(c).strip().lower().replace("_", " "): c for c in df_active.columns
+        str(c).strip().lower().replace("_", " "): c for c in df_only_active.columns
     }
+
+    status_col = next(
+        (
+            col_lookup[k]
+            for k in ["status", "case status", "booking status", "stage"]
+            if k in col_lookup
+        ),
+        None,
+    )
+    if status_col:
+        _filtered = df_only_active[
+            df_only_active[status_col]
+            .astype(str)
+            .str.strip()
+            .str.lower()
+            .isin(["active", "active case", "active cases", ""])
+        ]
+        if not _filtered.empty:
+            df_only_active = _filtered
 
     worker_col = None
     for candidate in [
@@ -6386,20 +6406,20 @@ def build_leads_wise_active_cases_text(
 
     if not worker_col and "find_worker_column" in globals():
         try:
-            worker_col = find_worker_column(df_active)
+            worker_col = find_worker_column(df_only_active)
         except Exception:
             worker_col = None
 
     if not worker_col:
         return (
             "Worker column not found in Active Cases. Available columns: "
-            + ", ".join(str(c) for c in df_active.columns)
+            + ", ".join(str(c) for c in df_only_active.columns)
         )
 
     user_col = None
     if "find_display_username_column" in globals():
         try:
-            user_col = find_display_username_column(df_active)
+            user_col = find_display_username_column(df_only_active)
         except Exception:
             user_col = None
     if not user_col:
@@ -6438,7 +6458,11 @@ def build_leads_wise_active_cases_text(
     }
 
     def _resolve_lead(w_name: str, row_lead_val: str) -> str:
-        candidates_to_check = [row_lead_val, normalized_worker_lead.get(w_name.lower(), ""), w_name]
+        candidates_to_check = [
+            row_lead_val,
+            normalized_worker_lead.get(w_name.lower(), ""),
+            w_name,
+        ]
         for raw_val in candidates_to_check:
             cleaned = str(raw_val or "").strip().lower()
             if not cleaned:
@@ -6446,37 +6470,41 @@ def build_leads_wise_active_cases_text(
             for l_low, l_canon in lead_lower_map.items():
                 if l_low == cleaned or f" {l_low} " in f" {cleaned} ":
                     return l_canon
-        mapped = str(row_lead_val or normalized_worker_lead.get(w_name.lower(), "")).strip()
+        mapped = str(
+            row_lead_val or normalized_worker_lead.get(w_name.lower(), "")
+        ).strip()
         return mapped if mapped else "Other / Unassigned"
 
-    lead_workers_cases = {}
-    for _, row in df_active.iterrows():
+    lead_worker_cases = {}
+    for _, row in df_only_active.iterrows():
         w_name = str(row.get(worker_col, "") or "").strip() or "Unassigned Worker"
         u_name = str(row.get(user_col, "") or "").strip() if user_col else "N/A"
         v_type = str(row.get(visa_col, "") or "").strip() if visa_col else "N/A"
         r_lead = str(row.get(lead_col, "") or "").strip() if lead_col else ""
 
         resolved_lead = _resolve_lead(w_name, r_lead)
-        lead_workers_cases.setdefault(resolved_lead, {}).setdefault(w_name, []).append(
+        lead_worker_cases.setdefault(resolved_lead, {}).setdefault(w_name, []).append(
             f"{u_name} - {v_type}"
         )
 
     ordered_lead_keys = []
     for c_lead in canonical_leads:
-        if c_lead in lead_workers_cases:
+        if c_lead in lead_worker_cases:
             ordered_lead_keys.append(c_lead)
     extra_leads = sorted(
-        [k for k in lead_workers_cases.keys() if k not in ordered_lead_keys],
-        key=lambda k: sum(len(v) for v in lead_workers_cases[k].values()),
+        [k for k in lead_worker_cases.keys() if k not in ordered_lead_keys],
+        key=lambda k: sum(len(v) for v in lead_worker_cases[k].values()),
         reverse=True,
     )
     ordered_lead_keys.extend(extra_leads)
 
     lines = []
     for l_name in ordered_lead_keys:
-        workers_dict = lead_workers_cases[l_name]
+        workers_dict = lead_worker_cases[l_name]
         total_lead_cases = sum(len(v) for v in workers_dict.values())
-        lines.append(f"{l_name} ({total_lead_cases} Cases | {len(workers_dict)} Workers)")
+        lines.append(
+            f"{l_name} ({total_lead_cases} Active Cases | {len(workers_dict)} Case Workers)"
+        )
         sorted_workers = sorted(
             workers_dict.items(), key=lambda w_item: len(w_item[1]), reverse=True
         )
