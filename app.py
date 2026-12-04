@@ -5561,7 +5561,44 @@ def admin_kpi_cases_dialog(sheet_name, filter_mode, lead_filter="All"):
             allow_edit=True,
         )
 
+def upload_appointment_pdf_to_drive(
+    pdf_bytes: bytes,
+    file_name: str,
+    case_id: str = "Appointment_PDFs",
+    date_str: str = "",
+):
+    if not pdf_bytes:
+        return ""
+    now_dt = get_ist_now()
+    date_folder_name = (
+        str(date_str).strip() if str(date_str).strip() else now_dt.strftime("%Y-%m-%d")
+    )
+    case_folder_name = _sanitize_case_folder_name(case_id) or "Appointment_PDFs"
+    safe_name = re.sub(r"[^a-zA-Z0-9._-]", "_", os.path.basename(str(file_name or "appointment.pdf")))
+    if not safe_name.lower().endswith(".pdf"):
+        safe_name = f"{safe_name}.pdf"
 
+    webapp_url = get_webapp_url()
+    if not webapp_url:
+        return ""
+
+    try:
+        payload = {
+            "action": "upload_file",
+            "date_folder": date_folder_name,
+            "case_folder": case_folder_name,
+            "file_name": f"APPT_{int(now_dt.timestamp())}_{safe_name}",
+            "mime_type": "application/pdf",
+            "base64_data": base64.b64encode(bytes(pdf_bytes)).decode("ascii"),
+        }
+        resp = requests.post(webapp_url, json=payload, timeout=30, allow_redirects=True)
+        resp.raise_for_status()
+        res_j = resp.json()
+        if isinstance(res_j, dict) and res_j.get("status") == "success" and res_j.get("file_id"):
+            return f"GDRIVE::{res_j['file_id']}::{safe_name}"
+    except Exception as e:
+        st.warning(f"⚠️ Appointment PDF Drive upload fallback used for {safe_name}: {e}")
+    return ""
 @st.dialog(
     "📥 Appointment PDFs Download Center (Date-Wise Folders & Search)",
     width="large",
