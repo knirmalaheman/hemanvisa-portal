@@ -6444,57 +6444,50 @@ def build_leads_wise_active_cases_text(
         None,
     )
 
-    canonical_leads = [str(x).strip() for x in lead_names if str(x).strip()]
-    lead_lower_map = {name.lower(): name for name in canonical_leads}
+    allowed_leads = [str(x).strip() for x in lead_names if str(x).strip()]
+    allowed_lower_map = {name.lower(): name for name in allowed_leads}
     normalized_worker_lead = {
         str(k).strip().lower(): str(v).strip()
         for k, v in (worker_to_lead_map or {}).items()
         if str(k).strip() and str(v).strip()
     }
 
-    def _resolve_lead(w_name: str, row_lead_val: str) -> str:
+    def _match_allowed_lead(w_name: str, row_lead_val: str):
         for raw_val in [row_lead_val, normalized_worker_lead.get(w_name.lower(), "")]:
             cleaned = str(raw_val or "").strip().lower()
             if not cleaned:
                 continue
-            for l_low, l_canon in lead_lower_map.items():
-                if l_low == cleaned or f" {l_low} " in f" {cleaned} ":
+            if cleaned in allowed_lower_map:
+                return allowed_lower_map[cleaned]
+            for l_low, l_canon in allowed_lower_map.items():
+                if f" {l_low} " in f" {cleaned} ":
                     return l_canon
-        mapped = str(
-            row_lead_val or normalized_worker_lead.get(w_name.lower(), "")
-        ).strip()
-        return mapped if mapped else "Other / Unassigned"
+        return None
 
-    lead_worker_cases = {}
+    lead_worker_cases = {name: {} for name in allowed_leads}
     for _, row in df_only_active.iterrows():
         w_name = str(row.get(worker_col, "") or "").strip() or "Unassigned Worker"
         u_name = str(row.get(user_col, "") or "").strip() if user_col else "N/A"
         v_type = str(row.get(visa_col, "") or "").strip() if visa_col else "N/A"
         r_lead = str(row.get(lead_col, "") or "").strip() if lead_col else ""
 
-        resolved_lead = _resolve_lead(w_name, r_lead)
-        entry_txt = f"{u_name} - {v_type}" if v_type and v_type != "N/A" else u_name
-        lead_worker_cases.setdefault(resolved_lead, {}).setdefault(w_name, []).append(
-            entry_txt
-        )
+        matched_lead = _match_allowed_lead(w_name, r_lead)
+        if not matched_lead:
+            continue
 
-    ordered_lead_keys = []
-    for c_lead in canonical_leads:
-        if c_lead in lead_worker_cases:
-            ordered_lead_keys.append(c_lead)
-    extra_leads = sorted(
-        [k for k in lead_worker_cases.keys() if k not in ordered_lead_keys],
-        key=lambda k: sum(len(v) for v in lead_worker_cases[k].values()),
-        reverse=True,
-    )
-    ordered_lead_keys.extend(extra_leads)
+        entry_txt = f"{u_name} - {v_type}" if v_type and v_type != "N/A" else u_name
+        lead_worker_cases[matched_lead].setdefault(w_name, []).append(entry_txt)
 
     lines = []
-    for l_name in ordered_lead_keys:
-        workers_dict = lead_worker_cases[l_name]
+    for l_name in allowed_leads:
+        workers_dict = lead_worker_cases.get(l_name, {})
         total_lead_cases = sum(len(v) for v in workers_dict.values())
         lines.append(f"Lead {l_name} ({total_lead_cases})")
         lines.append("")
+        if not workers_dict:
+            lines.append("No active cases found.")
+            lines.append("")
+            continue
         sorted_workers = sorted(
             workers_dict.items(), key=lambda w_item: len(w_item[1]), reverse=True
         )
