@@ -6355,6 +6355,57 @@ def admin_worker_wise_report_dialog():
             )
             df_visa.index = range(1, len(df_visa) + 1)
             st.dataframe(df_visa, use_container_width=True)
+def build_leads_wise_active_cases_text(
+    df_active,
+    worker_to_lead_map: dict,
+    default_lead_name: str = "Unassigned Lead",
+):
+    if df_active is None or df_active.empty:
+        return "No active cases found."
+
+    worker_col = next(
+        (c for c in ["Case Worker", "Worker", "Assigned To", "Lead / Worker"] if c in df_active.columns),
+        None,
+    )
+    user_col = find_display_username_column(df_active) if "find_display_username_column" in globals() else None
+    if not user_col:
+        user_col = next((c for c in ["Case Username", "Username", "Applicant Name"] if c in df_active.columns), None)
+    visa_col = next((c for c in ["Visa Type", "Visa_Type", "Category"] if c in df_active.columns), None)
+
+    if not worker_col:
+        return "Worker column not found in Active Cases."
+
+    lead_workers_cases = {}
+    for _, row in df_active.iterrows():
+        w_name = str(row.get(worker_col, "") or "").strip() or "Unassigned Worker"
+        u_name = str(row.get(user_col, "") or "").strip() if user_col else "N/A"
+        v_type = str(row.get(visa_col, "") or "").strip() if visa_col else "N/A"
+        lead_name = str(worker_to_lead_map.get(w_name, default_lead_name) or default_lead_name).strip()
+
+        lead_workers_cases.setdefault(lead_name, {}).setdefault(w_name, []).append(
+            f"{u_name} - {v_type}"
+        )
+
+    sorted_leads = sorted(
+        lead_workers_cases.items(),
+        key=lambda item: sum(len(v) for v in item[1].values()),
+        reverse=True,
+    )
+
+    lines = []
+    for lead_name, workers_dict in sorted_leads:
+        total_lead_cases = sum(len(v) for v in workers_dict.values())
+        lines.append(f"{lead_name} ({total_lead_cases} Cases | {len(workers_dict)} Workers)")
+        sorted_workers = sorted(
+            workers_dict.items(), key=lambda w_item: len(w_item[1]), reverse=True
+        )
+        for w_name, case_list in sorted_workers:
+            lines.append(f"  • {w_name} ({len(case_list)})")
+            for idx, c_entry in enumerate(case_list, start=1):
+                lines.append(f"      {idx}. {c_entry}")
+        lines.append("")
+
+    return "\n".join(lines).strip()
 @st.dialog("📋 Active Worker Cases", width="large")
 def admin_active_worker_cases_dialog():
     st.info(
@@ -6366,7 +6417,31 @@ def admin_active_worker_cases_dialog():
         (s for s in sheets_all if str(s).strip().lower() == "active cases"),
         "Active Cases",
     )
+    _perms_data = load_permissions() if "load_permissions" in globals() else {}
+    _worker_to_lead = {}
+    if isinstance(_perms_data, dict):
+        for _w_key, _w_cfg in _perms_data.items():
+            if isinstance(_w_cfg, dict):
+                _lead_val = str(
+                    _w_cfg.get("lead")
+                    or _w_cfg.get("team_lead")
+                    or _w_cfg.get("assigned_lead")
+                    or ""
+                ).strip()
+                if _lead_val:
+                    _worker_to_lead[str(_w_key).strip()] = _lead_val
 
+    leads_wise_txt = build_leads_wise_active_cases_text(
+        df_active=df_active,
+        worker_to_lead_map=_worker_to_lead,
+    )
+    st.markdown("#### Leads Wise Active Cases")
+    st.text_area(
+        "Copy-Ready Leads Wise Cases, Workers & Usernames",
+        value=leads_wise_txt,
+        height=260,
+        key="leads_wise_active_cases_txt",
+    )
     df_active = load_data(sheet_name=target_sheet_name)
     if df_active is None or df_active.empty:
         st.warning(f"'{target_sheet_name}' sheet lo data emi ledhu.")
