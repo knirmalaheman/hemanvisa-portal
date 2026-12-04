@@ -7703,28 +7703,11 @@ def _build_date_case_folder_zip_bytes(date_folder, case_folder, folder_items):
             if not p_str:
                 continue
             paths = [x.strip() for x in p_str.split(" || ") if x.strip()]
-            names = (
-                [x.strip() for x in n_str.split(" || ") if x.strip()]
-                if n_str
-                else []
-            )
+            names = [x.strip() for x in n_str.split(" || ") if x.strip()] if n_str else []
 
             for idx_a, p in enumerate(paths):
-                disp_name = (
-                    names[idx_a] if idx_a < len(names) else os.path.basename(p)
-                )
-                file_bytes = None
-                if p.startswith("B64FILE::"):
-                    file_bytes, dec_name = _decode_file_b64_payload(p)
-                    if dec_name:
-                        disp_name = dec_name
-                elif os.path.exists(p) and os.path.isfile(p):
-                    try:
-                        with open(p, "rb") as f_in:
-                            file_bytes = f_in.read()
-                    except Exception:
-                        file_bytes = None
-
+                fallback_n = names[idx_a] if idx_a < len(names) else os.path.basename(p)
+                file_bytes, disp_name = _read_attachment_bytes_universal(p, fallback_n)
                 if file_bytes is None:
                     continue
 
@@ -8003,17 +7986,8 @@ def render_message_attachments(
             "General_Case",
         )
 
-        file_bytes = None
-        if p.startswith("B64FILE::"):
-            file_bytes, dec_name = _decode_file_b64_payload(p)
-            if dec_name:
-                disp_name = dec_name
-        elif os.path.exists(p) and os.path.isfile(p):
-            try:
-                with open(p, "rb") as f_in:
-                    file_bytes = f_in.read()
-            except Exception:
-                file_bytes = None
+        fallback_n = names[idx_a] if idx_a < len(names) else os.path.basename(p)
+        file_bytes, disp_name = _read_attachment_bytes_universal(p, fallback_n)
 
         if file_bytes is None:
             st.caption(
