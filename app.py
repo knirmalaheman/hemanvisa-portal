@@ -7905,46 +7905,6 @@ def save_worker_chat_attachments(uploaded_files, sender_name, case_id=""):
         saved_names.append(orig_name)
 
     return saved_paths, saved_names
-def save_worker_chat_attachments(uploaded_files, sender_name, case_id=""):
-    if not uploaded_files:
-        return [], []
-    files_list = (
-        list(uploaded_files)
-        if isinstance(uploaded_files, (list, tuple))
-        else [uploaded_files]
-    )
-    saved_paths = []
-    saved_names = []
-    now_dt = get_ist_now()
-    date_folder_name = now_dt.strftime("%Y-%m-%d")
-    case_folder_name = _sanitize_case_folder_name(case_id)
-
-    target_folder_path = os.path.join(
-        WORKER_FILES_DIR, date_folder_name, case_folder_name
-    )
-    if not os.path.exists(target_folder_path):
-        os.makedirs(target_folder_path)
-
-    safe_sender = re.sub(
-        r"[^a-zA-Z0-9_-]", "_", str(sender_name).strip() or "worker"
-    )
-
-    for idx_u, up_f in enumerate(files_list):
-        if up_f is None:
-            continue
-        orig_name = os.path.basename(str(up_f.name))
-        safe_orig = re.sub(r"[^a-zA-Z0-9._-]", "_", orig_name)
-        file_bytes = bytes(up_f.getbuffer())
-        saved_filename = (
-            f"{safe_sender}_{int(now_dt.timestamp())}_{idx_u + 1}_{safe_orig}"
-        )
-        full_path = os.path.join(target_folder_path, saved_filename)
-        with open(full_path, "wb") as f_out:
-            f_out.write(file_bytes)
-        saved_paths.append(full_path)
-        saved_names.append(orig_name)
-
-    return saved_paths, saved_names
 
 
 def render_message_attachments(
