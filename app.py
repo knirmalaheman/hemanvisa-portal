@@ -6416,25 +6416,6 @@ def build_leads_wise_active_cases_text(
             + ", ".join(str(c) for c in df_only_active.columns)
         )
 
-    user_col = None
-    if "find_display_username_column" in globals():
-        try:
-            user_col = find_display_username_column(df_only_active)
-        except Exception:
-            user_col = None
-    if not user_col:
-        for candidate in [
-            "case username",
-            "username",
-            "applicant name",
-            "case id",
-            "case_id",
-        ]:
-            norm_c = candidate.strip().lower().replace("_", " ")
-            if norm_c in col_lookup:
-                user_col = col_lookup[norm_c]
-                break
-
     visa_col = None
     for candidate in ["visa type", "visa_type", "category", "visa"]:
         norm_c = candidate.strip().lower().replace("_", " ")
@@ -6475,16 +6456,23 @@ def build_leads_wise_active_cases_text(
         ).strip()
         return mapped if mapped else "Other / Unassigned"
 
+    def _format_case_label(raw_visa: str, index_num: int) -> str:
+        v_clean = str(raw_visa or "").strip().lower().replace(" ", "-")
+        if not v_clean:
+            return f"case-b{index_num}"
+        if v_clean.startswith("case-"):
+            return v_clean
+        return f"case-{v_clean}"
+
     lead_worker_cases = {}
     for _, row in df_only_active.iterrows():
         w_name = str(row.get(worker_col, "") or "").strip() or "Unassigned Worker"
-        u_name = str(row.get(user_col, "") or "").strip() if user_col else "N/A"
-        v_type = str(row.get(visa_col, "") or "").strip() if visa_col else "N/A"
+        v_type = str(row.get(visa_col, "") or "").strip() if visa_col else ""
         r_lead = str(row.get(lead_col, "") or "").strip() if lead_col else ""
 
         resolved_lead = _resolve_lead(w_name, r_lead)
         lead_worker_cases.setdefault(resolved_lead, {}).setdefault(w_name, []).append(
-            f"{u_name} - {v_type}"
+            v_type
         )
 
     ordered_lead_keys = []
@@ -6505,10 +6493,10 @@ def build_leads_wise_active_cases_text(
         sorted_workers = sorted(
             workers_dict.items(), key=lambda w_item: len(w_item[1]), reverse=True
         )
-        for w_name, case_list in sorted_workers:
+        for w_name, visa_list in sorted_workers:
             lines.append(f"  Caseworker: {w_name}")
-            for idx, c_entry in enumerate(case_list, start=1):
-                lines.append(f"    Case-b{idx}: {c_entry}")
+            for idx, v_raw in enumerate(visa_list, start=1):
+                lines.append(f"    {idx}. {_format_case_label(v_raw, idx)}")
         lines.append("")
 
     return "\n".join(lines).strip()
