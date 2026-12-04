@@ -6426,15 +6426,6 @@ def build_leads_wise_active_cases_text(
         except Exception:
             user_col = None
 
-    visa_col = next(
-        (
-            col_lookup[k]
-            for k in ["visa type", "category", "visa"]
-            if k in col_lookup
-        ),
-        None,
-    )
-
     lead_col = next(
         (
             col_lookup[k]
@@ -6468,22 +6459,18 @@ def build_leads_wise_active_cases_text(
     for _, row in df_only_active.iterrows():
         w_name = str(row.get(worker_col, "") or "").strip() or "Unassigned Worker"
         u_name = str(row.get(user_col, "") or "").strip() if user_col else "N/A"
-        v_type = str(row.get(visa_col, "") or "").strip() if visa_col else "N/A"
         r_lead = str(row.get(lead_col, "") or "").strip() if lead_col else ""
 
         matched_lead = _match_allowed_lead(w_name, r_lead)
         if not matched_lead:
             continue
 
-        entry_txt = f"{u_name} - {v_type}" if v_type and v_type != "N/A" else u_name
-        lead_worker_cases[matched_lead].setdefault(w_name, []).append(entry_txt)
+        lead_worker_cases[matched_lead].setdefault(w_name, []).append(u_name)
 
     lines = []
     for l_name in allowed_leads:
         workers_dict = lead_worker_cases.get(l_name, {})
-        total_lead_cases = sum(len(v) for v in workers_dict.values())
-        lines.append(f"Lead {l_name} ({total_lead_cases})")
-        lines.append("")
+        lines.append(l_name)
         if not workers_dict:
             lines.append("No active cases found.")
             lines.append("")
@@ -6493,8 +6480,8 @@ def build_leads_wise_active_cases_text(
         )
         for w_name, case_list in sorted_workers:
             lines.append(f"{w_name} ({len(case_list)})")
-            for idx, c_entry in enumerate(case_list, start=1):
-                lines.append(f"{idx}. {c_entry}")
+            for idx, u_entry in enumerate(case_list, start=1):
+                lines.append(f"{idx}.\t{u_entry}")
             lines.append("")
 
     return "\n".join(lines).strip()
