@@ -5499,42 +5499,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 st.rerun()
 
 
-            else:
-                col_act1, col_act2 = st.columns(2)
-                with col_act1:
-                    if st.button(
-                        "✏️ Edit Case & Update Booking",
-                        type="primary",
-                        use_container_width=True,
-                        key="btn_trigger_edit",
-                    ):
-                        st.session_state["is_editing_popup"] = True
-                        st.rerun()
-                with col_act2:
-                    if role == "admin":
-                        if st.button(
-                            "🗑️ Delete Case",
-                            type="secondary",
-                            use_container_width=True,
-                            key="btn_trigger_delete",
-                        ):
-                            try:
-                                df_full = df_full.drop(row_idx)
-                                save_data(df_full, sheet_name=sheet_name)
-                                close_case_popup_state()
-                                st.rerun()
-                            except Exception as e:
-                                st.error(f"❌ Error deleting case: {e}")
-                    else:
-                        if st.button(
-                            "🗑️ Request Delete",
-                            type="secondary",
-                            use_container_width=True,
-                            key="btn_trigger_del_req_mode",
-                        ):
-                            st.session_state["is_delete_request_mode"] = True
-                            st.rerun()
-
+            
     elif st.session_state["is_reschedule_mode"]:
         st.markdown(
             f"### 🔄 Reschedule Appointment Case (Booked ID stays: `{case_id_val}` | New ID will be created)"
