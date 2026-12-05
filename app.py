@@ -6466,7 +6466,7 @@ def build_lead_wise_active_cases_detail_text(
 @st.dialog("📋 Active Worker Cases", width="large")
 def admin_active_worker_cases_dialog():
     st.info(
-        "💡 **Active Cases** sheet nunchi ekkuva cases unna Case Workers nundi takkuva cases unna valla varaku Case Username + Visa Type format lo chupistundi."
+        "💡 **Active Cases** sheet nunchi Lead-wise counts mariyu Case Worker-wise Active Cases (Username + Visa Type) chupistundi."
     )
 
     sheets_all = get_sheet_names()
@@ -6486,6 +6486,10 @@ def admin_active_worker_cases_dialog():
     worker_col = find_login_user_column(df_work)
     user_col = find_display_username_column(df_work)
     visa_col = find_visa_type_column(df_work)
+    lead_col = next(
+        (c for c in df_work.columns if "lead" in str(c).strip().lower()),
+        None,
+    )
 
     if worker_col not in df_work.columns or user_col not in df_work.columns:
         st.warning(f"'{target_sheet_name}' sheet lo Case Worker / Username columns dorakaledhu.")
@@ -6495,8 +6499,10 @@ def admin_active_worker_cases_dialog():
     df_work[user_col] = df_work[user_col].astype(str).str.strip()
     if visa_col and visa_col in df_work.columns:
         df_work[visa_col] = df_work[visa_col].astype(str).str.strip()
+    if lead_col and lead_col in df_work.columns:
+        df_work[lead_col] = df_work[lead_col].astype(str).str.strip()
 
-    invalid_worker_vals = {"", "nan", "none", "null", "not assigned", "unassigned", "-"}
+    invalid_worker_vals = {"", "nan", "none", "null", "not assigned", "unassigned", "-", "lost"}
     invalid_user_vals = {"", "nan", "none", "null", "-"}
     invalid_visa_vals = {"", "nan", "none", "null", "-"}
 
@@ -6509,6 +6515,135 @@ def admin_active_worker_cases_dialog():
         st.info(f"'{target_sheet_name}' sheet lo valid Case Worker + Case Username records levu.")
         return
 
+    # 1) Leads Wise Active Cases (Lead -> Worker counts)
+    _perms_data = load_permissions() if "load_permissions" in globals() else {}
+    _worker_to_lead = {}
+    if isinstance(_perms_data, dict):
+        for _w_key, _w_cfg in _perms_data.items():
+            if isinstance(_w_cfg, dict):
+                _lead_val = str(
+                    _w_cfg.get("lead")
+                    or _w_cfg.get("team_lead")
+                    or _w_cfg.get("assigned_lead")
+                    or ""
+                ).strip()
+                if _lead_val:
+                    _worker_to_lead[str(_w_key).strip()] = _lead_val
+
+    lead_names = ("Kiran", "Shanthi")
+    allowed_lower = {name.lower(): name for name in lead_names}
+    norm_w_lead = {
+        str(k).strip().lower(): str(v).strip()
+        for k, v in _worker_to_lead.items()
+        if str(k).strip() and str(v).strip()
+    }
+
+    def _match_lead(w_nm, row_l_val):
+        for cand in [row_l_val, norm_w_lead.get(str(w_nm).lower(), "")]:
+            c_low = str(cand or "").strip().lower()
+            if not c_low:
+                continue
+            for l_low, l_canon in allowed_lower.items():
+                if l_low in c_low:
+                    return l_canon
+        return None
+
+    lead_worker_counts = {name: {} for name in lead_names}
+    unmapped_worker_counts = {}
+
+    for _, r_row in df_valid.iterrows():
+        w_nm = str(r_row.get(worker_col, "")).strip()
+        r_l = str(r_row.get(lead_col, "")).strip() if (lead_col and lead_col in df_valid.columns) else ""
+        matched_l = _match_lead(w_nm, r_l)
+        if matched_l:
+            lead_worker_counts[matched_l][w_nm] = lead_worker_counts[matched_l].get(w_nm, 0) + 1
+        else:
+            unmapped_worker_counts[w_nm] = unmapped_worker_counts.get(w_nm, 0) + 1
+
+    leads_lines = []
+    for l_nm in lead_names:
+        w_map = lead_worker_counts.get(l_nm, {})
+        l_tot = sum(w_map.values())
+        leads_lines.append(f"{l_nm} (Total: {l_tot})")
+        if not w_map:
+            leads_lines.append("  No active cases found.")
+        else:
+            for idx_w, (w_nm, cnt_w) in enumerate(
+                sorted(w_map.items(), key=lambda kv: (-kv[1], kv[0].lower())), start=1
+            ):
+                leads_lines.append(f"  {idx_w}. {w_nm} - {cnt_w}")
+        leads_lines.append("")
+
+    if unmapped_worker_counts:
+        u_tot = sum(unmapped_worker_counts.values())
+        leads_lines.append(f"Other / Unassigned Lead (Total: {u_tot})")
+        for idx_u, (w_nm, cnt_u) in enumerate(
+            sorted(unmapped_worker_counts.items(), key=lambda kv: (-kv[1], kv[0].lower())), start=1
+        ):
+            leads_lines.append(f"  {idx_u}. {w_nm} - {cnt_u}")
+
+    leads_wise_txt = "\n".join(leads_lines).strip()
+
+    st.markdown("#### Leads Wise Active Cases")
+    st.text_area(
+        "Copy-Ready Leads Wise Case Worker Counts",
+        value=leads_wise_txt,
+        height=200,
+        key="leads_wise_active_cases_txt",
+    )
+
+    safe_leads_json = json.dumps(leads_wise_txt)
+    components.html(
+        f"""
+        <div style="margin: 4px 0 14px 0;">
+            <button id="copy_leads_wise_btn" type="button" style="
+                background: linear-gradient(135deg, #059669 0%, #047857 100%);
+                color: #ffffff;
+                border: none;
+                border-radius: 8px;
+                padding: 8px 16px;
+                font-size: 13px;
+                font-weight: 700;
+                cursor: pointer;
+                box-shadow: 0 3px 8px rgba(4, 120, 87, 0.25);
+            ">📋 Copy Leads Wise Cases</button>
+            <span id="copy_leads_wise_status" style="margin-left: 10px; font-size: 13px; font-weight: 700; color: #047857;"></span>
+        </div>
+        <script>
+        (function() {{
+            const btn = document.getElementById("copy_leads_wise_btn");
+            const statusEl = document.getElementById("copy_leads_wise_status");
+            const txt = {safe_leads_json};
+            if (!btn) return;
+            btn.addEventListener("click", async function() {{
+                try {{
+                    if (navigator.clipboard && navigator.clipboard.writeText) {{
+                        await navigator.clipboard.writeText(txt);
+                    }} else {{
+                        const ta = document.createElement("textarea");
+                        ta.value = txt;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand("copy");
+                        document.body.removeChild(ta);
+                    }}
+                    if (statusEl) {{
+                        statusEl.textContent = "✅ Copied!";
+                        setTimeout(() => {{ statusEl.textContent = ""; }}, 2500);
+                    }}
+                }} catch (e) {{
+                    if (statusEl) statusEl.textContent = "⚠️ Select text above & Ctrl+C";
+                }}
+            }});
+        }})();
+        </script>
+        """,
+        height=46,
+    )
+
+    st.markdown("---")
+
+    # 2) Case Worker Wise Active Cases + Visa Type
     worker_groups = []
     total_cases_count = 0
 
@@ -6530,7 +6665,6 @@ def admin_active_worker_cases_dialog():
         total_cases_count += case_cnt
         worker_groups.append((worker_name, case_cnt, case_items))
 
-    # Ekkuva cases unna worker mundu (descending count), same count unte alphabetical
     worker_groups.sort(key=lambda x: (-x[1], x[0].lower()))
 
     worker_blocks = []
