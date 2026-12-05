@@ -6666,10 +6666,6 @@ def admin_active_worker_cases_dialog():
     )
 
 
-Ee code paste chesi save cheyagane (`<script>` tarvata extra text emi paste cheyakunda), prathi worker kinda cases `Visa Type` sort lo clear ga kanipisthayi[cite: 1, 10]. Specific visa priority order (`H1B`, `H4`, `F1`, `B1B2` lanti custom order) kavala leda alphabetical sort saripotunda?
-
-
-
     st.markdown("---")
 
     # 2) Case Worker Wise Active Cases + Visa Type
