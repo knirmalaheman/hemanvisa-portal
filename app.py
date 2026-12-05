@@ -2699,7 +2699,7 @@ def resolve_and_sync_case_id_by_username(case_username_val, new_generated_id, cu
 
     return final_cid
 
-        def find_existing_case_id_in_core_sheets(case_username_val):
+def find_existing_case_id_in_core_sheets(case_username_val):
     u_clean = str(case_username_val or "").strip()
     if not _is_valid_case_username(u_clean):
         return ""
