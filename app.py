@@ -4842,6 +4842,196 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                         if st.button(
                             "🗑️ Request Delete",
                             type="secondary",
+                            u@st.dialog("📋 Case Details, Edit & Appointment PDF", width="large", on_dismiss=close_case_popup_state)
+def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_update=True):
+    enable_right_cursor_navigation_in_popup()
+    df_full = load_data(sheet_name=sheet_name)
+    if df_full is None or row_idx not in df_full.index:
+        st.error("Case data not found.")
+        if st.button("❌ Close Popup", key="dlg_missing_close"):
+            close_case_popup_state()
+            st.rerun()
+        return
+
+    df_full = reorder_dataframe_columns(df_full)
+    row_data = df_full.loc[row_idx]
+    display_c = find_display_username_column(df_full)
+    login_c = find_login_user_column(df_full)
+    p_col = find_password_column(df_full)
+    case_id_val = str(row_data.get("Case_ID", "N/A")).strip()
+    case_user_val = str(row_data.get(display_c, "")).strip()
+    case_owner_val = str(row_data.get(login_c, "")).strip()
+
+    is_foreign_case_for_worker = (
+        role == "worker"
+        and case_owner_val.lower() != str(current_user).strip().lower()
+    )
+    edit_req_rec = (
+        get_worker_case_edit_request(current_user, sheet_name, case_id_val, case_user_val)
+        if is_foreign_case_for_worker
+        else None
+    )
+    edit_req_status = (
+        str(edit_req_rec.get("Status", "")).strip().lower()
+        if edit_req_rec
+        else ""
+    )
+    foreign_case_approved = is_foreign_case_for_worker and (edit_req_status == "approved")
+
+    st.info(
+        f"🆔 Case ID: **{case_id_val}** | 📂 Sheet: **{sheet_name}** | Row #: **{row_idx + 1}** | Case Username: **{row_data[display_c]}**"
+    )
+
+    action_type_val = str(row_data.get("Action_Type", "")).strip().lower()
+    if role == "worker" and action_type_val == "delete rejected":
+        st.error("❌ Your delete request was rejected by Admin.")
+
+    is_booked_sheet = "booked" in sheet_name.lower()
+
+    if (
+        not st.session_state["is_editing_popup"]
+        and not st.session_state["is_delete_request_mode"]
+        and not st.session_state["is_reschedule_mode"]
+    ):
+        st.markdown("### 📄 Case Information")
+        for col in df_full.columns:
+            if col not in [p_col, "Appointment_PDF"]:
+                st.text(f"{col}: {row_data[col]}")
+
+        curr_b_status = str(row_data.get("Booking_Status", "Active")).strip()
+        st.markdown(f"📌 **Status:** `{curr_b_status}`")
+
+        issue_rem_view = str(row_data.get("Issue_Remark", "")).strip()
+        if issue_rem_view:
+            st.warning(f"⚠️ **Issue Remark:** {issue_rem_view}")
+
+        app_entry = str(row_data.get("Appointment_Entry", "")).strip()
+        if app_entry:
+            st.markdown(f"📝 **Current Appointment Entry:** `{app_entry}`")
+
+        pref_loc = str(row_data.get("Preferred_Location", "")).strip()
+        pref_dates = str(row_data.get("Preferred_Dates", "")).strip()
+        prior_notice = str(row_data.get("Prior_Notice", "")).strip()
+        if pref_loc or pref_dates or prior_notice:
+            st.markdown(
+                f"🔄 **Reschedule Info:** Location: `{pref_loc}` | Dates: `{pref_dates}` | Prior Notice: `{prior_notice}`"
+            )
+
+        st.markdown("#### ✉️ Formatted Message (Copy or edit before sending):")
+        formatted_cgi_msg = build_cgi_formatted_message(row_data)
+        st.text_area(
+            "Formatted Message",
+            value=formatted_cgi_msg,
+            height=195,
+            label_visibility="collapsed",
+            key=f"cgi_formatted_msg_{sheet_name}_{row_idx}",
+        )
+        render_copy_message_button(
+            formatted_cgi_msg,
+            btn_key=f"copy_cgi_btn_{sheet_name}_{row_idx}",
+        )
+
+        pdf_path = str(row_data.get("Appointment_PDF", "")).strip()
+        if pdf_path and os.path.exists(pdf_path):
+            st.success("📎 Appointment PDF is attached.")
+            with open(pdf_path, "rb") as pf:
+                pdf_bytes = pf.read()
+            st.download_button(
+                label="📥 Download Appointment PDF",
+                data=pdf_bytes,
+                file_name=os.path.basename(pdf_path),
+                mime="application/pdf",
+                key=f"dl_pdf_view_{row_idx}",
+                use_container_width=True,
+            )
+        else:
+            st.info("ℹ️ No Appointment PDF uploaded yet.")
+
+        st.markdown("---")
+        if role == "worker" and not can_update:
+            st.warning(
+                "⚠️ View Only Mode: Admin has disabled update permissions for your account."
+            )
+        elif is_foreign_case_for_worker and not foreign_case_approved:
+            st.warning(
+                f"🔒 This case belongs to **{case_owner_val if case_owner_val else 'another / unassigned worker'}**. To edit this case, send an Edit Request to Admin first; you can edit only after Admin accepts it."
+            )
+            if edit_req_status == "pending":
+                st.info(
+                    f"⏳ Your Edit Request for Case **{case_id_val}** is currently **Pending** Admin approval (Requested at: `{edit_req_rec.get('Requested_At', '')}`)."
+                )
+            elif edit_req_status == "rejected":
+                st.error(
+                    f"❌ Your previous Edit Request for Case **{case_id_val}** was **Rejected** by Admin. You can submit a fresh request below."
+                )
+
+            with st.form(f"worker_edit_req_form_{sheet_name}_{row_idx}"):
+                edit_reason_in = st.text_area(
+                    "✍️ Why do you need to edit this case? (Required)",
+                    value=str(edit_req_rec.get("Reason", "")).strip() if edit_req_rec else "",
+                    placeholder="Enter reason for editing this case...",
+                )
+                sub_edit_req = st.form_submit_button(
+                    "📤 Send Edit Request to Admin",
+                    type="primary",
+                    use_container_width=True,
+                )
+                if sub_edit_req:
+                    if not edit_reason_in.strip():
+                        st.warning("⚠️ Please enter a reason before sending the edit request.")
+                    else:
+                        create_or_reopen_edit_request(
+                            worker_name=current_user,
+                            sheet_name=sheet_name,
+                            case_id=case_id_val,
+                            case_username=case_user_val,
+                            row_idx=row_idx,
+                            reason=edit_reason_in,
+                        )
+                        st.success("✅ Edit Request sent to Admin! Wait for Admin approval to edit.")
+                        st.rerun()
+        else:
+            if foreign_case_approved:
+                st.success("✅ Admin has **Approved** your Edit Request for this case. You can now edit and save it.")
+            if is_booked_sheet:
+                col_act1, col_act2, col_act3 = st.columns(3)
+                with col_act1:
+                    if st.button(
+                        "✏️ Edit Case",
+                        type="primary",
+                        use_container_width=True,
+                        key="btn_trigger_edit",
+                    ):
+                        st.session_state["is_editing_popup"] = True
+                        st.rerun()
+                with col_act2:
+                    if st.button(
+                        "🔄 Reschedule",
+                        type="secondary",
+                        use_container_width=True,
+                        key="btn_trigger_reschedule",
+                    ):
+                        st.session_state["is_reschedule_mode"] = True
+                        st.rerun()
+                with col_act3:
+                    if role == "admin":
+                        if st.button(
+                            "🗑️ Delete",
+                            type="secondary",
+                            use_container_width=True,
+                            key="btn_trigger_delete",
+                        ):
+                            try:
+                                df_full = df_full.drop(row_idx)
+                                save_data(df_full, sheet_name=sheet_name)
+                                close_case_popup_state()
+                                st.rerun()
+                            except Exception as e:
+                                st.error(f"❌ Error deleting case: {e}")
+                    else:
+                        if st.button(
+                            "🗑️ Request Delete",
+                            type="secondary",
                             use_container_width=True,
                             key="btn_trigger_del_req_mode",
                         ):
@@ -4996,6 +5186,506 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
 
             if cancelled_res:
                 st.session_state["is_reschedule_mode"] = False
+                st.rerun()
+
+    elif st.session_state["is_delete_request_mode"]:
+        st.markdown("### 🗑️ Request Delete Case")
+        with st.form(f"delete_reason_form_{row_idx}"):
+            del_reason = st.text_area(
+                "✍️ Reason for deletion (Required):",
+                placeholder="Type your reason here...",
+            )
+            col_sub_req, col_back_req = st.columns(2)
+            with col_sub_req:
+                submitted_req = st.form_submit_button(
+                    "🚀 Submit Delete Request",
+                    type="primary",
+                    use_container_width=True,
+                )
+            with col_back_req:
+                cancelled_req = st.form_submit_button(
+                    "↩️ Back", use_container_width=True
+                )
+
+            if submitted_req:
+                if del_reason.strip() == "":
+                    st.warning("⚠️ Please provide a reason for deletion.")
+                else:
+                    try:
+                        df_full.at[row_idx, "Updated_By"] = current_user
+                        df_full.at[row_idx, "Updated_At"] = (
+                            get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p")
+                        )
+                        df_full.at[row_idx, "Action_Type"] = "Delete Request"
+                        df_full.at[row_idx, "Delete_Reason"] = del_reason.strip()
+                        save_data(df_full, sheet_name=sheet_name)
+                        close_case_popup_state()
+                        st.rerun()
+                    except Exception as e:
+                        st.error(f"❌ Error: {e}")
+
+            if cancelled_req:
+                st.session_state["is_delete_request_mode"] = False
+                st.rerun()
+
+    else:
+        st.markdown("### ✏️ Edit Case & Booking Status")
+        opts = ["Active", "Booked", "Issues", "Rescheduled", "DS160s 2026-27"]
+        curr_bs = str(row_data.get("Booking_Status", "Active")).strip()
+        if "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower()) and curr_bs.lower() not in [
+            "active",
+            "booked",
+            "issues",
+            "rescheduled",
+        ]:
+            curr_bs = "DS160s 2026-27"
+
+        b_idx = next(
+            (i for i, o in enumerate(opts) if o.lower() == curr_bs.lower()),
+            0,
+        )
+
+        booking_status_choice = st.selectbox(
+            "📌 Select Status",
+            options=opts,
+            index=b_idx,
+            key=f"popup_bs_ds160s_2026_27_{sheet_name}_{row_idx}_{b_idx}",
+        )
+
+        with st.form(f"popup_edit_form_{row_idx}"):
+            updated_values = {}
+
+            all_workers_list = get_all_workers_list()
+            if not all_workers_list:
+                all_workers_list = ["Not Assigned"]
+            elif "Not Assigned" not in all_workers_list:
+                all_workers_list.insert(0, "Not Assigned")
+
+            cols_to_show = (
+                [c for c in df_full.columns if c != "Issue_Remark"]
+                if role == "admin"
+                else [
+                    c
+                    for c in df_full.columns
+                    if c
+                    not in [
+                        p_col,
+                        "Updated_By",
+                        "Updated_At",
+                        "Delete_Reason",
+                        "Appointment_PDF",
+                        "Appointment_Entry",
+                        "Booking_Status",
+                        "Preferred_Location",
+                        "Preferred_Dates",
+                        "Prior_Notice",
+                        "Issue_Remark",
+                    ]
+                ]
+            )
+
+            f_col1, f_col2 = st.columns(2)
+
+            for i, col_name in enumerate(cols_to_show):
+                target_col = f_col1 if i % 2 == 0 else f_col2
+                with target_col:
+                    if col_name == "Case_ID":
+                        st.text_input(
+                            "Case_ID (Locked / Non-Editable)",
+                            value=case_id_val,
+                            disabled=True,
+                            key=f"popup_locked_cid_{row_idx}",
+                        )
+                    elif col_name == display_c:
+                        updated_values[display_c] = st.text_input(
+                            f"{col_name} (Case Username)",
+                            value=str(row_data[col_name]),
+                            key=f"popup_field_{row_idx}_{col_name}",
+                        )
+                    elif col_name == login_c:
+                        curr_worker_val = str(row_data.get(login_c, "")).strip()
+                        w_idx = (
+                            all_workers_list.index(curr_worker_val)
+                            if curr_worker_val in all_workers_list
+                            else 0
+                        )
+                        selected_worker = st.selectbox(
+                            f"{col_name} (Case Worker)",
+                            options=all_workers_list,
+                            index=w_idx,
+                            key=f"popup_worker_select_{row_idx}",
+                        )
+                        updated_values[login_c] = selected_worker
+                    elif _match_dropdown_col_type(col_name) == "ds160_status":
+                        curr_ds_val = str(row_data[col_name]).strip()
+                        ds_opts = list(DS160_STATUS_OPTIONS)
+                        if curr_ds_val and curr_ds_val not in ds_opts:
+                            ds_opts.append(curr_ds_val)
+                        ds_idx = ds_opts.index(curr_ds_val) if curr_ds_val in ds_opts else 0
+                        updated_values[col_name] = st.selectbox(
+                            f"{col_name}",
+                            options=ds_opts,
+                            index=ds_idx,
+                            key=f"popup_ds160_status_{row_idx}_{col_name}",
+                        )
+                    elif _match_dropdown_col_type(col_name) == "visa_eligibility":
+                        curr_ve_val = str(row_data[col_name]).strip()
+                        ve_opts = list(VISA_ELIGIBILITY_OPTIONS)
+                        if curr_ve_val and curr_ve_val not in ve_opts:
+                            ve_opts.append(curr_ve_val)
+                        ve_idx = ve_opts.index(curr_ve_val) if curr_ve_val in ve_opts else 0
+                        updated_values[col_name] = st.selectbox(
+                            f"{col_name}",
+                            options=ve_opts,
+                            index=ve_idx,
+                            key=f"popup_visa_elig_{row_idx}_{col_name}",
+                        )
+                    else:
+                        c_lower = col_name.lower()
+                        if "date" in c_lower and "prefer" not in c_lower:
+                            try:
+                                parsed_d = datetime.datetime.strptime(
+                                    str(row_data[col_name]).split()[0],
+                                    "%Y-%m-%d",
+                                ).date()
+                            except Exception:
+                                parsed_d = get_ist_now().date()
+                            sel_d = st.date_input(
+                                f"{col_name}",
+                                value=parsed_d,
+                                key=f"popup_date_{row_idx}_{col_name}",
+                            )
+                            updated_values[col_name] = sel_d.strftime("%Y-%m-%d")
+                        else:
+                            updated_values[col_name] = st.text_input(
+                                f"{col_name}",
+                                value=str(row_data[col_name]),
+                                key=f"popup_field_{row_idx}_{col_name}",
+                            )
+
+            st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+
+            app_entry_val = ""
+            uploaded_pdf_file = None
+            popup_pref_loc = ""
+            popup_pref_dates = ""
+            popup_prior_notice = ""
+            popup_issue_remark = ""
+
+            if booking_status_choice == "Booked":
+                app_entry_val = st.text_input(
+                    "📝 Current Appointment Entry",
+                    value="",
+                    placeholder="Enter appointment entry details...",
+                    key=f"popup_app_entry_{row_idx}",
+                )
+                uploaded_pdf_file = st.file_uploader(
+                    "📎 Upload Appointment PDF (Required)",
+                    type=["pdf"],
+                    key=f"popup_pdf_up_{row_idx}",
+                )
+            elif booking_status_choice == "Rescheduled":
+                popup_pref_loc = st.text_input(
+                    "Preferred Location",
+                    value="",
+                    placeholder="Enter preferred location...",
+                    key=f"popup_pref_loc_{row_idx}",
+                )
+                popup_pref_dates = st.text_input(
+                    "Preferred Dates",
+                    value="",
+                    placeholder="Enter preferred dates...",
+                    key=f"popup_pref_dates_{row_idx}",
+                )
+                popup_prior_notice = st.text_input(
+                    "Prior Notice",
+                    value="",
+                    placeholder="Enter prior notice details...",
+                    key=f"popup_prior_notice_{row_idx}",
+                )
+            elif booking_status_choice == "Issues":
+                popup_issue_remark = st.text_area(
+                    "📝 Issue Remark (Required)",
+                    value=str(row_data.get("Issue_Remark", "")).strip(),
+                    placeholder="Enter issue remark / reason before saving...",
+                    key=f"popup_issue_remark_{row_idx}",
+                )
+
+            st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
+            col_save, col_back = st.columns(2)
+            with col_save:
+                submitted = st.form_submit_button(
+                    "💾 Save & Update", type="primary", use_container_width=True
+                )
+            with col_back:
+                cancelled = st.form_submit_button(
+                    "↩️ Cancel", use_container_width=True
+                )
+
+            if submitted:
+                try:
+                    if role == "worker" and is_foreign_case_for_worker and not foreign_case_approved:
+                        st.error("❌ Edit not allowed! Admin has not approved your Edit Request for this case.")
+                    elif booking_status_choice == "Rescheduled" and (
+                        not popup_pref_loc.strip()
+                        or not popup_pref_dates.strip()
+                        or not popup_prior_notice.strip()
+                    ):
+                        st.warning(
+                            "⚠️ All 3 fields (Preferred Location, Preferred Dates, and Prior Notice) must be entered to save Rescheduled status!"
+                        )
+                    elif booking_status_choice == "Booked" and (
+                        not app_entry_val.strip() or not uploaded_pdf_file
+                    ):
+                        st.warning(
+                            "⚠️ Both Current Appointment Entry and Appointment PDF must be provided when selecting Booked status!"
+                        )
+                    elif booking_status_choice == "Issues" and not popup_issue_remark.strip():
+                        st.warning(
+                            "⚠️ Please fill the Issue Remark text box before saving Issues status!"
+                        )
+                    else:
+                        current_time = get_ist_now()
+                        current_time_str = current_time.strftime(
+                            "%Y-%m-%d %I:%M:%S %p"
+                        )
+                        today_date_str = current_time.strftime("%Y-%m-%d")
+
+                        changed = False
+
+                        for col_name, new_val in updated_values.items():
+                            if col_name == "Case_ID":
+                                continue
+                            old_val = str(df_full.at[row_idx, col_name]).strip()
+                            if old_val != str(new_val).strip():
+                                changed = True
+                            df_full.at[row_idx, col_name] = str(new_val).strip()
+
+                        active_case_id = case_id_val
+                        if booking_status_choice == "Rescheduled" and not is_booked_sheet:
+                            active_case_id = generate_next_case_id()
+
+                        is_ds160_sheet = "ds160" in re.sub(r"[^a-z0-9]", "", str(sheet_name).lower())
+                        updated_u_val = str(df_full.at[row_idx, display_c]).strip() if display_c in df_full.columns else ""
+                        if is_ds160_sheet and _is_valid_case_username(updated_u_val):
+                            matched_core_cid = find_existing_case_id_in_core_sheets(updated_u_val)
+                            if matched_core_cid and matched_core_cid != active_case_id:
+                                active_case_id = matched_core_cid
+                                changed = True
+
+                        df_full.at[row_idx, "Case_ID"] = active_case_id
+
+                        if (
+                            str(df_full.at[row_idx, "Booking_Status"])
+                            != booking_status_choice
+                        ):
+                            df_full.at[row_idx, "Booking_Status"] = (
+                                booking_status_choice
+                            )
+                            changed = True
+
+                        if booking_status_choice == "Booked":
+                            df_full.at[row_idx, "Appointment_Entry"] = (
+                                app_entry_val.strip()
+                            )
+                            changed = True
+
+                            if uploaded_pdf_file is not None:
+                                date_folder = os.path.join(
+                                    PDF_BASE_DIR, today_date_str
+                                )
+                                if not os.path.exists(date_folder):
+                                    os.makedirs(date_folder)
+
+                                safe_uname = (
+                                    str(
+                                        df_full.at[row_idx, display_c]
+                                        if display_c in df_full.columns
+                                        else "case"
+                                    )
+                                    .strip()
+                                    .replace(" ", "_")
+                                )
+                                pdf_filename = f"Appointment_{active_case_id}_{safe_uname}_{int(current_time.timestamp())}.pdf"
+                                full_pdf_path = os.path.join(
+                                    date_folder, pdf_filename
+                                )
+                                _pdf_bytes = bytes(uploaded_pdf_file.getbuffer())
+                                with open(full_pdf_path, "wb") as _f_pdf:
+                                    _f_pdf.write(_pdf_bytes)
+                                _appt_case_folder = f"{active_case_id}_{safe_uname}".strip("_") or "Appointment_PDFs"
+                                _gdrive_pdf_ref = upload_appointment_pdf_to_drive(
+                                    pdf_bytes=_pdf_bytes,
+                                    file_name=pdf_filename,
+                                    case_id=_appt_case_folder,
+                                    date_str=today_date_str,
+                                )
+                                df_full.at[row_idx, "Appointment_PDF"] = (
+                                    full_pdf_path
+                                )
+
+                        elif booking_status_choice == "Rescheduled":
+                            df_full.at[row_idx, "Preferred_Location"] = (
+                                popup_pref_loc.strip()
+                            )
+                            df_full.at[row_idx, "Preferred_Dates"] = (
+                                popup_pref_dates.strip()
+                            )
+                            df_full.at[row_idx, "Prior_Notice"] = (
+                                popup_prior_notice.strip()
+                            )
+                            changed = True
+
+                        elif booking_status_choice == "Issues":
+                            df_full.at[row_idx, "Issue_Remark"] = (
+                                popup_issue_remark.strip()
+                            )
+                            changed = True
+
+                        if changed:
+                            df_full.at[row_idx, "Updated_By"] = current_user
+                            df_full.at[row_idx, "Updated_At"] = current_time_str
+                            if booking_status_choice == "Rescheduled":
+                                df_full.at[row_idx, "Action_Type"] = "Rescheduled Case"
+                            elif booking_status_choice == "Issues":
+                                df_full.at[row_idx, "Action_Type"] = "Issues Case"
+                            else:
+                                df_full.at[row_idx, "Action_Type"] = "Updated Case"
+
+                        sheets_all = get_sheet_names()
+                        active_sheet_name = get_default_active_sheet(sheets_all)
+                        booked_sheet_name = next(
+                            (s for s in sheets_all if "booked" in s.lower()),
+                            None,
+                        )
+                        issues_sheet_name = next(
+                            (s for s in sheets_all if "issue" in s.lower()),
+                            "Issues",
+                        )
+                        ds160_target_sheet = next(
+                            (s for s in sheets_all if s.strip().lower() == "ds160s 2026-27"),
+                            "DS160s 2026-27",
+                        )
+
+                        def _has_duplicate_case(df_chk, cid_val, uname_val):
+                            if df_chk is None or df_chk.empty:
+                                return False
+                            if cid_val and "Case_ID" in df_chk.columns:
+                                if (df_chk["Case_ID"].astype(str).str.strip().str.lower() == cid_val.lower()).any():
+                                    return True
+                            u_col_c = _detect_case_username_col(df_chk)
+                            if uname_val and _is_valid_case_username(uname_val) and u_col_c in df_chk.columns:
+                                if (df_chk[u_col_c].astype(str).str.strip().str.lower() == uname_val.lower()).any():
+                                    return True
+                            return False
+
+                        def _upsert_row_to_target_sheet(df_target, source_series, cid_val, uname_val):
+                            if df_target is None:
+                                df_target = pd.DataFrame(columns=df_full.columns)
+                            df_t = df_target.copy()
+                            row_dict = {
+                                col: str(source_series[col]) if col in source_series.index else ""
+                                for col in df_t.columns
+                            }
+                            matched_indices = []
+                            if cid_val and "Case_ID" in df_t.columns:
+                                matched_indices.extend(
+                                    df_t[df_t["Case_ID"].astype(str).str.strip().str.lower() == cid_val.lower()].index.tolist()
+                                )
+                            u_col_t = _detect_case_username_col(df_t)
+                            if not matched_indices and uname_val and _is_valid_case_username(uname_val) and u_col_t in df_t.columns:
+                                matched_indices.extend(
+                                    df_t[df_t[u_col_t].astype(str).str.strip().str.lower() == uname_val.lower()].index.tolist()
+                                )
+                            if matched_indices:
+                                tgt_i = matched_indices[0]
+                                for col, val in row_dict.items():
+                                    df_t.at[tgt_i, col] = val
+                                return df_t
+                            return pd.concat([df_t, pd.DataFrame([row_dict])], ignore_index=True)
+
+                        curr_u_val = str(df_full.at[row_idx, display_c]).strip() if display_c in df_full.columns else ""
+                        is_from_issues = "issue" in str(sheet_name).strip().lower()
+                        is_from_active = str(sheet_name).strip().lower() == str(active_sheet_name).strip().lower()
+
+                        if booking_status_choice == "Booked" and booked_sheet_name and booked_sheet_name != sheet_name:
+                            df_target_booked = load_data(sheet_name=booked_sheet_name)
+                            df_target_booked = _upsert_row_to_target_sheet(
+                                df_target_booked, df_full.loc[row_idx], active_case_id, curr_u_val
+                            )
+                            save_data(df_target_booked, sheet_name=booked_sheet_name)
+                            df_full = df_full.drop(row_idx).reset_index(drop=True)
+
+                        elif booking_status_choice == "Issues" and issues_sheet_name != sheet_name:
+                            df_target_issues = load_data(sheet_name=issues_sheet_name)
+                            df_target_issues = _upsert_row_to_target_sheet(
+                                df_target_issues, df_full.loc[row_idx], active_case_id, curr_u_val
+                            )
+                            save_data(df_target_issues, sheet_name=issues_sheet_name)
+                            df_full = df_full.drop(row_idx).reset_index(drop=True)
+
+                        elif booking_status_choice == "DS160s 2026-27" and ds160_target_sheet != sheet_name:
+                            df_target_ds160 = load_data(sheet_name=ds160_target_sheet)
+                            df_target_ds160 = _upsert_row_to_target_sheet(
+                                df_target_ds160, df_full.loc[row_idx], active_case_id, curr_u_val
+                            )
+                            save_data(df_target_ds160, sheet_name=ds160_target_sheet)
+                            df_full = df_full.drop(row_idx).reset_index(drop=True)
+
+                        elif is_from_issues and booking_status_choice in ["Active", "Rescheduled"] and active_sheet_name and active_sheet_name != sheet_name:
+                            df_target_active = load_data(sheet_name=active_sheet_name)
+                            if df_target_active is None:
+                                df_target_active = pd.DataFrame(columns=df_full.columns)
+                            if _has_duplicate_case(df_target_active, active_case_id, curr_u_val):
+                                st.error(f"⚠️ `{active_sheet_name}` sheet lo already Case ID `{active_case_id}` (or `{curr_u_val}`) undi! Duplicate add avvadhu.")
+                                st.stop()
+                            row_to_transfer = {
+                                col: str(df_full.at[row_idx, col]) if col in df_full.columns else ""
+                                for col in df_target_active.columns
+                            }
+                            df_target_active = pd.concat(
+                                [df_target_active, pd.DataFrame([row_to_transfer])],
+                                ignore_index=True,
+                            )
+                            save_data(df_target_active, sheet_name=active_sheet_name)
+                            df_full = df_full.drop(row_idx).reset_index(drop=True)
+
+                        elif is_from_active and booking_status_choice == "Active":
+                            other_rows = df_full.drop(index=row_idx)
+                            if _has_duplicate_case(other_rows, active_case_id, curr_u_val):
+                                st.error(f"⚠️ `{active_sheet_name}` sheet lo already Case ID `{active_case_id}` (or `{curr_u_val}`) undi! Duplicate save avvadhu.")
+                                st.stop()
+
+                        save_data(df_full, sheet_name=sheet_name)
+
+                        if booking_status_choice == "Rescheduled" and is_booked_sheet:
+                            active_worker_pick = str(
+                                updated_values.get(login_c, df_full.at[row_idx, login_c])
+                            ).strip()
+                            orig_worker_booked = str(row_data.get(login_c, "")).strip()
+                            df_full.at[row_idx, "Case_ID"] = case_id_val
+                            df_full.at[row_idx, login_c] = orig_worker_booked
+                            df_full.at[row_idx, "Booking_Status"] = "Booked"
+                            df_full.at[row_idx, "Action_Type"] = "Booked"
+                            save_data(df_full, sheet_name=sheet_name)
+
+                            append_rescheduled_to_active_sheet(
+                                source_row=df_full.loc[row_idx].copy(),
+                                pref_loc=popup_pref_loc,
+                                pref_dates=popup_pref_dates,
+                                prior_notice=popup_prior_notice,
+                                updated_by=current_user,
+                                updated_at=current_time_str,
+                                assigned_worker=active_worker_pick,
+                            )
+
+                        close_case_popup_state()
+                        st.rerun()
+                except Exception as e:
+                    st.error(f"❌ Error updating case: {e}")
+
+            if cancelled:
+                close_case_popup_state()
                 st.rerun()
 
     elif st.session_state["is_delete_request_mode"]:
