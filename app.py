@@ -6355,7 +6355,67 @@ def admin_worker_wise_report_dialog():
             )
             df_visa.index = range(1, len(df_visa) + 1)
             st.dataframe(df_visa, use_container_width=True)
+df_active = load_data(sheet_name=target_sheet_name)
+    leads_wise_txt = build_leads_wise_active_cases_text(
+        df_active=df_active,
+        worker_to_lead_map=_worker_to_lead,
+    )
+    st.markdown("#### Leads Wise Active Cases")
+    st.text_area(
+        "Copy-Ready Leads Wise Case Worker Counts",
+        value=leads_wise_txt,
+        height=200,
+        key="leads_wise_active_cases_txt",
+    )
 
+    safe_leads_text_json = json.dumps(leads_wise_txt)
+    components.html(
+        f"""
+        <div style="margin: 6px 0 12px 0;">
+            <button id="copy_leads_wise_cases_btn" type="button" style="
+                background: linear-gradient(135deg, #059669 0%, #047857 100%);
+                color: #ffffff;
+                border: none;
+                border-radius: 8px;
+                padding: 8px 16px;
+                font-size: 13px;
+                font-weight: 700;
+                cursor: pointer;
+                box-shadow: 0 3px 8px rgba(4, 120, 87, 0.25);
+            ">📋 Copy Leads Wise Cases</button>
+            <span id="copy_leads_wise_cases_status" style="margin-left: 10px; font-size: 13px; font-weight: 700; color: #047857;"></span>
+        </div>
+        <script>
+        (function() {{
+            const btn = document.getElementById("copy_leads_wise_cases_btn");
+            const statusEl = document.getElementById("copy_leads_wise_cases_status");
+            const txt = {safe_leads_text_json};
+            if (!btn) return;
+            btn.addEventListener("click", async function() {{
+                try {{
+                    if (navigator.clipboard && navigator.clipboard.writeText) {{
+                        await navigator.clipboard.writeText(txt);
+                    }} else {{
+                        const ta = document.createElement("textarea");
+                        ta.value = txt;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand("copy");
+                        document.body.removeChild(ta);
+                    }}
+                    if (statusEl) {{
+                        statusEl.textContent = "✅ Copied!";
+                        setTimeout(() => {{ statusEl.textContent = ""; }}, 2500);
+                    }}
+                }} catch (e) {{
+                    if (statusEl) statusEl.textContent = "⚠️ Select text above & Ctrl+C";
+                }}
+            }});
+        }})();
+        </script>
+        """,
+        height=46,
+    )
 @st.dialog("📋 Active Worker Cases", width="large")
 def admin_active_worker_cases_dialog():
     st.info(
