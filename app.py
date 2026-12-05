@@ -5467,30 +5467,29 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                 st.stop()
 
                         save_data(df_full, sheet_name=sheet_name)
-
                         if booking_status_choice == "Rescheduled" and is_booked_sheet:
-                            active_worker_pick = str(
-                                updated_values.get(login_c, df_full.at[row_idx, login_c])
-                            ).strip()
-                            orig_worker_booked = str(row_data.get(login_c, "")).strip()
-                            df_full.at[row_idx, "Case_ID"] = case_id_val
-                            df_full.at[row_idx, login_c] = orig_worker_booked
-                            df_full.at[row_idx, "Booking_Status"] = "Booked"
-                            df_full.at[row_idx, "Action_Type"] = "Booked"
-                            save_data(df_full, sheet_name=sheet_name)
+                        active_worker_pick = str(
+                            updated_values.get(login_c, df_full.at[row_idx, login_c])
+                        ).strip()
+                        orig_worker_booked = str(row_data.get(login_c, "")).strip()
+                        df_full.at[row_idx, "Case_ID"] = case_id_val
+                        df_full.at[row_idx, login_c] = orig_worker_booked
+                        df_full.at[row_idx, "Booking_Status"] = "Booked"
+                        df_full.at[row_idx, "Action_Type"] = "Booked"
+                        save_data(df_full, sheet_name=sheet_name)
 
-                            append_rescheduled_to_active_sheet(
-                                source_row=df_full.loc[row_idx].copy(),
-                                pref_loc=popup_pref_loc,
-                                pref_dates=popup_pref_dates,
-                                prior_notice=popup_prior_notice,
-                                updated_by=current_user,
-                                updated_at=current_time_str,
-                                assigned_worker=active_worker_pick,
-                            )
+                        append_rescheduled_to_active_sheet(
+                            source_row=df_full.loc[row_idx].copy(),
+                            pref_loc=popup_pref_loc,
+                            pref_dates=popup_pref_dates,
+                            prior_notice=popup_prior_notice,
+                            updated_by=current_user,
+                            updated_at=current_time_str,
+                            assigned_worker=active_worker_pick,
+                        )
 
-                        close_case_popup_state()
-                        st.rerun()
+                    close_case_popup_state()
+                    st.rerun()
                 except Exception as e:
                     st.error(f"❌ Error updating case: {e}")
 
@@ -5498,8 +5497,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 close_case_popup_state()
                 st.rerun()
 
-
-            
+                
     elif st.session_state["is_reschedule_mode"]:
         st.markdown(
             f"### 🔄 Reschedule Appointment Case (Booked ID stays: `{case_id_val}` | New ID will be created)"
