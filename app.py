@@ -6657,7 +6657,7 @@ def admin_active_worker_cases_dialog():
         """,
         height=46,
     )
-```[cite: 1]
+
 
 Deenitho `Saikumar` (mariyu migatha workers) kinda prathi case ki `Case Username - Visa Type` clear ga list avutundi[cite: 1, 6]. Inka emaina marchala?
 
