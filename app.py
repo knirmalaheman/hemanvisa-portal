@@ -4838,11 +4838,16 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                 st.rerun()
                             except Exception as e:
                                 st.error(f"❌ Error deleting case: {e}")
-                    else:
-                        if st.button(
-                            "🗑️ Request Delete",
-                            type="secondary",
-                            u@st.dialog("📋 Case Details, Edit & Appointment PDF", width="large", on_dismiss=close_case_popup_state)
+                    if st.button(
+                        "🗑️ Request Delete",
+                        type="secondary",
+                        use_container_width=True,
+                        key="btn_trigger_del_req_mode",
+                    ):
+                        st.session_state["is_delete_request_mode"] = True
+                        st.rerun()
+
+@st.dialog("📋 Case Details, Edit & Appointment PDF", width="large", on_dismiss=close_case_popup_state)
 def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_update=True):
     enable_right_cursor_navigation_in_popup()
     df_full = load_data(sheet_name=sheet_name)
