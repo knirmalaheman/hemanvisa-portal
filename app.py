@@ -6517,6 +6517,7 @@ def admin_active_worker_cases_dialog():
 
     # 1) Leads Wise Active Cases (Lead -> Worker counts)
     # 1) Leads Wise Active Cases (Lead -> Worker -> Case Username - Visa Type)
+   # 1) Leads Wise Active Cases (Lead -> Worker -> Visa Type Sorted Cases)
     _perms_data = load_permissions() if "load_permissions" in globals() else {}
     _worker_to_lead = {}
     if isinstance(_perms_data, dict):
@@ -6549,7 +6550,7 @@ def admin_active_worker_cases_dialog():
                     return l_canon
         return None
 
-    # lead -> worker -> list of "CaseUsername - VisaType"
+    # lead -> worker -> list of (u_nm, v_lbl)
     lead_worker_cases_detail = {name: {} for name in lead_names}
     unmapped_worker_cases_detail = {}
 
@@ -6561,15 +6562,23 @@ def admin_active_worker_cases_dialog():
 
         r_l = str(r_row.get(lead_col, "")).strip() if (lead_col and lead_col in df_valid.columns) else ""
         v_raw = str(r_row.get(visa_col, "")).strip() if (visa_col and visa_col in df_valid.columns) else ""
-        case_label = (
-            f"{u_nm} - {v_raw}"
-            if (v_raw and v_raw.lower() not in invalid_visa_vals)
-            else u_nm
-        )
+        v_lbl = v_raw if (v_raw and v_raw.lower() not in invalid_visa_vals) else "Unspecified"
 
         matched_l = _match_lead(w_nm, r_l)
         target_map = lead_worker_cases_detail[matched_l] if matched_l else unmapped_worker_cases_detail
-        target_map.setdefault(w_nm, []).append(case_label)
+        target_map.setdefault(w_nm, []).append((u_nm, v_lbl))
+
+    def _format_sorted_visa_cases(c_list):
+        sorted_items = sorted(
+            c_list, key=lambda pair: (pair[1].lower(), pair[0].lower())
+        )
+        out_lines = []
+        for idx_c, (u_val, v_val) in enumerate(sorted_items, start=1):
+            if v_val and v_val != "Unspecified":
+                out_lines.append(f"    {idx_c}. {u_val} - {v_val}")
+            else:
+                out_lines.append(f"    {idx_c}. {u_val}")
+        return out_lines
 
     leads_lines = []
     for l_nm in lead_names:
@@ -6584,8 +6593,7 @@ def admin_active_worker_cases_dialog():
             )
             for w_nm, c_list in sorted_w:
                 leads_lines.append(f"  {w_nm} ({len(c_list)})")
-                for idx_c, c_item in enumerate(c_list, start=1):
-                    leads_lines.append(f"    {idx_c}. {c_item}")
+                leads_lines.extend(_format_sorted_visa_cases(c_list))
         leads_lines.append("")
 
     if unmapped_worker_cases_detail:
@@ -6596,14 +6604,13 @@ def admin_active_worker_cases_dialog():
         )
         for w_nm, c_list in sorted_u:
             leads_lines.append(f"  {w_nm} ({len(c_list)})")
-            for idx_c, c_item in enumerate(c_list, start=1):
-                leads_lines.append(f"    {idx_c}. {c_item}")
+            leads_lines.extend(_format_sorted_visa_cases(c_list))
 
     leads_wise_txt = "\n".join(leads_lines).strip()
 
     st.markdown("#### Leads Wise Active Cases")
     st.text_area(
-        "Copy-Ready Leads Wise Case Workers, Case Names & Visa Types",
+        "Copy-Ready Leads Wise Case Workers, Case Names & Visa Types (Visa Type Sorted)",
         value=leads_wise_txt,
         height=300,
         key="leads_wise_active_cases_txt",
@@ -6657,6 +6664,9 @@ def admin_active_worker_cases_dialog():
         """,
         height=46,
     )
+
+
+Ee code paste chesi save cheyagane (`<script>` tarvata extra text emi paste cheyakunda), prathi worker kinda cases `Visa Type` sort lo clear ga kanipisthayi[cite: 1, 10]. Specific visa priority order (`H1B`, `H4`, `F1`, `B1B2` lanti custom order) kavala leda alphabetical sort saripotunda?
 
 
 
