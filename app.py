@@ -6516,6 +6516,7 @@ def admin_active_worker_cases_dialog():
         return
 
     # 1) Leads Wise Active Cases (Lead -> Worker counts)
+    # 1) Leads Wise Active Cases (Lead -> Worker -> Case Username - Visa Type)
     _perms_data = load_permissions() if "load_permissions" in globals() else {}
     _worker_to_lead = {}
     if isinstance(_perms_data, dict):
@@ -6548,47 +6549,63 @@ def admin_active_worker_cases_dialog():
                     return l_canon
         return None
 
-    lead_worker_counts = {name: {} for name in lead_names}
-    unmapped_worker_counts = {}
+    # lead -> worker -> list of "CaseUsername - VisaType"
+    lead_worker_cases_detail = {name: {} for name in lead_names}
+    unmapped_worker_cases_detail = {}
 
     for _, r_row in df_valid.iterrows():
         w_nm = str(r_row.get(worker_col, "")).strip()
+        u_nm = str(r_row.get(user_col, "")).strip()
+        if not u_nm or u_nm.lower() in invalid_user_vals:
+            continue
+
         r_l = str(r_row.get(lead_col, "")).strip() if (lead_col and lead_col in df_valid.columns) else ""
+        v_raw = str(r_row.get(visa_col, "")).strip() if (visa_col and visa_col in df_valid.columns) else ""
+        case_label = (
+            f"{u_nm} - {v_raw}"
+            if (v_raw and v_raw.lower() not in invalid_visa_vals)
+            else u_nm
+        )
+
         matched_l = _match_lead(w_nm, r_l)
-        if matched_l:
-            lead_worker_counts[matched_l][w_nm] = lead_worker_counts[matched_l].get(w_nm, 0) + 1
-        else:
-            unmapped_worker_counts[w_nm] = unmapped_worker_counts.get(w_nm, 0) + 1
+        target_map = lead_worker_cases_detail[matched_l] if matched_l else unmapped_worker_cases_detail
+        target_map.setdefault(w_nm, []).append(case_label)
 
     leads_lines = []
     for l_nm in lead_names:
-        w_map = lead_worker_counts.get(l_nm, {})
-        l_tot = sum(w_map.values())
+        w_map = lead_worker_cases_detail.get(l_nm, {})
+        l_tot = sum(len(v) for v in w_map.values())
         leads_lines.append(f"{l_nm} (Total: {l_tot})")
         if not w_map:
             leads_lines.append("  No active cases found.")
         else:
-            for idx_w, (w_nm, cnt_w) in enumerate(
-                sorted(w_map.items(), key=lambda kv: (-kv[1], kv[0].lower())), start=1
-            ):
-                leads_lines.append(f"  {idx_w}. {w_nm} - {cnt_w}")
+            sorted_w = sorted(
+                w_map.items(), key=lambda kv: (-len(kv[1]), kv[0].lower())
+            )
+            for w_nm, c_list in sorted_w:
+                leads_lines.append(f"  {w_nm} ({len(c_list)})")
+                for idx_c, c_item in enumerate(c_list, start=1):
+                    leads_lines.append(f"    {idx_c}. {c_item}")
         leads_lines.append("")
 
-    if unmapped_worker_counts:
-        u_tot = sum(unmapped_worker_counts.values())
+    if unmapped_worker_cases_detail:
+        u_tot = sum(len(v) for v in unmapped_worker_cases_detail.values())
         leads_lines.append(f"Other / Unassigned Lead (Total: {u_tot})")
-        for idx_u, (w_nm, cnt_u) in enumerate(
-            sorted(unmapped_worker_counts.items(), key=lambda kv: (-kv[1], kv[0].lower())), start=1
-        ):
-            leads_lines.append(f"  {idx_u}. {w_nm} - {cnt_u}")
+        sorted_u = sorted(
+            unmapped_worker_cases_detail.items(), key=lambda kv: (-len(kv[1]), kv[0].lower())
+        )
+        for w_nm, c_list in sorted_u:
+            leads_lines.append(f"  {w_nm} ({len(c_list)})")
+            for idx_c, c_item in enumerate(c_list, start=1):
+                leads_lines.append(f"    {idx_c}. {c_item}")
 
     leads_wise_txt = "\n".join(leads_lines).strip()
 
     st.markdown("#### Leads Wise Active Cases")
     st.text_area(
-        "Copy-Ready Leads Wise Case Worker Counts",
+        "Copy-Ready Leads Wise Case Workers, Case Names & Visa Types",
         value=leads_wise_txt,
-        height=200,
+        height=300,
         key="leads_wise_active_cases_txt",
     )
 
@@ -6640,6 +6657,9 @@ def admin_active_worker_cases_dialog():
         """,
         height=46,
     )
+```[cite: 1]
+
+Deenitho `Saikumar` (mariyu migatha workers) kinda prathi case ki `Case Username - Visa Type` clear ga list avutundi[cite: 1, 6]. Inka emaina marchala?
 
     st.markdown("---")
 
