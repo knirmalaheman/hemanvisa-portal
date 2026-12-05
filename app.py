@@ -6355,7 +6355,7 @@ def admin_worker_wise_report_dialog():
             )
             df_visa.index = range(1, len(df_visa) + 1)
             st.dataframe(df_visa, use_container_width=True)
-def build_leads_wise_active_cases_text(
+def build_lead_wise_active_cases_detail_text(
     df_active,
     worker_to_lead_map: dict = None,
     lead_names=("Kiran", "Shanthi"),
@@ -6363,75 +6363,106 @@ def build_leads_wise_active_cases_text(
     if df_active is None or df_active.empty:
         return "No active cases found."
 
-    df_only_active = df_active.copy()
-    df_only_active.columns = df_only_active.columns.str.strip()
+    df_work = df_active.copy()
+    df_work.columns = df_work.columns.str.strip()
 
-    worker_col = find_login_user_column(df_only_active)
+    worker_col = find_login_user_column(df_work)
+    user_col = find_display_username_column(df_work)
+    visa_col = find_visa_type_column(df_work)
     lead_col = next(
-        (c for c in df_only_active.columns if "lead" in str(c).strip().lower()),
+        (c for c in df_work.columns if "lead" in str(c).strip().lower()),
+        None,
+    )
+    status_col = next(
+        (
+            c
+            for c in df_work.columns
+            if str(c).strip().lower() in {"status", "booking_status", "case_status"}
+        ),
         None,
     )
 
-    if not worker_col or worker_col not in df_only_active.columns:
-        return "Worker column not found in Active Cases."
+    if not worker_col or worker_col not in df_work.columns or not user_col or user_col not in df_work.columns:
+        return "Required columns (Case Worker / Username) not found in Active Cases."
 
-    invalid_workers = {"", "nan", "none", "null", "not assigned", "unassigned", "-"}
+    if status_col and status_col in df_work.columns:
+        st_series = df_work[status_col].astype(str).str.strip().str.lower()
+        active_mask = st_series.isin({"", "active", "active case", "active cases"})
+        if active_mask.any():
+            df_work = df_work[active_mask].copy()
+
+    invalid_workers = {"", "nan", "none", "null", "not assigned", "unassigned", "-", "lost"}
+    invalid_users = {"", "nan", "none", "null", "-"}
+    invalid_visas = {"", "nan", "none", "null", "-"}
+
     allowed_leads = [str(x).strip() for x in lead_names if str(x).strip()]
-    allowed_lower_map = {name.lower(): name for name in allowed_leads}
-    normalized_worker_lead = {
+    allowed_lower = {name.lower(): name for name in allowed_leads}
+    norm_worker_lead = {
         str(k).strip().lower(): str(v).strip()
         for k, v in (worker_to_lead_map or {}).items()
         if str(k).strip() and str(v).strip()
     }
 
-    def _match_allowed_lead(w_name: str, row_lead_val: str):
-        for raw_val in [row_lead_val, normalized_worker_lead.get(w_name.lower(), "")]:
-            cleaned = str(raw_val or "").strip().lower()
-            if not cleaned:
+    def _resolve_lead(w_name: str, row_lead_val: str):
+        for cand in [row_lead_val, norm_worker_lead.get(w_name.lower(), "")]:
+            c_low = str(cand or "").strip().lower()
+            if not c_low:
                 continue
-            if cleaned in allowed_lower_map:
-                return allowed_lower_map[cleaned]
-            for l_low, l_canon in allowed_lower_map.items():
-                if f" {l_low} " in f" {cleaned} ":
+            if c_low in allowed_lower:
+                return allowed_lower[c_low]
+            for l_low, l_canon in allowed_lower.items():
+                if f" {l_low} " in f" {c_low} ":
                     return l_canon
         return None
 
-    # Lead -> {Worker: count}
-    lead_worker_counts = {name: {} for name in allowed_leads}
+    # lead -> worker -> list of "username - visa"
+    grouped = {l_name: {} for l_name in allowed_leads}
 
-    for _, row in df_only_active.iterrows():
-        w_name = str(row.get(worker_col, "") or "").strip()
-        if w_name.lower() in invalid_workers:
+    for _, r_row in df_work.iterrows():
+        w_name = str(r_row.get(worker_col, "") or "").strip()
+        u_name = str(r_row.get(user_col, "") or "").strip()
+        if w_name.lower() in invalid_workers or u_name.lower() in invalid_users:
             continue
 
-        r_lead = str(row.get(lead_col, "") or "").strip() if lead_col else ""
-        matched_lead = _match_allowed_lead(w_name, r_lead)
+        r_lead = str(r_row.get(lead_col, "") or "").strip() if (lead_col and lead_col in df_work.columns) else ""
+        matched_lead = _resolve_lead(w_name, r_lead)
         if not matched_lead:
             continue
 
-        lead_worker_counts[matched_lead][w_name] = (
-            lead_worker_counts[matched_lead].get(w_name, 0) + 1
+        v_val = (
+            str(r_row.get(visa_col, "") or "").strip()
+            if (visa_col and visa_col in df_work.columns)
+            else ""
         )
+        entry_txt = (
+            f"{u_name} - {v_val}"
+            if (v_val and v_val.lower() not in invalid_visas)
+            else u_name
+        )
+        grouped[matched_lead].setdefault(w_name, []).append(entry_txt)
 
-    lines = []
+    blocks = []
     for l_name in allowed_leads:
-        w_counts = lead_worker_counts.get(l_name, {})
-        lead_total = sum(w_counts.values())
-        lines.append(f"{l_name} (Total: {lead_total})")
-        if not w_counts:
-            lines.append("No active cases found.")
-            lines.append("")
+        w_map = grouped.get(l_name, {})
+        lead_total = sum(len(v) for v in w_map.values())
+        lines = [f"{l_name} ({lead_total})"]
+
+        if not w_map:
+            lines.append("  No active cases found.")
+            blocks.append("\n".join(lines))
             continue
 
-        # Ekkuva cases unna worker mundu (Highest to Lowest)
         sorted_workers = sorted(
-            w_counts.items(), key=lambda x: (-x[1], x[0].lower())
+            w_map.items(), key=lambda kv: (-len(kv[1]), kv[0].lower())
         )
-        for idx, (w_name, cnt) in enumerate(sorted_workers, start=1):
-            lines.append(f"{idx}. {w_name} - {cnt}")
-        lines.append("")
+        for w_name, items in sorted_workers:
+            lines.append(f"  {w_name} ({len(items)})")
+            for idx, item_str in enumerate(items, start=1):
+                lines.append(f"    {idx}. {item_str}")
 
-    return "\n".join(lines).strip()
+        blocks.append("\n".join(lines))
+
+    return "\n\n".join(blocks).strip()
 @st.dialog("📋 Active Worker Cases", width="large")
 def admin_active_worker_cases_dialog():
     st.info(
