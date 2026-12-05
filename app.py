@@ -5498,7 +5498,6 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 close_case_popup_state()
                 st.rerun()
 
-
     elif st.session_state["is_delete_request_mode"]:
         st.markdown("### 🗑️ Request Delete Case")
         with st.form(f"delete_reason_form_{row_idx}"):
