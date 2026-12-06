@@ -2177,6 +2177,7 @@ def _aggregate_df_by_unique_worker_for_image(df_src):
 def build_all_days_login_logout_df(attendance_data):
     """One row per Worker + Date:
     S.No | Worker | Date | First Login Time | Last Login Time | Last Logout Time | Duration | Status
+    First Login = earliest login of that day, Last Login = latest login of that day.
     """
     cols = [
         "S.No", "Worker", "Date", "First Login Time", "Last Login Time",
@@ -2186,9 +2187,16 @@ def build_all_days_login_logout_df(attendance_data):
         return pd.DataFrame(columns=cols)
 
     now_ist_str = get_ist_now().strftime("%I:%M:%S %p")
+
+    def _tod_secs(t_str, fallback):
+        t_obj = _parse_time_12_or_24(t_str)
+        if t_obj:
+            return t_obj.hour * 3600 + t_obj.minute * 60 + t_obj.second
+        return fallback
+
     groups = {}
-    for row in attendance_data:
-        w = str(row.get("Worker", "")).strip() or "Unknown"
+    for seq, row in enumerate(attendance_data):
+        w = " ".join(str(row.get("Worker", "")).split()) or "Unknown"
         d_raw = str(row.get("Date", "")).strip()
         d = _normalize_date_ist(d_raw) or d_raw or "Unknown"
         l_t = format_unified_time(row.get("Login_Time", "-"))
@@ -2213,42 +2221,48 @@ def build_all_days_login_logout_df(attendance_data):
         )
 
         g = groups.setdefault(
-            (w, d),
-            {
-                "first_login": None,
-                "last_login": None,
-                "last_logout": None,
-                "active_now": False,
-                "sec": 0,
-                "status": st_val,
-            },
+            (w.lower(), d),
+            {"worker": w, "date": d, "sessions": [], "sec": 0},
         )
-        if l_t != "-":
-            if g["first_login"] is None:
-                g["first_login"] = l_t
-            g["last_login"] = l_t
-        if lo_t != "-":
-            g["last_logout"] = lo_t
-            g["active_now"] = False
-        elif is_act:
-            g["active_now"] = True
+        g["sessions"].append({
+            "seq": seq,
+            "login": l_t,
+            "login_key": _tod_secs(l_t, seq) if l_t != "-" else None,
+            "logout": lo_t,
+            "logout_key": _tod_secs(lo_t, seq) if lo_t != "-" else None,
+            "active": is_act,
+            "status": st_val,
+        })
         g["sec"] += sec
-        g["status"] = st_val
 
     recs = []
-    for (w, d), g in groups.items():
-        if g["active_now"]:
-            last_out = f"Till {now_ist_str} (IST)"
+    for _, g in groups.items():
+        sess = g["sessions"]
+        with_login = [x for x in sess if x["login_key"] is not None]
+        if with_login:
+            first_s = min(with_login, key=lambda x: (x["login_key"], x["seq"]))
+            last_s = max(with_login, key=lambda x: (x["login_key"], x["seq"]))
+            first_login, last_login = first_s["login"], last_s["login"]
         else:
-            last_out = g["last_logout"] or "-"
+            last_s = sess[-1]
+            first_login = last_login = "-"
+
+        with_logout = [x for x in sess if x["logout_key"] is not None]
+        if last_s["active"]:
+            last_out = f"Till {now_ist_str} (IST)"
+        elif with_logout:
+            last_out = max(with_logout, key=lambda x: (x["logout_key"], x["seq"]))["logout"]
+        else:
+            last_out = "-"
+
         recs.append({
-            "Worker": w,
-            "Date": d,
-            "First Login Time": g["first_login"] or "-",
-            "Last Login Time": g["last_login"] or "-",
+            "Worker": g["worker"],
+            "Date": g["date"],
+            "First Login Time": first_login,
+            "Last Login Time": last_login,
             "Last Logout Time": last_out,
             "Duration": _format_seconds_hhmm(g["sec"]),
-            "Status": g["status"],
+            "Status": last_s["status"],
         })
 
     recs.sort(key=lambda r: r["Worker"].lower())
