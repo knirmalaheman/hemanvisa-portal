@@ -3008,6 +3008,79 @@ def search_username_ds160_password_worker(df, query_text):
     return mask
 
 
+_EMPTY_LEAD_VALUES = {"", "nan", "none", "null", "-", "not assigned", "unassigned"}
+
+
+def _find_lead_col(df):
+    for c in df.columns:
+        if "lead" in str(c).strip().lower():
+            return c
+    return None
+
+
+def _build_lead_lookup(all_sheets):
+    """Case_ID / Case-username -> Lead, learned from every sheet that has a Lead column."""
+    by_id, by_user = {}, {}
+    for s_name, d in (all_sheets or {}).items():
+        if str(s_name).strip() in SYSTEM_SHEETS or d is None or d.empty:
+            continue
+        lc = _find_lead_col(d)
+        if not lc:
+            continue
+        leads = d[lc].astype(str).str.strip().tolist()
+        if "Case_ID" in d.columns:
+            for k, v in zip(d["Case_ID"].astype(str).str.strip().tolist(), leads):
+                if k and v.lower() not in _EMPTY_LEAD_VALUES:
+                    by_id.setdefault(k, v)
+        try:
+            uc = find_display_username_column(d)
+        except Exception:
+            uc = None
+        if uc and uc in d.columns:
+            for k, v in zip(d[uc].astype(str).str.strip().str.lower().tolist(), leads):
+                if k and v.lower() not in _EMPTY_LEAD_VALUES:
+                    by_user.setdefault(k, v)
+    return by_id, by_user
+
+
+def _lead_series_for(df, all_sheets=None):
+    """Lead per row (positional). Uses the sheet's own Lead column; blanks / missing column
+    are filled from other sheets by Case_ID, then by case username."""
+    work = df.reset_index(drop=True)
+    lc = _find_lead_col(work)
+    if lc:
+        base = work[lc].astype(str).str.strip()
+    else:
+        base = pd.Series([""] * len(work), dtype=str)
+    need = base.str.lower().isin(_EMPTY_LEAD_VALUES)
+    if need.any():
+        if all_sheets is None:
+            all_sheets = load_all_sheets_cached(_get_file_mtime())
+        by_id, by_user = _build_lead_lookup(all_sheets)
+        fill = pd.Series([""] * len(work), dtype=str)
+        if by_id and "Case_ID" in work.columns:
+            fill = work["Case_ID"].astype(str).str.strip().map(by_id).fillna("")
+        if by_user:
+            try:
+                uc = find_display_username_column(work)
+            except Exception:
+                uc = None
+            if uc and uc in work.columns:
+                u_fill = work[uc].astype(str).str.strip().str.lower().map(by_user).fillna("")
+                fill = fill.where(fill != "", u_fill)
+        base = base.where(~need, fill)
+    return base
+
+
+def apply_lead_filter(df, lead_name, all_sheets=None):
+    """Single lead filter used everywhere (works even on sheets without a Lead column)."""
+    if df is None or df.empty or not lead_name or str(lead_name).strip() == "All":
+        return df
+    series = _lead_series_for(df, all_sheets)
+    mask = series.str.lower().str.contains(str(lead_name).strip().lower(), na=False, regex=False)
+    return df[mask.to_numpy()]
+
+
 def search_across_all_sheets_by_fields(query_text, lead_filter="All"):
     if not query_text:
         return pd.DataFrame()
@@ -3019,19 +3092,7 @@ def search_across_all_sheets_by_fields(query_text, lead_filter="All"):
         if df_s is None or df_s.empty:
             continue
         df_curr = reorder_dataframe_columns(df_s.copy())
-        if lead_filter and lead_filter != "All":
-            login_c_s = find_login_user_column(df_curr)
-            lead_col_s = next(
-                (c for c in df_curr.columns if "lead" in c.strip().lower()), login_c_s
-            )
-            if lead_col_s in df_curr.columns:
-                df_curr = df_curr[
-                    df_curr[lead_col_s]
-                    .astype(str)
-                    .str.strip()
-                    .str.lower()
-                    .str.contains(lead_filter.lower(), na=False)
-                ]
+        df_curr = apply_lead_filter(df_curr, lead_filter, all_sheets)
         if df_curr.empty:
             continue
         m = search_username_ds160_password_worker(df_curr, query_text)
@@ -4261,6 +4322,262 @@ st.markdown("""
 
     [data-testid="stVerticalBlock"] { gap: 0.35rem !important; }
     hr { margin-top: 0.75rem !important; margin-bottom: 0.75rem !important; }
+
+
+    /* =====================================================================
+       HEMANVISA PRO THEME  (override layer - visual only, no logic changes)
+       ===================================================================== */
+    :root {
+        --hv-bg: #f4f6fa;
+        --hv-surface: #ffffff;
+        --hv-border: #e3e8ef;
+        --hv-border-strong: #cfd7e3;
+        --hv-text: #0f172a;
+        --hv-muted: #64748b;
+        --hv-primary: #2f5bea;
+        --hv-primary-dark: #2448c4;
+        --hv-primary-soft: #eaf0ff;
+        --hv-success: #0f9d76;
+        --hv-danger: #d92d3f;
+        --hv-radius: 12px;
+        --hv-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+        --hv-shadow-md: 0 4px 14px rgba(15, 23, 42, 0.07);
+    }
+
+    .stApp {
+        background: var(--hv-bg) !important;
+        background-image: none !important;
+    }
+    .block-container { padding-bottom: 3rem !important; }
+    ::-webkit-scrollbar { width: 9px; height: 9px; }
+    ::-webkit-scrollbar-thumb { background: #c5cedb; border-radius: 8px; }
+    ::-webkit-scrollbar-thumb:hover { background: #a3afc1; }
+
+    /* ---------- Command bars (worker + admin) : clean white cards ---------- */
+    .sticky-control-panel {
+        background: rgba(244, 246, 250, 0.92) !important;
+        border-bottom: 1px solid var(--hv-border) !important;
+        padding: 10px 0 8px 0 !important;
+    }
+    .worker-hero-banner, .workspace-header-bar {
+        background: var(--hv-surface) !important;
+        color: var(--hv-text) !important;
+        border: 1px solid var(--hv-border) !important;
+        border-left: 4px solid var(--hv-primary) !important;
+        border-radius: var(--hv-radius) !important;
+        box-shadow: var(--hv-shadow-md) !important;
+        padding: 12px 20px !important;
+        min-height: 54px;
+    }
+    .worker-hero-title, .ws-main-title {
+        color: var(--hv-text) !important;
+        font-size: 16px !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.2px;
+    }
+    .ws-sub-caption { color: var(--hv-muted) !important; }
+    .ws-crown-badge {
+        background: var(--hv-primary-soft) !important;
+        border: 1px solid #cddafc !important;
+    }
+    .worker-pill-gold, .worker-pill-cyan, .workspace-sheet-pill, .ws-live-dot {
+        border-radius: 999px !important;
+        padding: 5px 13px !important;
+        font-size: 12px !important;
+        font-weight: 700 !important;
+    }
+    .worker-pill-gold   { background: #fff6e0 !important; border: 1px solid #f6dc9b !important; color: #8a5a00 !important; }
+    .worker-pill-cyan   { background: var(--hv-primary-soft) !important; border: 1px solid #cddafc !important; color: var(--hv-primary-dark) !important; }
+    .workspace-sheet-pill { background: var(--hv-primary-soft) !important; border: 1px solid #cddafc !important; color: var(--hv-primary-dark) !important; }
+    .ws-live-dot        { background: #e6f7f1 !important; border: 1px solid #b8e8d6 !important; color: #0b7a5a !important; }
+
+    /* ---------- Refresh / Logout ---------- */
+    div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-surface) !important;
+        color: var(--hv-text) !important;
+        border: 1px solid var(--hv-border-strong) !important;
+        border-radius: var(--hv-radius) !important;
+        min-height: 54px !important;
+        font-weight: 700 !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button:hover {
+        background: var(--hv-primary-soft) !important;
+        border-color: var(--hv-primary) !important;
+        color: var(--hv-primary-dark) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button {
+        background: #fff5f5 !important;
+        color: var(--hv-danger) !important;
+        border: 1px solid #f5c2c7 !important;
+        border-radius: var(--hv-radius) !important;
+        min-height: 54px !important;
+        font-weight: 700 !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button:hover {
+        background: var(--hv-danger) !important;
+        color: #ffffff !important;
+        border-color: var(--hv-danger) !important;
+    }
+
+    /* ---------- Generic buttons ---------- */
+    .stButton > button, [data-testid="stDownloadButton"] > button, [data-testid="stFormSubmitButton"] > button {
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.1px;
+        transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, color .15s ease !important;
+    }
+    .stButton > button:hover, [data-testid="stDownloadButton"] > button:hover {
+        transform: none !important;
+        box-shadow: var(--hv-shadow-md) !important;
+    }
+    .stButton > button:active { transform: scale(0.99) !important; }
+    .stButton > button:focus-visible { outline: 3px solid rgba(47, 91, 234, 0.28) !important; outline-offset: 1px; }
+
+    /* ---------- Colour-coded action buttons: refined palette ---------- */
+    div[data-testid="stElementContainer"]:has(.admin-btn-0) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-primary) !important; border: 1px solid var(--hv-primary-dark) !important;
+        color: #fff !important; box-shadow: 0 2px 8px rgba(47, 91, 234, 0.25) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-1) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-success) !important; border: 1px solid #0b7a5a !important;
+        color: #fff !important; box-shadow: 0 2px 8px rgba(15, 157, 118, 0.25) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-2) + div[data-testid="stElementContainer"] button {
+        background: #e08a00 !important; border: 1px solid #b86f00 !important; color: #fff !important;
+        box-shadow: 0 2px 8px rgba(224, 138, 0, 0.25) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-3) + div[data-testid="stElementContainer"] button {
+        background: #5b4bdb !important; border: 1px solid #4738b8 !important; color: #fff !important;
+        box-shadow: 0 2px 8px rgba(91, 75, 219, 0.25) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-4) + div[data-testid="stElementContainer"] button {
+        background: #c2306b !important; border: 1px solid #9e2457 !important; color: #fff !important;
+        box-shadow: 0 2px 8px rgba(194, 48, 107, 0.22) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-5) + div[data-testid="stElementContainer"] button {
+        background: #0e8f8a !important; border: 1px solid #0a706c !important; color: #fff !important;
+        box-shadow: 0 2px 8px rgba(14, 143, 138, 0.22) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-6) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-surface) !important; border: 1px solid var(--hv-border-strong) !important;
+        color: #334155 !important; font-weight: 600 !important; box-shadow: var(--hv-shadow-sm) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-6) + div[data-testid="stElementContainer"] button:hover {
+        background: var(--hv-primary-soft) !important; border-color: var(--hv-primary) !important;
+        color: var(--hv-primary-dark) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-7) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-danger) !important; border: 1px solid #b3202f !important; color: #fff !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-0, .admin-btn-1, .admin-btn-2, .admin-btn-3, .admin-btn-4, .admin-btn-5, .admin-btn-7) + div[data-testid="stElementContainer"] button:hover {
+        filter: brightness(1.07);
+    }
+
+    /* ---------- Section banners: light header strip ---------- */
+    .section-banner {
+        background: var(--hv-surface) !important;
+        border: 1px solid var(--hv-border) !important;
+        border-left: 4px solid var(--hv-primary) !important;
+        color: var(--hv-text) !important;
+        border-radius: 10px !important;
+        padding: 11px 18px !important;
+        margin: 10px 0 8px 0 !important;
+        font-size: 14.5px !important;
+        font-weight: 700 !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+    }
+    .action-group-title {
+        color: var(--hv-muted) !important;
+        font-size: 11px !important;
+        letter-spacing: 1.1px !important;
+        border-bottom: 1px solid var(--hv-border) !important;
+        margin: 16px 0 8px 2px !important;
+    }
+
+    /* ---------- KPI cards ---------- */
+    .kpi-card {
+        background: var(--hv-surface) !important;
+        border: 1px solid var(--hv-border) !important;
+        border-top: 3px solid var(--hv-primary) !important;
+        border-radius: var(--hv-radius) !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+    }
+    .kpi-card:hover { transform: translateY(-1px) !important; box-shadow: var(--hv-shadow-md) !important; border-color: var(--hv-border-strong) !important; }
+    .kpi-card.gold   { border-top-color: #e08a00 !important; background: var(--hv-surface) !important; }
+    .kpi-card.green  { border-top-color: var(--hv-success) !important; background: var(--hv-surface) !important; }
+    .kpi-card.purple { border-top-color: #5b4bdb !important; background: var(--hv-surface) !important; }
+    .kpi-card.teal   { border-top-color: #0e8f8a !important; background: var(--hv-surface) !important; }
+    .kpi-card.rose   { border-top-color: #c2306b !important; background: var(--hv-surface) !important; }
+    .kpi-title { color: var(--hv-muted) !important; font-weight: 700 !important; }
+    .kpi-value { color: var(--hv-text) !important; font-weight: 800 !important; }
+
+    /* ---------- Admin notice: full message visible (wraps, no scrolling) ---------- */
+    .notice-ticker {
+        display: flex; align-items: stretch;
+        min-height: 46px; overflow: hidden;
+        background: #fffaf0; border: 1px solid #f6dc9b; border-radius: 10px;
+        margin: 4px 0 12px 0; box-shadow: var(--hv-shadow-sm);
+    }
+    .notice-label {
+        flex: 0 0 auto; display: flex; align-items: center;
+        padding: 0 16px; background: #f59e0b; color: #fff;
+        font-size: 11.5px; font-weight: 800; letter-spacing: 0.8px;
+    }
+    .notice-track {
+        flex: 1 1 auto; padding: 11px 16px;
+        white-space: pre-line; overflow-wrap: anywhere; word-break: break-word;
+        color: #7a4b00; font-weight: 600; font-size: 14px; line-height: 1.55;
+    }
+    .notice-track > span { display: block; padding: 0 !important; animation: none !important; line-height: inherit !important; }
+
+    /* ---------- Case tables ---------- */
+    div:has(> table thead tr[style*="sticky"]) {
+        border: 1px solid var(--hv-border) !important;
+        border-radius: var(--hv-radius) !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+        background: var(--hv-surface);
+    }
+    table:has(thead tr[style*="sticky"]) { font-family: 'Inter', sans-serif !important; font-size: 13px !important; }
+    table:has(thead tr[style*="sticky"]) thead tr { background: #eef2f8 !important; color: #334155 !important; }
+    table:has(thead tr[style*="sticky"]) th {
+        background: #eef2f8 !important; color: #475569 !important;
+        border: none !important; border-bottom: 2px solid var(--hv-border-strong) !important;
+        font-size: 11.5px !important; font-weight: 800 !important;
+        text-transform: uppercase; letter-spacing: 0.5px; padding: 12px 12px !important;
+    }
+    table:has(thead tr[style*="sticky"]) td {
+        border: none !important; border-bottom: 1px solid #edf1f6 !important;
+        padding: 10px 12px !important; color: #1e293b;
+    }
+    table:has(thead tr[style*="sticky"]) tbody tr:hover td { background: #f3f6fd !important; }
+    .username-hyperlink { color: var(--hv-primary) !important; font-weight: 700 !important; text-decoration: none !important; }
+    .username-hyperlink:hover { color: var(--hv-primary-dark) !important; text-decoration: underline !important; }
+
+    /* ---------- Inputs ---------- */
+    div[data-baseweb="input"], div[data-baseweb="textarea"], div[data-baseweb="select"] > div {
+        border-radius: 10px !important;
+        border-color: var(--hv-border-strong) !important;
+        background: var(--hv-surface) !important;
+    }
+    div[data-baseweb="input"]:focus-within, div[data-baseweb="textarea"]:focus-within, div[data-baseweb="select"] > div:focus-within {
+        border-color: var(--hv-primary) !important;
+        box-shadow: 0 0 0 3px rgba(47, 91, 234, 0.16) !important;
+    }
+    label[data-testid="stWidgetLabel"] p { font-weight: 600 !important; color: #334155 !important; font-size: 13px !important; }
+
+    /* ---------- Dialogs / cards / alerts ---------- */
+    div[data-testid="stDialog"] div[role="dialog"] {
+        border-radius: 16px !important;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28) !important;
+        border: 1px solid var(--hv-border) !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] { border-radius: var(--hv-radius) !important; border-color: var(--hv-border) !important; }
+    div[data-testid="stExpander"] { border-radius: var(--hv-radius) !important; border-color: var(--hv-border) !important; box-shadow: var(--hv-shadow-sm) !important; }
+    div[data-testid="stAlert"] { border-radius: 10px !important; }
+    div[data-testid="stRadio"] > div[role="radiogroup"] { border-color: var(--hv-border) !important; box-shadow: var(--hv-shadow-sm); }
+    div[data-testid="stRadio"] > div[role="radiogroup"] label:has(input:checked) { background: var(--hv-primary) !important; }
 
     /* Mobile App & Tablet Responsive Breakpoints */
     @media screen and (max-width: 900px) {
@@ -5630,14 +5947,7 @@ def admin_kpi_cases_dialog(sheet_name, filter_mode, lead_filter="All"):
         (c for c in df_s.columns if "lead" in c.strip().lower()), login_c
     )
 
-    if lead_filter and lead_filter != "All" and lead_col in df_s.columns:
-        df_s = df_s[
-            df_s[lead_col]
-            .astype(str)
-            .str.strip()
-            .str.lower()
-            .str.contains(lead_filter.lower(), na=False)
-        ]
+    df_s = apply_lead_filter(df_s, lead_filter)
 
     if filter_mode == "today_updated":
         st.info(
@@ -7814,6 +8124,173 @@ def search_data_dialog(current_user=None, allow_edit=True):
                 allow_edit=allow_edit,
                 restrict_edit_to_user=None,
             )
+@st.dialog("👥 My Leads Wise Active Cases", width="large")
+def worker_leads_wise_cases_dialog(worker_name=None):
+    w_clean = str(worker_name or "").strip()
+    st.info(
+        f"💡 **Active Cases** sheet nunchi **{w_clean}** ki sambandhinchina cases ni Lead-wise (Kiran / Shanthi) group chesi, "
+        "Visa Type sorted ga chupistundi."
+    )
+
+    sheets_all = get_sheet_names()
+    target_sheet_name = next(
+        (s for s in sheets_all if str(s).strip().lower() == "active cases"),
+        "Active Cases",
+    )
+    df_active = load_data(sheet_name=target_sheet_name)
+    if df_active is None or df_active.empty:
+        st.warning(f"'{target_sheet_name}' sheet lo data emi ledhu.")
+        return
+
+    df_work = df_active.copy()
+    df_work.columns = df_work.columns.str.strip()
+
+    worker_col = find_login_user_column(df_work)
+    user_col = find_display_username_column(df_work)
+    visa_col = find_visa_type_column(df_work)
+    lead_col = next(
+        (c for c in df_work.columns if "lead" in str(c).strip().lower()),
+        None,
+    )
+    if worker_col not in df_work.columns or user_col not in df_work.columns:
+        st.warning(f"'{target_sheet_name}' sheet lo Case Worker / Username columns dorakaledhu.")
+        return
+
+    df_work[worker_col] = df_work[worker_col].astype(str).str.strip()
+    df_work[user_col] = df_work[user_col].astype(str).str.strip()
+
+    invalid_user_vals = {"", "nan", "none", "null", "-"}
+    invalid_visa_vals = {"", "nan", "none", "null", "-"}
+
+    df_mine = df_work[
+        (df_work[worker_col].str.lower() == w_clean.lower())
+        & (~df_work[user_col].str.lower().isin(invalid_user_vals))
+    ].copy()
+
+    if not df_mine.empty:
+        w_clean = str(df_mine[worker_col].iloc[0]).strip()  # sheet lo unna exact peru
+    lead_names = ("Kiran", "Shanthi")
+    allowed_lower = {n.lower(): n for n in lead_names}
+
+    # Lead column lo blank unte, permissions lo unna worker->lead mapping vaadatam
+    _perms = load_permissions() if "load_permissions" in globals() else {}
+    _w_lead_fallback = ""
+    if isinstance(_perms, dict):
+        for _k, _cfg in _perms.items():
+            if str(_k).strip().lower() == w_clean.lower() and isinstance(_cfg, dict):
+                _w_lead_fallback = str(
+                    _cfg.get("lead") or _cfg.get("team_lead") or _cfg.get("assigned_lead") or ""
+                ).strip()
+
+    def _match_lead(row_l_val):
+        for cand in [row_l_val, _w_lead_fallback]:
+            c_low = str(cand or "").strip().lower()
+            if not c_low:
+                continue
+            for l_low, l_canon in allowed_lower.items():
+                if l_low in c_low:
+                    return l_canon
+        return None
+
+    lead_cases = {n: [] for n in lead_names}
+    other_cases = []
+    for _, r_row in df_mine.iterrows():
+        u_nm = str(r_row.get(user_col, "")).strip()
+        r_l = str(r_row.get(lead_col, "")).strip() if lead_col else ""
+        v_raw = str(r_row.get(visa_col, "")).strip() if (visa_col and visa_col in df_mine.columns) else ""
+        v_lbl = v_raw if (v_raw and v_raw.lower() not in invalid_visa_vals) else "Unspecified"
+        m_l = _match_lead(r_l)
+        (lead_cases[m_l] if m_l else other_cases).append((u_nm, v_lbl))
+
+    def _fmt(c_list):
+        out = []
+        for i_c, (u_val, v_val) in enumerate(
+            sorted(c_list, key=lambda p: (p[1].lower(), p[0].lower())), start=1
+        ):
+            out.append(f"    {i_c}. {u_val} - {v_val}" if v_val != "Unspecified" else f"    {i_c}. {u_val}")
+        return out
+
+    lines = []
+    grand_total = len(df_mine)
+    for l_nm in lead_names:
+        c_list = lead_cases[l_nm]
+        lines.append(f"{l_nm} (Total: {len(c_list)})")
+        if not c_list:
+            lines.append("  No active cases found.")
+        else:
+            lines.append(f"  {w_clean} ({len(c_list)})")
+            lines.extend(_fmt(c_list))
+        lines.append("")
+    if other_cases:
+        lines.append(f"Other / Unassigned Lead (Total: {len(other_cases)})")
+        lines.append(f"  {w_clean} ({len(other_cases)})")
+        lines.extend(_fmt(other_cases))
+    leads_txt = "\n".join(lines).strip()
+
+    summary_bits = [f"**{n}:** {len(lead_cases[n])}" for n in lead_names]
+    if other_cases:
+        summary_bits.append(f"**Other:** {len(other_cases)}")
+    st.markdown(
+        f"**👷 Case Worker:** `{w_clean}` &nbsp;|&nbsp; **📊 Total Active Cases:** `{grand_total}` &nbsp;|&nbsp; "
+        + " &nbsp;|&nbsp; ".join(summary_bits)
+    )
+
+    if grand_total == 0:
+        st.info(f"'{target_sheet_name}' sheet lo {w_clean} ki assign ayina cases levu.")
+        return
+
+    st.markdown("#### My Leads Wise Active Cases")
+    st.text_area(
+        "Copy-Ready Leads Wise Cases, Case Names & Visa Types (Visa Type Sorted)",
+        value=leads_txt,
+        height=320,
+        key=f"worker_leads_wise_txt_{w_clean}",
+    )
+    safe_json = json.dumps(leads_txt)
+    components.html(
+        f"""
+        <div style="margin: 4px 0 14px 0;">
+            <button id="copy_my_leads_btn" type="button" style="
+                background: linear-gradient(135deg, #059669 0%, #047857 100%);
+                color: #ffffff; border: none; border-radius: 8px;
+                padding: 8px 16px; font-size: 13px; font-weight: 700; cursor: pointer;
+                box-shadow: 0 3px 8px rgba(4, 120, 87, 0.25);
+            ">📋 Copy My Leads Wise Cases</button>
+            <span id="copy_my_leads_status" style="margin-left: 10px; font-size: 13px; font-weight: 700; color: #047857;"></span>
+        </div>
+        <script>
+        (function() {{
+            const btn = document.getElementById("copy_my_leads_btn");
+            const statusEl = document.getElementById("copy_my_leads_status");
+            const txt = {safe_json};
+            if (!btn) return;
+            btn.addEventListener("click", async function() {{
+                try {{
+                    if (navigator.clipboard && navigator.clipboard.writeText) {{
+                        await navigator.clipboard.writeText(txt);
+                    }} else {{
+                        const ta = document.createElement("textarea");
+                        ta.value = txt;
+                        document.body.appendChild(ta);
+                        ta.select();
+                        document.execCommand("copy");
+                        document.body.removeChild(ta);
+                    }}
+                    if (statusEl) {{
+                        statusEl.textContent = "✅ Copied!";
+                        setTimeout(() => {{ statusEl.textContent = ""; }}, 2500);
+                    }}
+                }} catch (e) {{
+                    if (statusEl) statusEl.textContent = "⚠️ Select text above & Ctrl+C";
+                }}
+            }});
+        }})();
+        </script>
+        """,
+        height=46,
+    )
+
+
 @st.dialog("📊 Active Cases — Worker & Visa Type Table", width="large")
 def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None, visa_col_name=None):
     sheets_all = get_sheet_names()
@@ -9433,21 +9910,9 @@ elif st.session_state["role"] == "admin":
                 else:
                     st.info(f"'{selected_sys_s}' sheet currently has no rows.")
 
-        if (
-            st.session_state["admin_selected_lead"] != "All"
-            and not df_d_base.empty
-            and lead_col_d in df_d_base.columns
-        ):
-            sel_l = st.session_state["admin_selected_lead"].lower()
-            df_dash = df_d_base[
-                df_d_base[lead_col_d]
-                .astype(str)
-                .str.strip()
-                .str.lower()
-                .str.contains(sel_l, na=False)
-            ]
-        else:
-            df_dash = df_d_base
+        df_dash = apply_lead_filter(
+            df_d_base, st.session_state["admin_selected_lead"], all_sheets_map
+        )
 
         if dash_search_query != "":
             all_matched = search_across_all_sheets_by_fields(
@@ -9905,19 +10370,9 @@ elif st.session_state["role"] == "admin":
         if "__orig_idx__" not in display_df.columns:
             display_df["__orig_idx__"] = display_df.index
 
-        if (
-            st.session_state["records_selected_lead"] != "All"
-            and not display_df.empty
-            and lead_col_r in display_df.columns
-        ):
-            sel_l_r = st.session_state["records_selected_lead"].lower()
-            display_df = display_df[
-                display_df[lead_col_r]
-                .astype(str)
-                .str.strip()
-                .str.lower()
-                .str.contains(sel_l_r, na=False)
-            ]
+        display_df = apply_lead_filter(
+            display_df, st.session_state["records_selected_lead"]
+        )
 
         if admin_search != "":
             display_df = display_df[
@@ -10035,7 +10490,7 @@ else:
     notice_msg = get_admin_notice()
     if notice_msg:
         st.markdown(
-            f'<div class="marquee-container"><marquee behavior="scroll" direction="left" scrollamount="6">📢 ADMIN NOTICE: {notice_msg}</marquee></div>',
+            f'<div class="notice-ticker"><span class="notice-label">📢 NOTICE</span><div class="notice-track"><span>{__import__("html").escape(str(notice_msg))}</span></div></div>',
             unsafe_allow_html=True,
         )
 
@@ -10044,7 +10499,7 @@ else:
         st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
 
     msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
-    w_c1, w_c2, w_c3, w_c4, w_c5, w_c6 = st.columns([1.15, 1.15, 1.2, 1.2, 1.15, 1.25], gap="small")
+    w_c1, w_c2, w_c3, w_c4, w_c5, w_c6, w_c7 = st.columns([1.1, 1.1, 1.15, 1.15, 1.1, 1.2, 1.2], gap="small")
     with w_c1:
         if can_add:
             st.markdown(
@@ -10154,6 +10609,18 @@ else:
                 visa_col_name=vc_tmp,
             )
 
+    with w_c7:
+        st.markdown(
+            '<span class="admin-btn-1" style="display:none;"></span>',
+            unsafe_allow_html=True,
+        )
+        if st.button(
+            "👥 My Leads Cases",
+            key="w_btn_my_leads_cases",
+            use_container_width=True,
+        ):
+            worker_leads_wise_cases_dialog(worker_name=current_user)
+
     w_visible_sheets = [s for s in sheets if str(s).strip() not in SYSTEM_SHEETS]
     if w_visible_sheets:
         st.markdown(
@@ -10234,7 +10701,8 @@ else:
 
     if worker_all_sheets_search_q != "":
         all_sheets_found = search_across_all_sheets_by_fields(
-            worker_all_sheets_search_q
+            worker_all_sheets_search_q,
+            lead_filter=st.session_state["worker_selected_lead"],
         )
         st.markdown(
             f"<div class='section-banner'>🔎 Search Results Across All Sheets ({len(all_sheets_found)} found) — Sheet Name First</div>",
@@ -10250,19 +10718,9 @@ else:
             restrict_edit_to_user=None,
         )
 
-    if (
-        st.session_state["worker_selected_lead"] != "All"
-        and not user_rows_w.empty
-        and lead_col_w in user_rows_w.columns
-    ):
-        sel_lw = st.session_state["worker_selected_lead"].lower()
-        user_rows_w = user_rows_w[
-            user_rows_w[lead_col_w]
-            .astype(str)
-            .str.strip()
-            .str.lower()
-            .str.contains(sel_lw, na=False)
-        ]
+    user_rows_w = apply_lead_filter(
+        user_rows_w, st.session_state["worker_selected_lead"], all_sheets_map_w
+    )
 
     if "worker_selected_visa_filter" not in st.session_state:
         st.session_state["worker_selected_visa_filter"] = "All"
