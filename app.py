@@ -3090,7 +3090,44 @@ def find_visa_type_column(df):
         if any(term in c.lower() for term in ["visa", "category", "type", "service"]):
             return c
     return None
+def filter_df_by_lead_name(df_src, selected_lead):
+    if (
+        df_src is None
+        or df_src.empty
+        or not selected_lead
+        or str(selected_lead).strip().lower() == "all"
+    ):
+        return df_src.copy() if df_src is not None else pd.DataFrame()
 
+    df_f = df_src.copy()
+    lead_low = str(selected_lead).strip().lower()
+    login_c = find_login_user_column(df_f)
+    lead_c = next(
+        (c for c in df_f.columns if "lead" in str(c).strip().lower()),
+        None,
+    )
+    perms_map = load_permissions() if "load_permissions" in globals() else {}
+
+    def _row_matches(row_obj):
+        if lead_c and lead_c in row_obj.index:
+            rv = str(row_obj.get(lead_c, "") or "").strip().lower()
+            if lead_low in rv:
+                return True
+        if login_c and login_c in row_obj.index and isinstance(perms_map, dict):
+            wv = str(row_obj.get(login_c, "") or "").strip().lower()
+            for pk, pv in perms_map.items():
+                if str(pk).strip().lower() == wv and isinstance(pv, dict):
+                    pl = str(
+                        pv.get("lead")
+                        or pv.get("team_lead")
+                        or pv.get("assigned_lead")
+                        or ""
+                    ).strip().lower()
+                    if lead_low in pl:
+                        return True
+        return False
+
+    return df_f[df_f.apply(_row_matches, axis=1)].copy()
 
 def get_all_workers_list():
     meta = _get_runtime_meta()
@@ -9880,7 +9917,20 @@ elif st.session_state["role"] == "admin":
             (c for c in df_d_base.columns if "lead" in c.strip().lower()),
             login_c_d,
         )
+    curr_lead = st.session_state.get("admin_selected_lead", "All")
+    df_for_visa = filter_df_by_lead_name(df_d_base, curr_lead)
+    visa_col_curr = find_visa_type_column(df_for_visa)
 
+    visa_counts_curr = {}
+    if visa_col_curr and visa_col_curr in df_for_visa.columns and not df_for_visa.empty:
+        for v_raw in df_for_visa[visa_col_curr].astype(str).str.strip():
+            v_up = v_raw.upper()
+            if v_up and v_up not in {"", "NAN", "NONE", "NULL", "-"}:
+                visa_counts_curr[v_up] = visa_counts_curr.get(v_up, 0) + 1
+
+    if st.session_state.get("selected_visa_filter", "All") != "All":
+        if st.session_state["selected_visa_filter"].upper() not in visa_counts_curr:
+            st.session_state["selected_visa_filter"] = "All"
         dash_search_query = st.text_input(
             "🔍 Search All Sheets (Case ID, Username, DS160, Password & Case Worker):",
             placeholder="Type Case ID, Username, DS160, Case Password, or Case Worker...",
@@ -10349,6 +10399,21 @@ elif st.session_state["role"] == "admin":
             "<div class='action-group-title'>👥 FILTER BY LEAD NAME:</div>",
             unsafe_allow_html=True,
         )
+    curr_lead_r = st.session_state.get("records_selected_lead", "All")
+    df_r_lead_for_visa = filter_df_by_lead_name(df_r_base, curr_lead_r)
+    visa_col_r_curr = find_visa_type_column(df_r_lead_for_visa)
+
+    visa_counts_r = {}
+    if visa_col_r_curr and visa_col_r_curr in df_r_lead_for_visa.columns and not df_r_lead_for_visa.empty:
+        for v_raw in df_r_lead_for_visa[visa_col_r_curr].astype(str).str.strip():
+            v_up = v_raw.upper()
+            if v_up and v_up not in {"", "NAN", "NONE", "NULL", "-"}:
+                visa_counts_r[v_up] = visa_counts_r.get(v_up, 0) + 1
+
+    if st.session_state.get("selected_visa_filter", "All") != "All":
+        if st.session_state["selected_visa_filter"].upper() not in visa_counts_r:
+            st.session_state["selected_visa_filter"] = "All"
+            
         lead_options_r = ["All", "Kiran", "Shanthi"]
         r_l_cols = st.columns([1.2, 1.2, 1.2, 4.4], gap="small")
         for l_idx_r, l_name_r in enumerate(lead_options_r):
@@ -10772,7 +10837,20 @@ else:
     )
     if not user_rows_w.empty:
         user_rows_w["__orig_idx__"] = user_rows_w.index
+    curr_lead_w = st.session_state.get("worker_selected_lead", "All")
+    df_w_lead_for_visa = filter_df_by_lead_name(user_rows_w, curr_lead_w)
+    visa_col_w_curr = find_visa_type_column(df_w_lead_for_visa)
 
+    visa_counts_w = {}
+    if visa_col_w_curr and visa_col_w_curr in df_w_lead_for_visa.columns and not df_w_lead_for_visa.empty:
+        for v_raw in df_w_lead_for_visa[visa_col_w_curr].astype(str).str.strip():
+            v_up = v_raw.upper()
+            if v_up and v_up not in {"", "NAN", "NONE", "NULL", "-"}:
+                visa_counts_w[v_up] = visa_counts_w.get(v_up, 0) + 1
+
+    if st.session_state.get("selected_visa_filter", "All") != "All":
+        if st.session_state["selected_visa_filter"].upper() not in visa_counts_w:
+            st.session_state["selected_visa_filter"] = "All"
     st.markdown(
         "<div class='action-group-title'>👥 FILTER BY LEAD NAME:</div>",
         unsafe_allow_html=True,
