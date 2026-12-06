@@ -2444,6 +2444,106 @@ def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login
     return buf.getvalue()
 
 
+def build_attendance_dashboard_png(kpis, bars, title_label="Attendance Dashboard", sub_label="", bar_title="Hours Worked by Worker"):
+    """Professional dashboard PNG: KPI cards + horizontal bar chart (2x resolution)."""
+    S = 2
+
+    def _font(bold, size):
+        names = (
+            ["DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+             "LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "arialbd.ttf"]
+            if bold else
+            ["DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+             "LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "arial.ttf"]
+        )
+        for n in names:
+            try:
+                return ImageFont.truetype(n, int(size * S))
+            except Exception:
+                continue
+        try:
+            return ImageFont.load_default(size=int(size * S))
+        except Exception:
+            return ImageFont.load_default()
+
+    f_title, f_sub = _font(True, 24), _font(False, 14)
+    f_lbl, f_val, f_note = _font(True, 12), _font(True, 30), _font(False, 12)
+    f_sec, f_name, f_num = _font(True, 17), _font(True, 14), _font(True, 14)
+    f_foot = _font(False, 12)
+    scratch = ImageDraw.Draw(Image.new("RGB", (4, 4), "#ffffff"))
+
+    def _tw(txt, fnt):
+        try:
+            b = scratch.textbbox((0, 0), str(txt), font=fnt)
+            return float(b[2] - b[0])
+        except Exception:
+            return float(len(str(txt)) * 9 * S)
+
+    bars = list(bars or [])[:10]
+    margin, banner_h, gap = 24 * S, 84 * S, 18 * S
+    card_h, bar_row_h, sec_h = 100 * S, 38 * S, 46 * S
+    img_w = 1000 * S
+    n_bar_rows = max(1, len(bars))
+    img_h = margin + banner_h + gap + card_h + gap + sec_h + bar_row_h * n_bar_rows + 52 * S + margin
+
+    img = Image.new("RGB", (img_w, img_h), "#ffffff")
+    d = ImageDraw.Draw(img)
+
+    d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=12 * S, fill="#0c1526")
+    d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
+    d.text((margin + 26 * S, margin + 14 * S), f"HEMANVISA  |  {title_label}", fill="#ffffff", font=f_title)
+    stamp = get_ist_now().strftime("%d-%b-%Y %I:%M %p IST")
+    d.text((margin + 26 * S, margin + 50 * S),
+           "  \u2022  ".join([x for x in [str(sub_label).strip(), stamp] if x]), fill="#e2e8f0", font=f_sub)
+
+    # KPI cards
+    n_k = max(1, len(kpis))
+    k_gap = 12 * S
+    card_w = (img_w - 2 * margin - (n_k - 1) * k_gap) // n_k
+    y0 = margin + banner_h + gap
+    for i, (lbl, val, note, colr) in enumerate(kpis):
+        x = margin + i * (card_w + k_gap)
+        d.rounded_rectangle([x, y0, x + card_w, y0 + card_h], radius=10 * S, fill="#f8fafc", outline="#e2e8f0", width=S)
+        d.rounded_rectangle([x, y0, x + card_w, y0 + 7 * S], radius=4 * S, fill=colr)
+        d.text((x + 14 * S, y0 + 18 * S), str(lbl).upper(), fill="#64748b", font=f_lbl)
+        _vf = f_val
+        if _tw(val, _vf) > card_w - 28 * S:
+            _vf = _font(True, 21)
+        d.text((x + 14 * S, y0 + (36 if _vf is f_val else 42) * S), str(val), fill=colr, font=_vf)
+        d.text((x + 14 * S, y0 + 78 * S), str(note), fill="#94a3b8", font=f_note)
+
+    # Bar chart
+    y = y0 + card_h + gap
+    d.text((margin, y + 8 * S), bar_title, fill="#0f172a", font=f_sec)
+    y += sec_h
+    name_w = 190 * S
+    track_x0 = margin + name_w
+    track_x1 = img_w - margin - 110 * S
+    max_v = max([float(v) for _, v in bars] + [0.01])
+    if not bars:
+        d.text((margin, y + 8 * S), "No data available.", fill="#94a3b8", font=f_name)
+    for i, (nm, v) in enumerate(bars):
+        ry = y + i * bar_row_h
+        if i % 2 == 0:
+            d.rectangle([margin, ry, img_w - margin, ry + bar_row_h], fill="#f8fafc")
+        nm_txt = str(nm)
+        while _tw(nm_txt, f_name) > name_w - 20 * S and len(nm_txt) > 3:
+            nm_txt = nm_txt[:-2] + "\u2026"
+        d.text((margin + 10 * S, ry + 11 * S), nm_txt, fill="#0f172a", font=f_name)
+        d.rounded_rectangle([track_x0, ry + 11 * S, track_x1, ry + bar_row_h - 11 * S], radius=8 * S, fill="#e2e8f0")
+        fill_w = int((track_x1 - track_x0) * (float(v) / max_v))
+        if fill_w > 0:
+            d.rounded_rectangle([track_x0, ry + 11 * S, track_x0 + max(fill_w, 10 * S), ry + bar_row_h - 11 * S],
+                                radius=8 * S, fill="#1d4ed8")
+        d.text((track_x1 + 14 * S, ry + 11 * S), f"{float(v):.1f} h", fill="#1d4ed8", font=f_num)
+    y += bar_row_h * n_bar_rows
+    d.text((margin, y + 16 * S), "HemanVisa Portal  \u2022  Attendance Dashboard (IST)", fill="#64748b", font=f_foot)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def build_attendance_report_image_bytes(
     df_att_report,
     df_overall_summary=None,
@@ -6482,6 +6582,7 @@ def admin_attendance_dialog():
         )
 
     tab_options = [
+        "📊 Dashboard",
         "🕒 Today Login & Logout",
         "📅 All Days Login & Logout",
         "📆 Day-Wise Report",
@@ -6494,7 +6595,95 @@ def admin_attendance_dialog():
         key="adm_att_active_tab_radio",
     )
 
-    if active_rep_tab == "🕒 Today Login & Logout":
+    if active_rep_tab == "📊 Dashboard":
+        st.markdown("#### 📊 Attendance Dashboard")
+        _t = df_today_simple
+        n_present = int(_t["Worker"].nunique()) if not _t.empty else 0
+        n_active = (
+            int(_t["Status"].astype(str).str.lower().str.contains("active|logged in|online|lunch").sum())
+            if not _t.empty else 0
+        )
+        n_out = max(0, n_present - n_active)
+        tot_workers = 1 if sel_att_worker != "All Workers" else len(all_workers_att)
+        n_absent = max(0, tot_workers - n_present)
+        today_hours = (
+            float(df_day_f.loc[df_day_f["Date"] == today_ist_str, "Total_Hours"].sum())
+            if (not df_day_f.empty and "Date" in df_day_f.columns) else 0.0
+        )
+        _fl_secs = []
+        if not _t.empty:
+            for _v in _t["First Login Time"].astype(str):
+                _o = _parse_time_12_or_24(_v)
+                if _o:
+                    _fl_secs.append(_o.hour * 3600 + _o.minute * 60 + _o.second)
+        if _fl_secs:
+            _avg = int(sum(_fl_secs) / len(_fl_secs))
+            avg_first = datetime.datetime.combine(
+                datetime.date(2000, 1, 1), datetime.time(_avg // 3600, (_avg % 3600) // 60)
+            ).strftime("%I:%M %p")
+        else:
+            avg_first = "-"
+        _ov = df_overall_f[df_overall_f["Worker"].astype(str).str.upper() != "OVERALL TOTAL"] if not df_overall_f.empty else pd.DataFrame()
+        all_hours = float(_ov["Total_Hours"].sum()) if not _ov.empty else 0.0
+        n_alerts = int(len(df_var_f)) if df_var_f is not None else 0
+
+        dash_kpis = [
+            ("Present Today", n_present, f"of {tot_workers} workers", "#1d4ed8"),
+            ("Active Now", n_active, "logged in / on lunch", "#047857"),
+            ("Logged Out", n_out, "finished today", "#475569"),
+            ("Absent", n_absent, "no login today", "#dc2626"),
+            ("Hours Today", f"{today_hours:.1f}", "total worked", "#7c3aed"),
+            ("Avg First Login", avg_first, "today", "#b45309"),
+        ]
+        kcols = st.columns(len(dash_kpis), gap="small")
+        for _kc, (_l, _v, _n, _c) in zip(kcols, dash_kpis):
+            with _kc:
+                st.markdown(
+                    f"<div style='background:#f8fafc;border:1px solid #e2e8f0;border-top:5px solid {_c};"
+                    f"border-radius:12px;padding:12px 14px;'>"
+                    f"<div style='font-size:11px;font-weight:700;color:#64748b;letter-spacing:.6px;'>{_l.upper()}</div>"
+                    f"<div style='font-size:28px;font-weight:800;color:{_c};line-height:1.25;'>{_v}</div>"
+                    f"<div style='font-size:11px;color:#94a3b8;'>{_n}</div></div>",
+                    unsafe_allow_html=True,
+                )
+        st.caption(
+            f"⏱️ Overall hours (filtered): **{all_hours:.1f} h**  •  ⚠️ Late / Early alerts (filtered): **{n_alerts}**"
+        )
+
+        ch1, ch2 = st.columns(2, gap="medium")
+        with ch1:
+            st.markdown("##### 👷 Hours Worked by Worker")
+            if not _ov.empty:
+                st.bar_chart(
+                    _ov.set_index("Worker")["Total_Hours"].sort_values(ascending=False),
+                    color="#1d4ed8", height=280,
+                )
+            else:
+                st.info("No data.")
+        with ch2:
+            st.markdown("##### 📅 Daily Hours Trend (last 14 days)")
+            if not df_day_f.empty and "Date" in df_day_f.columns:
+                _trend = df_day_f.groupby("Date")["Total_Hours"].sum().sort_index().tail(14)
+                st.bar_chart(_trend, color="#f59e0b", height=280)
+            else:
+                st.info("No data.")
+
+        st.markdown("##### 🕒 Today's Attendance Board")
+        if _t.empty:
+            st.info(f"No login records for today ({today_ist_str}) with the selected filter.")
+        else:
+            st.dataframe(_t, use_container_width=True, hide_index=True)
+
+        cur_tab_df = df_today_simple
+        cur_img_title = "Attendance Dashboard"
+        cur_img_sub = f"Worker: {sel_att_worker} | Today: {today_ist_str}"
+        cur_file_tag = f"Attendance_Dashboard_{today_ist_str}_{sel_att_worker}"
+        _dash_bars = (
+            [(r["Worker"], float(r["Total_Hours"])) for _, r in _ov.sort_values("Total_Hours", ascending=False).iterrows()]
+            if not _ov.empty else []
+        )
+
+    elif active_rep_tab == "🕒 Today Login & Logout":
         st.markdown(f"#### 🕒 Today Login & Logout Report ({today_ist_str} IST)")
         cur_tab_df = df_today_simple
         cur_img_title = f"Today Login & Logout ({today_ist_str} IST)"
@@ -6543,7 +6732,14 @@ def admin_attendance_dialog():
         if not df_overall_f.empty:
             df_overall_f.to_excel(writer, sheet_name="Worker_Day_Overall", index=False)
 
-    if active_rep_tab in ("🕒 Today Login & Logout", "📅 All Days Login & Logout"):
+    if active_rep_tab == "📊 Dashboard":
+        att_img_bytes = build_attendance_dashboard_png(
+            [(a, b, c, d_) for (a, b, c, d_) in dash_kpis],
+            _dash_bars,
+            title_label=cur_img_title,
+            sub_label=cur_img_sub,
+        )
+    elif active_rep_tab in ("🕒 Today Login & Logout", "📅 All Days Login & Logout"):
         att_img_bytes = build_all_days_login_logout_image_bytes(
             cur_tab_df,
             title_label=cur_img_title,
