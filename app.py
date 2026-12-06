@@ -6560,203 +6560,136 @@ def build_lead_wise_active_cases_detail_text(
 
     return "\n\n".join(blocks).strip()
 def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Type Counts", stamp=""):
-    """Generate PNG matching leads_visa_preview_3 with slightly bolder names & non-zero numbers (0 stays soft)."""
+    """Lead x Visa Type count table -> crisp, bright PNG (2x resolution) matching first preview."""
     S = 2
-    BULLET = "\u2022"
 
-    def _find_system_font(bold=False):
-        direct_paths = (
+    def _font(bold, size):
+        names = (
             [
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
-                "/usr/share/fonts/truetype/freefont/FreeSansBold.ttf",
-                "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
                 "DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
                 "LiberationSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
                 "arialbd.ttf",
             ]
             if bold
             else [
-                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
-                "/usr/share/fonts/truetype/freefont/FreeSans.ttf",
-                "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
                 "DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
                 "LiberationSans-Regular.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
                 "arial.ttf",
             ]
         )
-        for p in direct_paths:
-            if p and os.path.exists(p):
-                return p
-
-        search_roots = ["/usr/share/fonts", "/usr/local/share/fonts", os.path.expanduser("~/.fonts")]
-        for root in search_roots:
-            if not root or not os.path.isdir(root):
-                continue
-            for dirpath, _, filenames in os.walk(root):
-                for fn in sorted(filenames):
-                    low = fn.lower()
-                    if not low.endswith((".ttf", ".otf")):
-                        continue
-                    is_bold_fn = ("bold" in low) or ("bd" in low)
-                    if bold and is_bold_fn and ("sans" in low or "dejavu" in low or "liberation" in low or "noto" in low):
-                        return os.path.join(dirpath, fn)
-                    if (not bold) and (not is_bold_fn) and ("sans" in low or "dejavu" in low or "liberation" in low or "noto" in low):
-                        return os.path.join(dirpath, fn)
-        return None
-
-    bold_font_path = _find_system_font(bold=True)
-    reg_font_path = _find_system_font(bold=False) or bold_font_path
-
-    def _font(bold, size):
-        px = max(12, int(round(size * S)))
-        chosen = bold_font_path if bold else reg_font_path
-        if chosen:
+        for n in names:
             try:
-                return ImageFont.truetype(chosen, px)
+                return ImageFont.truetype(n, int(size * S))
             except Exception:
-                pass
+                continue
         try:
-            return ImageFont.load_default(size=px)
+            return ImageFont.load_default(size=int(size * S))
         except Exception:
             return ImageFont.load_default()
 
-    scratch_draw = ImageDraw.Draw(Image.new("RGB", (16, 16), "#ffffff"))
+    f_title = _font(True, 22)
+    f_sub = _font(False, 12.5)
+    f_th = _font(True, 13.5)
+    f_td = _font(False, 13.5)
+    f_bold = _font(True, 13.5)
+    f_foot = _font(False, 11)
 
-    def _glyph_supported(txt, fnt):
-        try:
-            w_txt = float(scratch_draw.textlength(txt, font=fnt))
-            w_miss = float(scratch_draw.textlength("\uffff", font=fnt))
-            return w_txt > 0 and abs(w_txt - w_miss) > 0.25
-        except Exception:
-            return False
-
-    f_title = _font(True, 24)
-    f_sub = _font(False, 13.5)
-    f_th = _font(True, 14.5)
-    f_td = _font(False, 14.5)
-    f_bold = _font(True, 14.5)
-    f_name_bold = _font(True, 15.2)   # Lead names slightly bolder
-    f_num_bold = _font(True, 15.2)    # Non-zero numbers slightly bolder
-    f_foot = _font(False, 12)
-
-    bullet_ok = _glyph_supported(BULLET, f_sub) and _glyph_supported(BULLET, f_foot)
-    sep = f" {BULLET} " if bullet_ok else "  -  "
-
-    def _clean_str(val):
-        s = "" if val is None else str(val)
-        if not bullet_ok:
-            s = s.replace(BULLET, "-")
-        return s
+    scratch = ImageDraw.Draw(Image.new("RGB", (4, 4), "#ffffff"))
 
     def _tw(txt, fnt):
-        s = _clean_str(txt)
         try:
-            bbox = scratch_draw.textbbox((0, 0), s, font=fnt)
-            return max(0.0, float(bbox[2] - bbox[0]))
+            bbox = scratch.textbbox((0, 0), str(txt), font=fnt)
+            return float(bbox[2] - bbox[0])
         except Exception:
             try:
-                return max(0.0, float(scratch_draw.textlength(s, font=fnt)))
+                return float(scratch.textlength(str(txt), font=fnt))
             except Exception:
-                return float(len(s) * 9 * S)
+                return float(len(str(txt)) * 8 * S)
 
-    def _th(txt, fnt):
-        s = _clean_str(txt) or "Hg"
-        try:
-            bbox = scratch_draw.textbbox((0, 0), s, font=fnt)
-            return max(float(S * 12), float(bbox[3] - bbox[1]))
-        except Exception:
-            return float(S * 16)
-
-    def _draw_bold_stroke(draw_ctx, x, y, txt, fnt, fill_col):
-        draw_ctx.text((x, y), txt, fill=fill_col, font=fnt)
-        draw_ctx.text((x + 0.65 * S, y), txt, fill=fill_col, font=fnt)
-
-    clean_visa_cols = [_clean_str(v) for v in (visa_cols or [])]
-    headers = ["Lead"] + clean_visa_cols + ["Total"]
-
+    headers = ["Lead"] + list(visa_cols) + ["Total"]
     cell_rows = []
-    for r in (lead_rows or []):
+    for r in lead_rows:
         cell_rows.append(
-            [_clean_str(r.get("Lead", ""))]
-            + [_clean_str(r.get(v, 0)) for v in (visa_cols or [])]
-            + [_clean_str(r.get("Total", 0))]
+            [str(r.get("Lead", ""))]
+            + [str(r.get(v, 0)) for v in visa_cols]
+            + [str(r.get("Total", 0))]
         )
-    if not cell_rows:
-        cell_rows = [["Total"] + ["0"] * len(clean_visa_cols) + ["0"]]
 
-    pad_cell_x = 20 * S
+    pad_cell = 18 * S
     col_w = []
     for ci, h in enumerate(headers):
-        max_w = _tw(h, f_th)
+        w_max = _tw(h, f_th)
         for cr in cell_rows:
-            w_fnt = f_name_bold if ci == 0 else (f_num_bold if cr[ci] != "0" else f_bold)
-            max_w = max(max_w, _tw(cr[ci], w_fnt))
-        min_col = (245 if ci == 0 else (106 if ci == len(headers) - 1 else 92)) * S
-        col_w.append(int(max(min_col, math.ceil(max_w + 2 * pad_cell_x))))
+            w_max = max(w_max, _tw(cr[ci], f_bold))
+        base_min = (210 if ci == 0 else 86) * S
+        col_w.append(int(max(base_min, w_max + 2 * pad_cell)))
+
+    margin = 22 * S
+    banner_h = 78 * S
+    gap = 18 * S
+    hdr_h = 44 * S
+    row_h = 40 * S
+    foot_h = 34 * S
 
     table_w = sum(col_w)
-    margin = 24 * S
-    banner_h = 84 * S
-    gap = 18 * S
-    hdr_h = int(max(48 * S, _th("Lead", f_th) + 22 * S))
-    row_h = int(max(44 * S, _th("Kiran", f_name_bold) + 20 * S))
-    foot_h = int(max(36 * S, _th("HemanVisa", f_foot) + 18 * S))
-
-    img_w = max(table_w + 2 * margin, 1140 * S)
-    img_h = margin + banner_h + gap + hdr_h + (row_h * len(cell_rows)) + foot_h + margin
+    img_w = max(table_w + 2 * margin, 920 * S)
+    img_h = margin + banner_h + gap + hdr_h + row_h * max(1, len(cell_rows)) + foot_h + margin
 
     img = Image.new("RGB", (img_w, img_h), "#ffffff")
     d = ImageDraw.Draw(img)
 
-    # Dark Navy Banner with Left Gold Accent Strip
-    x_left = margin
-    x_right = img_w - margin
+    # Top Dark Slate-Navy Banner with Bright Gold Left Accent
     d.rounded_rectangle(
-        [x_left, margin, x_right, margin + banner_h],
+        [margin, margin, img_w - margin, margin + banner_h],
         radius=12 * S,
-        fill="#0b1324",
+        fill="#0c1526",
     )
     d.rounded_rectangle(
-        [x_left, margin, x_left + 9 * S, margin + banner_h],
+        [margin, margin, margin + 8 * S, margin + banner_h],
         radius=4 * S,
         fill="#f59e0b",
     )
 
-    title_line = f"HEMANVISA  |  {_clean_str(title)}"
-    d.text((x_left + 26 * S, margin + 15 * S), title_line, fill="#ffffff", font=f_title)
-
+    d.text(
+        (margin + 24 * S, margin + 14 * S),
+        f"HEMANVISA  |  {title}",
+        fill="#ffffff",
+        font=f_title,
+    )
     total_all = cell_rows[-1][-1] if cell_rows else "0"
-    sub_items = ["Active Cases", f"Total: {total_all}"]
+    sub_parts = ["Active Cases", f"Total: {total_all}"]
     if stamp:
-        sub_parts_item = _clean_str(stamp)
-        sub_items.append(sub_parts_item)
-    d.text((x_left + 26 * S, margin + 51 * S), sep.join(sub_items), fill="#dbeafe", font=f_sub)
+        sub_parts.append(str(stamp))
+    d.text(
+        (margin + 24 * S, margin + 47 * S),
+        "  •  ".join(sub_parts),
+        fill="#e2e8f0",
+        font=f_sub,
+    )
 
-    # Centered Table
-    x0 = margin + (img_w - (2 * margin) - table_w) // 2
+    x0 = margin + (img_w - 2 * margin - table_w) // 2
     y = margin + banner_h + gap
-    table_top = y
 
-    # Header Row + Gold Bottom Line
+    # Bright Royal Blue Header Row + Gold Underline
     d.rectangle([x0, y, x0 + table_w, y + hdr_h], fill="#1d4ed8")
     d.rectangle([x0, y + hdr_h - 4 * S, x0 + table_w, y + hdr_h], fill="#fbbf24")
 
     cx = x0
     for ci, h in enumerate(headers):
-        hw = _tw(h, f_th)
-        hh = _th(h, f_th)
-        tx = (cx + pad_cell_x) if ci == 0 else (cx + (col_w[ci] - hw) / 2.0)
-        ty = y + (hdr_h - hh) / 2.0 - S
-        d.text((tx, ty), h, fill="#ffffff", font=f_th)
+        th_w = _tw(h, f_th)
+        tx = cx + pad_cell if ci == 0 else cx + (col_w[ci] - th_w) / 2
+        d.text((tx, y + 11 * S), h, fill="#ffffff", font=f_th)
         cx += col_w[ci]
     y += hdr_h
 
     last_idx = len(cell_rows) - 1
     for ri, cr in enumerate(cell_rows):
         is_total_row = ri == last_idx
-        bg = "#dbeafe" if is_total_row else ("#ffffff" if ri % 2 == 0 else "#f3f6fa")
+        bg = "#dbeafe" if is_total_row else ("#ffffff" if ri % 2 == 0 else "#f4f7fb")
         d.rectangle([x0, y, x0 + table_w, y + row_h], fill=bg)
 
         cx = x0
@@ -6765,25 +6698,18 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
             if is_total_col and not is_total_row:
                 d.rectangle([cx, y, cx + col_w[ci], y + row_h], fill="#eff6ff")
 
-            is_zero = str(val).strip() == "0"
             if ci == 0:
-                fnt, colr, extra_bold = f_name_bold, "#090d16", True
-            elif is_zero and not is_total_row and not is_total_col:
-                fnt, colr, extra_bold = f_td, "#cbd5e1", False
+                fnt, colr = f_bold, "#0f172a"
             elif is_total_row or is_total_col:
-                fnt, colr, extra_bold = f_num_bold, "#1d4ed8", True
+                fnt, colr = f_bold, "#1d4ed8"
+            elif val == "0":
+                fnt, colr = f_td, "#94a3b8"
             else:
-                fnt, colr, extra_bold = f_num_bold, "#090d16", True
+                fnt, colr = f_bold, "#0f172a"
 
             vw = _tw(val, fnt)
-            vh = _th(val, fnt)
-            tx = (cx + pad_cell_x) if ci == 0 else (cx + (col_w[ci] - vw) / 2.0)
-            ty = y + (row_h - vh) / 2.0 - S
-
-            if extra_bold:
-                _draw_bold_stroke(d, tx, ty, val, fnt, colr)
-            else:
-                d.text((tx, ty), val, fill=colr, font=fnt)
+            tx = cx + pad_cell if ci == 0 else cx + (col_w[ci] - vw) / 2
+            d.text((tx, y + 11 * S), val, fill=colr, font=fnt)
             cx += col_w[ci]
 
         d.line(
@@ -6793,21 +6719,32 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
         )
         y += row_h
 
-    # Vertical Dividers & Outer Border
+    # Vertical Grid Lines & Crisp Outer Frame
     cx = x0
     for ci in range(len(col_w) - 1):
         cx += col_w[ci]
-        d.line([cx, table_top + hdr_h, cx, y], fill="#e2e8f0", width=S)
+        d.line(
+            [cx, margin + banner_h + gap + hdr_h, cx, y],
+            fill="#e2e8f0",
+            width=S,
+        )
 
-    d.rectangle([x0, table_top, x0 + table_w, y], outline="#94a3b8", width=S)
-    if len(cell_rows) > 1:
-        d.line([x0, y - row_h, x0 + table_w, y - row_h], fill="#1d4ed8", width=2 * S)
+    d.rectangle(
+        [x0, margin + banner_h + gap, x0 + table_w, y],
+        outline="#94a3b8",
+        width=S,
+    )
+    if cell_rows:
+        d.line(
+            [x0, y - row_h, x0 + table_w, y - row_h],
+            fill="#1d4ed8",
+            width=2 * S,
+        )
 
-    # Footer
     d.text(
         (x0, y + 10 * S),
-        f"HemanVisa Portal{sep}Leads Wise Visa Type Counts",
-        fill="#94a3b8",
+        "HemanVisa Portal  •  Leads Wise Visa Type Counts",
+        fill="#64748b",
         font=f_foot,
     )
 
@@ -10365,9 +10302,29 @@ elif st.session_state["role"] == "admin":
 
         visa_counts_r = {}
         if visa_col_r and not df_r.empty:
-            v_series = df_r[visa_col_r].astype(str).str.strip().str.upper()
+            # Visa counts follow the selected Lead filter
+            df_r_counts = df_r
+            if (
+                st.session_state["records_selected_lead"] != "All"
+                and lead_col_r in df_r.columns
+            ):
+                _sel_lead_cnt = st.session_state["records_selected_lead"].lower()
+                df_r_counts = df_r[
+                    df_r[lead_col_r]
+                    .astype(str)
+                    .str.strip()
+                    .str.lower()
+                    .str.contains(_sel_lead_cnt, na=False)
+                ]
+            v_series = df_r_counts[visa_col_r].astype(str).str.strip().str.upper()
             v_series = v_series[v_series != ""]
             visa_counts_r = v_series.value_counts().to_dict()
+            # If the selected visa type doesn't exist under this lead, reset it
+            if (
+                st.session_state["selected_visa_filter"] != "All"
+                and st.session_state["selected_visa_filter"] not in visa_counts_r
+            ):
+                st.session_state["selected_visa_filter"] = "All"
 
         st.markdown(
             "<div class='section-banner'>📂 Case Records & Visa Type Management Hub</div>",
