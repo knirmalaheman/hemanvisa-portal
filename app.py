@@ -9918,8 +9918,7 @@ elif st.session_state["role"] == "admin":
             login_c_d,
         )
     curr_lead = st.session_state.get("admin_selected_lead", "All")
-        if not curr_lead or curr_lead == "All" or lead_col_d not in df_d_base.columns or df_d_base.empty: df_for_visa = df_d_base
-        else: _lead_s = df_d_base[lead_col_d].fillna("").astype(str).str.strip(); df_for_visa = df_d_base[_lead_s.isin(["", "None", "nan", "Unassigned", "Other"])] if curr_lead == "Other / Unassigned Lead" else df_d_base[_lead_s == str(curr_lead).strip()]
+        df_for_visa = df_d_base if (not curr_lead or curr_lead == "All" or lead_col_d not in df_d_base.columns or df_d_base.empty) else (df_d_base[df_d_base[lead_col_d].fillna("").astype(str).str.strip().isin(["", "None", "nan", "Unassigned", "Other"])] if curr_lead == "Other / Unassigned Lead" else df_d_base[df_d_base[lead_col_d].fillna("").astype(str).str.strip() == str(curr_lead).strip()])
     visa_col_curr = find_visa_type_column(df_for_visa)
 
     visa_counts_curr = {}
