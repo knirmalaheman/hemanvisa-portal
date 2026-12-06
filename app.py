@@ -6379,6 +6379,7 @@ def admin_attendance_dialog():
     df_today_att = _rows_to_clean_att_df(today_worker_rows)
     df_att_f = _rows_to_clean_att_df(filtered_att)
     df_all_days_f = build_all_days_login_logout_df(filtered_att)
+    df_today_simple = build_all_days_login_logout_df(today_worker_rows)
     df_day_f, df_overall_f = build_attendance_summary_tables(filtered_att)
 
     df_var_f = pd.DataFrame()
@@ -6412,14 +6413,14 @@ def admin_attendance_dialog():
 
     if active_rep_tab == "🕒 Today Login & Logout":
         st.markdown(f"#### 🕒 Today Login & Logout Report ({today_ist_str} IST)")
-        cur_tab_df = df_today_att
+        cur_tab_df = df_today_simple
         cur_img_title = f"Today Login & Logout ({today_ist_str} IST)"
         cur_img_sub = f"Worker: {sel_att_worker}"
         cur_file_tag = f"Today_Login_Logout_{today_ist_str}_{sel_att_worker}"
         if cur_tab_df.empty:
             st.info(f"Today ({today_ist_str}) login & logout records not found for selected filter.")
         else:
-            st.dataframe(cur_tab_df, use_container_width=True)
+            st.dataframe(cur_tab_df, use_container_width=True, hide_index=True)
 
     elif active_rep_tab == "📅 All Days Login & Logout":
         st.markdown("#### 📅 All Days Login & Logout Report (Worker + Date wise)")
@@ -6461,8 +6462,8 @@ def admin_attendance_dialog():
 
     att_buffer = io.BytesIO()
     with pd.ExcelWriter(att_buffer, engine="openpyxl") as writer:
-        if not df_today_att.empty:
-            df_today_att.to_excel(writer, sheet_name="Today_Login_Logout", index=False)
+        if not df_today_simple.empty:
+            df_today_simple.to_excel(writer, sheet_name="Today_Login_Logout", index=False)
         if not df_all_days_f.empty:
             df_all_days_f.to_excel(writer, sheet_name="All_Days_Login_Logout", index=False)
         if not df_day_f.empty:
@@ -6472,7 +6473,7 @@ def admin_attendance_dialog():
         if not df_overall_f.empty:
             df_overall_f.to_excel(writer, sheet_name="Worker_Day_Overall", index=False)
 
-    if active_rep_tab == "📅 All Days Login & Logout":
+    if active_rep_tab in ("🕒 Today Login & Logout", "📅 All Days Login & Logout"):
         att_img_bytes = build_all_days_login_logout_image_bytes(
             cur_tab_df,
             title_label=cur_img_title,
