@@ -2261,100 +2261,161 @@ def build_all_days_login_logout_df(attendance_data):
 
 
 def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login & Logout", sub_label=""):
-    """Clean, crisp (2x) PNG of the All Days Login & Logout table."""
+    """Bold, crisp (2x) PNG of the Login & Logout table - same style as Leads Visa preview."""
     S = 2
-    now_ist_str = get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p IST")
     cols = [
         "S.No", "Worker", "Date", "First Login Time", "Last Login Time",
         "Last Logout Time", "Duration", "Status",
     ]
-    widths = {
-        "S.No": 70, "Worker": 170, "Date": 130, "First Login Time": 160,
-        "Last Login Time": 160, "Last Logout Time": 230, "Duration": 120, "Status": 150,
-    }
-    df_use = df_days if (df_days is not None and not df_days.empty) else pd.DataFrame(columns=cols)
 
-    pad = 20 * S
-    banner_h = 70 * S
-    hdr_h = 40 * S
-    row_h = 38 * S
-    footer_h = 34 * S
-    n_rows = max(1, len(df_use))
-    tbl_w = sum(widths[c] for c in cols) * S
-    img_w = tbl_w + pad * 2
-    img_h = pad + banner_h + hdr_h + n_rows * row_h + footer_h + pad
+    def _font(bold, size):
+        names = (
+            [
+                "DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "LiberationSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                "arialbd.ttf",
+            ]
+            if bold
+            else [
+                "DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "LiberationSans-Regular.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                "arial.ttf",
+            ]
+        )
+        for n in names:
+            try:
+                return ImageFont.truetype(n, int(size * S))
+            except Exception:
+                continue
+        try:
+            return ImageFont.load_default(size=int(size * S))
+        except Exception:
+            return ImageFont.load_default()
+
+    f_title = _font(True, 24)
+    f_sub = _font(False, 14)
+    f_th = _font(True, 16)
+    f_bold = _font(True, 16)
+    f_foot = _font(False, 12)
+
+    scratch = ImageDraw.Draw(Image.new("RGB", (4, 4), "#ffffff"))
+
+    def _tw(txt, fnt):
+        try:
+            bbox = scratch.textbbox((0, 0), str(txt), font=fnt)
+            return float(bbox[2] - bbox[0])
+        except Exception:
+            try:
+                return float(scratch.textlength(str(txt), font=fnt))
+            except Exception:
+                return float(len(str(txt)) * 9 * S)
+
+    df_use = df_days if (df_days is not None and not df_days.empty) else pd.DataFrame(columns=cols)
+    cell_rows = []
+    for _, r in df_use.iterrows():
+        row_vals = []
+        for c in cols:
+            v = r.get(c, "-")
+            v = "-" if v is None else str(v).strip()
+            row_vals.append(v or "-")
+        cell_rows.append(row_vals)
+
+    pad_cell = 20 * S
+    col_w = []
+    for ci, h in enumerate(cols):
+        w_max = _tw(h, f_th)
+        for cr in cell_rows:
+            w_max = max(w_max, _tw(cr[ci], f_bold))
+        base_min = (70 if ci == 0 else 120) * S
+        col_w.append(int(max(base_min, w_max + 2 * pad_cell)))
+
+    margin = 24 * S
+    banner_h = 84 * S
+    gap = 20 * S
+    hdr_h = 50 * S
+    row_h = 46 * S
+    foot_h = 38 * S
+    n_rows = max(1, len(cell_rows))
+
+    table_w = sum(col_w)
+    img_w = max(table_w + 2 * margin, 980 * S)
+    img_h = margin + banner_h + gap + hdr_h + row_h * n_rows + foot_h + margin
 
     img = Image.new("RGB", (img_w, img_h), "#ffffff")
-    draw = ImageDraw.Draw(img)
-    try:
-        f_title = ImageFont.truetype("DejaVuSans-Bold.ttf", 20 * S)
-        f_sub = ImageFont.truetype("DejaVuSans.ttf", 12 * S)
-        f_th = ImageFont.truetype("DejaVuSans-Bold.ttf", 13 * S)
-        f_td = ImageFont.truetype("DejaVuSans.ttf", 13 * S)
-        f_tdb = ImageFont.truetype("DejaVuSans-Bold.ttf", 13 * S)
-    except Exception:
-        f_title = f_sub = f_th = f_td = f_tdb = ImageFont.load_default()
+    d = ImageDraw.Draw(img)
 
-    draw.rounded_rectangle(
-        [pad, pad, img_w - pad, pad + banner_h - 6 * S], radius=8 * S, fill="#0f172a"
+    d.rounded_rectangle(
+        [margin, margin, img_w - margin, margin + banner_h], radius=12 * S, fill="#0c1526"
     )
-    draw.text((pad + 16 * S, pad + 11 * S), f"HEMANVISA  |  {title_label}", fill="#ffffff", font=f_title)
-    n_workers = df_use["Worker"].nunique() if "Worker" in df_use.columns and not df_use.empty else 0
-    draw.text(
-        (pad + 16 * S, pad + 40 * S),
-        f"{sub_label}   •   Workers: {n_workers}   •   Records: {len(df_use)}   •   Till: {now_ist_str}",
-        fill="#e2e8f0",
-        font=f_sub,
+    d.rounded_rectangle(
+        [margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b"
     )
+    d.text((margin + 26 * S, margin + 14 * S), f"HEMANVISA  |  {title_label}", fill="#ffffff", font=f_title)
+    n_workers = df_use["Worker"].nunique() if ("Worker" in df_use.columns and not df_use.empty) else 0
+    stamp = get_ist_now().strftime("%d-%b-%Y %I:%M %p IST")
+    sub_parts = [p_ for p_ in [str(sub_label).strip(), f"Workers: {n_workers}", f"Records: {len(cell_rows)}", stamp] if p_]
+    d.text((margin + 26 * S, margin + 50 * S), "  •  ".join(sub_parts), fill="#e2e8f0", font=f_sub)
 
-    y = pad + banner_h
-    draw.rectangle([pad, y, img_w - pad, y + hdr_h], fill="#1e293b")
-    x = pad
-    for c in cols:
-        draw.text((x + 10 * S, y + 11 * S), c, fill="#ffffff", font=f_th)
-        x += widths[c] * S
+    x0 = margin + (img_w - 2 * margin - table_w) // 2
+    y_tbl = margin + banner_h + gap
+    y = y_tbl
+
+    d.rectangle([x0, y, x0 + table_w, y + hdr_h], fill="#1d4ed8")
+    d.rectangle([x0, y + hdr_h - 4 * S, x0 + table_w, y + hdr_h], fill="#fbbf24")
+    cx = x0
+    for ci, h in enumerate(cols):
+        th_w = _tw(h, f_th)
+        d.text((cx + (col_w[ci] - th_w) / 2, y + 13 * S), h, fill="#ffffff", font=f_th)
+        cx += col_w[ci]
     y += hdr_h
 
-    if df_use.empty:
-        draw.rectangle([pad, y, img_w - pad, y + row_h], fill="#ffffff", outline="#cbd5e1")
-        draw.text((pad + 14 * S, y + 10 * S), "No attendance records found.", fill="#475569", font=f_td)
+    if not cell_rows:
+        d.rectangle([x0, y, x0 + table_w, y + row_h], fill="#ffffff")
+        d.text((x0 + pad_cell, y + 12 * S), "No attendance records found.", fill="#475569", font=f_bold)
+        y += row_h
     else:
-        for i, (_, r) in enumerate(df_use.iterrows()):
-            bg = "#ffffff" if i % 2 == 0 else "#f8fafc"
-            draw.rectangle([pad, y, img_w - pad, y + row_h], fill=bg, outline="#e2e8f0")
-            x = pad
-            for c in cols:
-                txt = str(r.get(c, "-") if r.get(c, "-") is not None else "-").strip() or "-"
-                max_chars = max(6, int((widths[c] * S - 20 * S) // (7.6 * S)))
-                if len(txt) > max_chars:
-                    txt = txt[: max_chars - 1] + "…"
-                col_c = "#0f172a"
-                fnt = f_td
-                low = txt.lower()
-                if c in ("Worker", "Duration"):
-                    fnt = f_tdb
-                elif c == "Status":
-                    fnt = f_tdb
-                    if "active" in low or "logged in" in low:
-                        col_c = "#047857"
+        for ri, cr in enumerate(cell_rows):
+            bg = "#ffffff" if ri % 2 == 0 else "#f4f7fb"
+            d.rectangle([x0, y, x0 + table_w, y + row_h], fill=bg)
+            cx = x0
+            for ci, val in enumerate(cr):
+                c_name = cols[ci]
+                colr = "#0f172a"
+                low = val.lower()
+                if c_name == "Status":
+                    if "active" in low or "logged in" in low or "online" in low:
+                        colr = "#047857"
                     elif "lunch" in low:
-                        col_c = "#b45309"
+                        colr = "#b45309"
                     else:
-                        col_c = "#475569"
-                elif txt == "-":
-                    col_c = "#94a3b8"
-                elif c == "S.No":
-                    col_c = "#64748b"
-                draw.text((x + 10 * S, y + 11 * S), txt, fill=col_c, font=fnt)
-                x += widths[c] * S
+                        colr = "#334155"
+                elif c_name == "Duration":
+                    colr = "#1d4ed8"
+                elif val == "-":
+                    colr = "#94a3b8"
+                vw = _tw(val, f_bold)
+                d.text((cx + (col_w[ci] - vw) / 2, y + 12 * S), val, fill=colr, font=f_bold)
+                cx += col_w[ci]
+            d.line([x0, y + row_h, x0 + table_w, y + row_h], fill="#e2e8f0", width=S)
             y += row_h
 
-    draw.text(
-        (pad + 4 * S, img_h - pad - footer_h + 10 * S),
-        "HemanVisa Attendance (IST)  •  Duration = total worked time (lunch excluded)",
-        fill="#475569",
-        font=f_sub,
+    cx = x0
+    for ci in range(len(col_w) - 1):
+        cx += col_w[ci]
+        d.line([cx, y_tbl + hdr_h, cx, y], fill="#e2e8f0", width=S)
+    d.rectangle([x0, y_tbl, x0 + table_w, y], outline="#94a3b8", width=S)
+
+    d.text(
+        (x0, y + 12 * S),
+        "HemanVisa Portal  •  Attendance (IST)  •  Duration = worked time (lunch excluded)",
+        fill="#64748b",
+        font=f_foot,
     )
+
     buf = io.BytesIO()
     img.save(buf, format="PNG")
     return buf.getvalue()
