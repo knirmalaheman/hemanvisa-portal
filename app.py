@@ -9922,7 +9922,7 @@ elif st.session_state["role"] == "admin":
         curr_lead = st.session_state.get("admin_selected_lead", "All")
     curr_lead = st.session_state.get("admin_selected_lead", "All")
     if not curr_lead or curr_lead == "All" or lead_col_d not in df_d_base.columns or df_d_base.empty:
-        df_for_visa = df_d_base
+        df_for_visa = df_d_base if "df_d_base" in locals() else pd.DataFrame()
     elif curr_lead == "Other / Unassigned Lead":
         _lead_s = df_d_base[lead_col_d].fillna("").astype(str).str.strip()
         df_for_visa = df_d_base[_lead_s.isin(["", "None", "nan", "Unassigned", "Other"])]
