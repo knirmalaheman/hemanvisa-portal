@@ -6451,189 +6451,115 @@ def admin_worker_wise_report_dialog():
             )
             df_visa.index = range(1, len(df_visa) + 1)
             st.dataframe(df_visa, use_container_width=True)
-def build_lead_wise_active_cases_detail_text(
-    df_active,
-    worker_to_lead_map: dict = None,
-    lead_names=("Kiran", "Shanthi"),
-):
-    if df_active is None or df_active.empty:
-        return "No active cases found."
-
-    df_work = df_active.copy()
-    df_work.columns = df_work.columns.str.strip()
-
-    worker_col = find_login_user_column(df_work)
-    user_col = find_display_username_column(df_work)
-    visa_col = find_visa_type_column(df_work)
-    lead_col = next(
-        (c for c in df_work.columns if "lead" in str(c).strip().lower()),
-        None,
-    )
-    status_col = next(
-        (
-            c
-            for c in df_work.columns
-            if str(c).strip().lower() in {"status", "booking_status", "case_status"}
-        ),
-        None,
-    )
-
-    if not worker_col or worker_col not in df_work.columns or not user_col or user_col not in df_work.columns:
-        return "Required columns (Case Worker / Username) not found in Active Cases."
-
-    if status_col and status_col in df_work.columns:
-        st_series = df_work[status_col].astype(str).str.strip().str.lower()
-        active_mask = st_series.isin({"", "active", "active case", "active cases"})
-        if active_mask.any():
-            df_work = df_work[active_mask].copy()
-
-    invalid_workers = {"", "nan", "none", "null", "not assigned", "unassigned", "-", "lost"}
-    invalid_users = {"", "nan", "none", "null", "-"}
-    invalid_visas = {"", "nan", "none", "null", "-"}
-
-    allowed_leads = [str(x).strip() for x in lead_names if str(x).strip()]
-    allowed_lower = {name.lower(): name for name in allowed_leads}
-    norm_worker_lead = {
-        str(k).strip().lower(): str(v).strip()
-        for k, v in (worker_to_lead_map or {}).items()
-        if str(k).strip() and str(v).strip()
-    }
-
-    def _resolve_lead(w_name: str, row_lead_val: str):
-        for cand in [row_lead_val, norm_worker_lead.get(w_name.lower(), "")]:
-            c_low = str(cand or "").strip().lower()
-            if not c_low:
-                continue
-            if c_low in allowed_lower:
-                return allowed_lower[c_low]
-            for l_low, l_canon in allowed_lower.items():
-                if f" {l_low} " in f" {c_low} ":
-                    return l_canon
-        return None
-
-    # lead -> worker -> list of "username - visa"
-    grouped = {l_name: {} for l_name in allowed_leads}
-
-    for _, r_row in df_work.iterrows():
-        w_name = str(r_row.get(worker_col, "") or "").strip()
-        u_name = str(r_row.get(user_col, "") or "").strip()
-        if w_name.lower() in invalid_workers or u_name.lower() in invalid_users:
-            continue
-
-        r_lead = str(r_row.get(lead_col, "") or "").strip() if (lead_col and lead_col in df_work.columns) else ""
-        matched_lead = _resolve_lead(w_name, r_lead)
-        if not matched_lead:
-            continue
-
-        v_val = (
-            str(r_row.get(visa_col, "") or "").strip()
-            if (visa_col and visa_col in df_work.columns)
-            else ""
-        )
-        entry_txt = (
-            f"{u_name} - {v_val}"
-            if (v_val and v_val.lower() not in invalid_visas)
-            else u_name
-        )
-        grouped[matched_lead].setdefault(w_name, []).append(entry_txt)
-
-    blocks = []
-    for l_name in allowed_leads:
-        w_map = grouped.get(l_name, {})
-        lead_total = sum(len(v) for v in w_map.values())
-        lines = [f"{l_name} ({lead_total})"]
-
-        if not w_map:
-            lines.append("  No active cases found.")
-            blocks.append("\n".join(lines))
-            continue
-
-        sorted_workers = sorted(
-            w_map.items(), key=lambda kv: (-len(kv[1]), kv[0].lower())
-        )
-        for w_name, items in sorted_workers:
-            lines.append(f"  {w_name} ({len(items)})")
-            for idx, item_str in enumerate(items, start=1):
-                lines.append(f"    {idx}. {item_str}")
-
-        blocks.append("\n".join(lines))
-
-    return "\n\n".join(blocks).strip()
 def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Type Counts", stamp=""):
-    """Lead x Visa Type count table -> crisp PNG (2x resolution) with a highlighted heading."""
+    """First image style (large bold typography, crisp proportions, bullet safe) -> PNG bytes."""
     S = 2
 
     def _font(bold, size):
-        names = (
-            ["DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "arialbd.ttf"]
+        candidates = (
+            [
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+                "DejaVuSans-Bold.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+                "arialbd.ttf",
+            ]
             if bold
-            else ["DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "arial.ttf"]
+            else [
+                "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                "DejaVuSans.ttf",
+                "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                "arial.ttf",
+            ]
         )
-        for n in names:
+        for path in candidates:
             try:
-                return ImageFont.truetype(n, int(size * S))
+                return ImageFont.truetype(path, int(round(size * S)))
             except Exception:
                 continue
         return ImageFont.load_default()
 
-    f_title, f_sub = _font(True, 21), _font(False, 12.5)
-    f_th, f_td, f_bold = _font(True, 14), _font(False, 14), _font(True, 14)
-    f_foot = _font(False, 11)
+    def _safe_text(txt):
+        s = "" if txt is None else str(txt)
+        return s.replace("\u2022", "-").replace("\u25a1", "-")
 
-    scratch = ImageDraw.Draw(Image.new("RGB", (4, 4)))
+    f_title = _font(True, 28)
+    f_sub = _font(False, 15.5)
+    f_th = _font(True, 16.5)
+    f_td = _font(False, 16.5)
+    f_bold = _font(True, 16.5)
+    f_foot = _font(False, 13.5)
+
+    scratch = ImageDraw.Draw(Image.new("RGB", (8, 8), "#ffffff"))
 
     def _tw(txt, fnt):
+        t = _safe_text(txt)
         try:
-            return scratch.textlength(str(txt), font=fnt)
+            return float(scratch.textlength(t, font=fnt))
         except Exception:
-            return len(str(txt)) * 8 * S
+            try:
+                bbox = scratch.textbbox((0, 0), t, font=fnt)
+                return float(bbox[2] - bbox[0])
+            except Exception:
+                return float(len(t) * 10 * S)
 
-    headers = ["Lead"] + list(visa_cols) + ["Total"]
+    headers = ["Lead"] + [_safe_text(v) for v in visa_cols] + ["Total"]
     cell_rows = []
-    for r in lead_rows:
-        cell_rows.append([str(r.get("Lead", ""))] + [str(r.get(v, 0)) for v in visa_cols] + [str(r.get("Total", 0))])
+    for r in (lead_rows or []):
+        cell_rows.append(
+            [_safe_text(r.get("Lead", ""))]
+            + [_safe_text(r.get(v, 0)) for v in (visa_cols or [])]
+            + [_safe_text(r.get("Total", 0))]
+        )
+    if not cell_rows:
+        cell_rows = [["Total"] + ["0"] * len(visa_cols or []) + ["0"]]
 
-    pad_cell = 18 * S
+    pad_cell_x = 22 * S
     col_w = []
     for ci, h in enumerate(headers):
         w_max = _tw(h, f_th)
         for cr in cell_rows:
             w_max = max(w_max, _tw(cr[ci], f_bold))
-        base_min = (200 if ci == 0 else 84) * S
-        col_w.append(int(max(base_min, w_max + 2 * pad_cell)))
+        min_w = (255 if ci == 0 else (112 if ci == len(headers) - 1 else 96)) * S
+        col_w.append(int(max(min_w, math.ceil(w_max + 2 * pad_cell_x))))
 
-    margin, banner_h, gap = 24 * S, 76 * S, 16 * S
-    hdr_h, row_h, foot_h = 44 * S, 40 * S, 34 * S
+    margin = 26 * S
+    banner_h = 98 * S
+    gap = 18 * S
+    hdr_h = 54 * S
+    row_h = 50 * S
+    foot_h = 42 * S
+
     table_w = sum(col_w)
-    img_w = max(table_w + 2 * margin, 760 * S)
-    img_h = margin + banner_h + gap + hdr_h + row_h * len(cell_rows) + foot_h + margin
+    img_w = max(table_w + 2 * margin, 1180 * S)
+    img_h = margin + banner_h + gap + hdr_h + (row_h * len(cell_rows)) + foot_h + margin
 
     img = Image.new("RGB", (img_w, img_h), "#ffffff")
     d = ImageDraw.Draw(img)
 
-    # Banner
-    d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=10 * S, fill="#0f172a")
-    d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
-    d.text((margin + 26 * S, margin + 13 * S), f"HEMANVISA  |  {title}", fill="#ffffff", font=f_title)
+    x_left = margin
+    x_right = img_w - margin
+    d.rounded_rectangle([x_left, margin, x_right, margin + banner_h], radius=12 * S, fill="#0b1220")
+    d.rounded_rectangle([x_left, margin, x_left + 10 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
+
+    d.text((x_left + 28 * S, margin + 15 * S), f"HEMANVISA  |  {_safe_text(title)}", fill="#ffffff", font=f_title)
     total_all = cell_rows[-1][-1] if cell_rows else "0"
-    d.text(
-        (margin + 26 * S, margin + 46 * S),
-        f"Active Cases  \u2022  Total: {total_all}" + (f"  \u2022  {stamp}" if stamp else ""),
-        fill="#cbd5e1",
-        font=f_sub,
-    )
+    sub_parts = ["Active Cases", f"Total: {total_all}"]
+    if stamp:
+        sub_parts.append(_safe_text(stamp))
+    d.text((x_left + 28 * S, margin + 58 * S), "  -  ".join(sub_parts), fill="#cbd5e1", font=f_sub)
 
-    x0 = margin + (img_w - 2 * margin - table_w) // 2
+    x0 = margin + (img_w - (2 * margin) - table_w) // 2
     y = margin + banner_h + gap
+    table_top = y
 
-    # Highlighted heading row
     d.rectangle([x0, y, x0 + table_w, y + hdr_h], fill="#1d4ed8")
     d.rectangle([x0, y + hdr_h - 4 * S, x0 + table_w, y + hdr_h], fill="#fbbf24")
     cx = x0
     for ci, h in enumerate(headers):
         th_w = _tw(h, f_th)
-        tx = cx + pad_cell if ci == 0 else cx + (col_w[ci] - th_w) / 2
-        d.text((tx, y + 10 * S), h, fill="#ffffff", font=f_th)
+        tx = (cx + pad_cell_x) if ci == 0 else (cx + (col_w[ci] - th_w) / 2.0)
+        ty = y + (hdr_h - _tw("Hg", f_th)) / 2.0
+        d.text((tx, max(y + 4 * S, ty - 2 * S)), h, fill="#ffffff", font=f_th)
         cx += col_w[ci]
     y += hdr_h
 
@@ -6647,31 +6573,43 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
             is_total_col = ci == len(cr) - 1
             if is_total_col and not is_total_row:
                 d.rectangle([cx, y, cx + col_w[ci], y + row_h], fill="#eff6ff")
+
             if ci == 0:
                 fnt, colr = f_bold, "#0f172a"
             elif is_total_row or is_total_col:
                 fnt, colr = f_bold, "#1d4ed8"
             elif val == "0":
-                fnt, colr = f_td, "#b6c0cf"
+                fnt, colr = f_td, "#cbd5e1"
             else:
                 fnt, colr = f_bold, "#0f172a"
+
             vw = _tw(val, fnt)
-            tx = cx + pad_cell if ci == 0 else cx + (col_w[ci] - vw) / 2
-            d.text((tx, y + 11 * S), val, fill=colr, font=fnt)
+            tx = (cx + pad_cell_x) if ci == 0 else (cx + (col_w[ci] - vw) / 2.0)
+            ty = y + (row_h - _tw("Hg", fnt)) / 2.0
+            d.text((tx, max(y + 4 * S, ty - 2 * S)), val, fill=colr, font=fnt)
             cx += col_w[ci]
-        d.line([x0, y + row_h, x0 + table_w, y + row_h], fill="#bfdbfe" if is_total_row else "#e2e8f0", width=S)
+
+        d.line(
+            [x0, y + row_h, x0 + table_w, y + row_h],
+            fill="#93c5fd" if is_total_row else "#e2e8f0",
+            width=S,
+        )
         y += row_h
 
-    # Grid + outer border
     cx = x0
     for ci in range(len(col_w) - 1):
         cx += col_w[ci]
-        d.line([cx, y - row_h * len(cell_rows), cx, y], fill="#e2e8f0", width=S)
-    d.rectangle([x0, margin + banner_h + gap, x0 + table_w, y], outline="#94a3b8", width=S)
-    if cell_rows:
+        d.line([cx, table_top + hdr_h, cx, y], fill="#e2e8f0", width=S)
+    d.rectangle([x0, table_top, x0 + table_w, y], outline="#94a3b8", width=S)
+    if len(cell_rows) > 1:
         d.line([x0, y - row_h, x0 + table_w, y - row_h], fill="#1d4ed8", width=2 * S)
 
-    d.text((x0, y + 10 * S), "HemanVisa Portal  \u2022  Leads Wise Visa Type Counts", fill="#94a3b8", font=f_foot)
+    d.text(
+        (x0, y + 10 * S),
+        "HemanVisa Portal  -  Leads Wise Visa Type Counts",
+        fill="#94a3b8",
+        font=f_foot,
+    )
 
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
