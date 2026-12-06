@@ -10409,20 +10409,29 @@ elif st.session_state["role"] == "admin":
             "<div class='action-group-title'>👥 FILTER BY LEAD NAME:</div>",
             unsafe_allow_html=True,
         )
-    curr_lead_r = st.session_state.get("records_selected_lead", "All")
-    df_r_lead_for_visa = (df_r_base if "df_r_base" in locals() else pd.DataFrame()) if (not curr_lead_r or curr_lead_r == "All" or "lead_col_r" not in locals() or lead_col_r not in df_r_base.columns or df_r_base.empty) else (df_r_base[df_r_base[lead_col_r].fillna("").astype(str).str.strip().isin(["", "None", "nan", "Unassigned", "Other"])] if curr_lead_r == "Other / Unassigned Lead" else df_r_base[df_r_base[lead_col_r].fillna("").astype(str).str.strip() == str(curr_lead_r).strip()])
-    visa_col_r_curr = find_visa_type_column(df_r_lead_for_visa)
+        curr_lead_r = st.session_state.get("records_selected_lead", "All")
+        _r_base = df_r_base if ("df_r_base" in locals() and isinstance(df_r_base, pd.DataFrame)) else pd.DataFrame()
+        _r_lcol = lead_col_r if ("lead_col_r" in locals() and lead_col_r in _r_base.columns) else None
+        if not curr_lead_r or curr_lead_r == "All" or not _r_lcol or _r_base.empty:
+            df_r_lead_for_visa = _r_base
+        elif curr_lead_r == "Other / Unassigned Lead":
+            _r_ls = _r_base[_r_lcol].fillna("").astype(str).str.strip()
+            df_r_lead_for_visa = _r_base[_r_ls.isin(["", "None", "nan", "Unassigned", "Other"])]
+        else:
+            _r_ls = _r_base[_r_lcol].fillna("").astype(str).str.strip()
+            df_r_lead_for_visa = _r_base[_r_ls == str(curr_lead_r).strip()]
 
-    visa_counts_r = {}
-    if visa_col_r_curr and visa_col_r_curr in df_r_lead_for_visa.columns and not df_r_lead_for_visa.empty:
-        for v_raw in df_r_lead_for_visa[visa_col_r_curr].astype(str).str.strip():
-            v_up = v_raw.upper()
-            if v_up and v_up not in {"", "NAN", "NONE", "NULL", "-"}:
-                visa_counts_r[v_up] = visa_counts_r.get(v_up, 0) + 1
+        visa_col_r_curr = find_visa_type_column(df_r_lead_for_visa)
+        visa_counts_r = {}
+        if visa_col_r_curr and visa_col_r_curr in df_r_lead_for_visa.columns and not df_r_lead_for_visa.empty:
+            for v_raw in df_r_lead_for_visa[visa_col_r_curr].astype(str).str.strip():
+                v_up = v_raw.upper()
+                if v_up and v_up not in {"", "NAN", "NONE", "NULL", "-"}:
+                    visa_counts_r[v_up] = visa_counts_r.get(v_up, 0) + 1
 
-    if st.session_state.get("selected_visa_filter", "All") != "All":
-        if st.session_state["selected_visa_filter"].upper() not in visa_counts_r:
-            st.session_state["selected_visa_filter"] = "All"
+        if st.session_state.get("selected_visa_filter", "All") != "All":
+            if st.session_state["selected_visa_filter"].upper() not in visa_counts_r:
+                st.session_state["selected_visa_filter"] = "All"
             
         lead_options_r = ["All", "Kiran", "Shanthi"]
         r_l_cols = st.columns([1.2, 1.2, 1.2, 4.4], gap="small")
