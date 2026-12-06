@@ -2174,6 +2174,192 @@ def _aggregate_df_by_unique_worker_for_image(df_src):
     return pd.DataFrame(out_rows)
 
 
+def build_all_days_login_logout_df(attendance_data):
+    """One row per Worker + Date:
+    S.No | Worker | Date | First Login Time | Last Login Time | Last Logout Time | Duration | Status
+    """
+    cols = [
+        "S.No", "Worker", "Date", "First Login Time", "Last Login Time",
+        "Last Logout Time", "Duration", "Status",
+    ]
+    if not attendance_data:
+        return pd.DataFrame(columns=cols)
+
+    now_ist_str = get_ist_now().strftime("%I:%M:%S %p")
+    groups = {}
+    for row in attendance_data:
+        w = str(row.get("Worker", "")).strip() or "Unknown"
+        d_raw = str(row.get("Date", "")).strip()
+        d = _normalize_date_ist(d_raw) or d_raw or "Unknown"
+        l_t = format_unified_time(row.get("Login_Time", "-"))
+        lo_t = format_unified_time(row.get("Logout_Time", "-"))
+        st_val = str(row.get("Status", "")).strip() or ("Logged Out" if lo_t != "-" else "Active")
+        is_act = (lo_t == "-") and (
+            st_val.lower() in ["active", "logged in", "online", "on lunch break", ""]
+        )
+
+        lu_out = format_unified_time(row.get("Lunch_Out", "-"))
+        lu_in = format_unified_time(row.get("Lunch_In", "-"))
+        lunch_sec = 0
+        if lu_out != "-":
+            lunch_sec = _compute_duration_seconds(
+                d, lu_out, lu_in, is_active=(lu_in == "-" and is_act)
+            )
+        gross_sec = _compute_duration_seconds(d, l_t, lo_t, is_active=is_act)
+        sec = (
+            max(0, gross_sec - lunch_sec)
+            if l_t != "-"
+            else int(row.get("_duration_sec", 0) or 0)
+        )
+
+        g = groups.setdefault(
+            (w, d),
+            {
+                "first_login": None,
+                "last_login": None,
+                "last_logout": None,
+                "active_now": False,
+                "sec": 0,
+                "status": st_val,
+            },
+        )
+        if l_t != "-":
+            if g["first_login"] is None:
+                g["first_login"] = l_t
+            g["last_login"] = l_t
+        if lo_t != "-":
+            g["last_logout"] = lo_t
+            g["active_now"] = False
+        elif is_act:
+            g["active_now"] = True
+        g["sec"] += sec
+        g["status"] = st_val
+
+    recs = []
+    for (w, d), g in groups.items():
+        if g["active_now"]:
+            last_out = f"Till {now_ist_str} (IST)"
+        else:
+            last_out = g["last_logout"] or "-"
+        recs.append({
+            "Worker": w,
+            "Date": d,
+            "First Login Time": g["first_login"] or "-",
+            "Last Login Time": g["last_login"] or "-",
+            "Last Logout Time": last_out,
+            "Duration": _format_seconds_hhmm(g["sec"]),
+            "Status": g["status"],
+        })
+
+    recs.sort(key=lambda r: r["Worker"].lower())
+    recs.sort(key=lambda r: r["Date"], reverse=True)
+    df_out = pd.DataFrame(recs)
+    if df_out.empty:
+        return pd.DataFrame(columns=cols)
+    df_out.insert(0, "S.No", range(1, len(df_out) + 1))
+    return df_out[cols]
+
+
+def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login & Logout", sub_label=""):
+    """Clean, crisp (2x) PNG of the All Days Login & Logout table."""
+    S = 2
+    now_ist_str = get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p IST")
+    cols = [
+        "S.No", "Worker", "Date", "First Login Time", "Last Login Time",
+        "Last Logout Time", "Duration", "Status",
+    ]
+    widths = {
+        "S.No": 70, "Worker": 170, "Date": 130, "First Login Time": 160,
+        "Last Login Time": 160, "Last Logout Time": 230, "Duration": 120, "Status": 150,
+    }
+    df_use = df_days if (df_days is not None and not df_days.empty) else pd.DataFrame(columns=cols)
+
+    pad = 20 * S
+    banner_h = 70 * S
+    hdr_h = 40 * S
+    row_h = 38 * S
+    footer_h = 34 * S
+    n_rows = max(1, len(df_use))
+    tbl_w = sum(widths[c] for c in cols) * S
+    img_w = tbl_w + pad * 2
+    img_h = pad + banner_h + hdr_h + n_rows * row_h + footer_h + pad
+
+    img = Image.new("RGB", (img_w, img_h), "#ffffff")
+    draw = ImageDraw.Draw(img)
+    try:
+        f_title = ImageFont.truetype("DejaVuSans-Bold.ttf", 20 * S)
+        f_sub = ImageFont.truetype("DejaVuSans.ttf", 12 * S)
+        f_th = ImageFont.truetype("DejaVuSans-Bold.ttf", 13 * S)
+        f_td = ImageFont.truetype("DejaVuSans.ttf", 13 * S)
+        f_tdb = ImageFont.truetype("DejaVuSans-Bold.ttf", 13 * S)
+    except Exception:
+        f_title = f_sub = f_th = f_td = f_tdb = ImageFont.load_default()
+
+    draw.rounded_rectangle(
+        [pad, pad, img_w - pad, pad + banner_h - 6 * S], radius=8 * S, fill="#0f172a"
+    )
+    draw.text((pad + 16 * S, pad + 11 * S), f"HEMANVISA  |  {title_label}", fill="#ffffff", font=f_title)
+    n_workers = df_use["Worker"].nunique() if "Worker" in df_use.columns and not df_use.empty else 0
+    draw.text(
+        (pad + 16 * S, pad + 40 * S),
+        f"{sub_label}   •   Workers: {n_workers}   •   Records: {len(df_use)}   •   Till: {now_ist_str}",
+        fill="#e2e8f0",
+        font=f_sub,
+    )
+
+    y = pad + banner_h
+    draw.rectangle([pad, y, img_w - pad, y + hdr_h], fill="#1e293b")
+    x = pad
+    for c in cols:
+        draw.text((x + 10 * S, y + 11 * S), c, fill="#ffffff", font=f_th)
+        x += widths[c] * S
+    y += hdr_h
+
+    if df_use.empty:
+        draw.rectangle([pad, y, img_w - pad, y + row_h], fill="#ffffff", outline="#cbd5e1")
+        draw.text((pad + 14 * S, y + 10 * S), "No attendance records found.", fill="#475569", font=f_td)
+    else:
+        for i, (_, r) in enumerate(df_use.iterrows()):
+            bg = "#ffffff" if i % 2 == 0 else "#f8fafc"
+            draw.rectangle([pad, y, img_w - pad, y + row_h], fill=bg, outline="#e2e8f0")
+            x = pad
+            for c in cols:
+                txt = str(r.get(c, "-") if r.get(c, "-") is not None else "-").strip() or "-"
+                max_chars = max(6, int((widths[c] * S - 20 * S) // (7.6 * S)))
+                if len(txt) > max_chars:
+                    txt = txt[: max_chars - 1] + "…"
+                col_c = "#0f172a"
+                fnt = f_td
+                low = txt.lower()
+                if c in ("Worker", "Duration"):
+                    fnt = f_tdb
+                elif c == "Status":
+                    fnt = f_tdb
+                    if "active" in low or "logged in" in low:
+                        col_c = "#047857"
+                    elif "lunch" in low:
+                        col_c = "#b45309"
+                    else:
+                        col_c = "#475569"
+                elif txt == "-":
+                    col_c = "#94a3b8"
+                elif c == "S.No":
+                    col_c = "#64748b"
+                draw.text((x + 10 * S, y + 11 * S), txt, fill=col_c, font=fnt)
+                x += widths[c] * S
+            y += row_h
+
+    draw.text(
+        (pad + 4 * S, img_h - pad - footer_h + 10 * S),
+        "HemanVisa Attendance (IST)  •  Duration = total worked time (lunch excluded)",
+        fill="#475569",
+        font=f_sub,
+    )
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
 def build_attendance_report_image_bytes(
     df_att_report,
     df_overall_summary=None,
@@ -6192,6 +6378,7 @@ def admin_attendance_dialog():
     ]
     df_today_att = _rows_to_clean_att_df(today_worker_rows)
     df_att_f = _rows_to_clean_att_df(filtered_att)
+    df_all_days_f = build_all_days_login_logout_df(filtered_att)
     df_day_f, df_overall_f = build_attendance_summary_tables(filtered_att)
 
     df_var_f = pd.DataFrame()
@@ -6235,12 +6422,15 @@ def admin_attendance_dialog():
             st.dataframe(cur_tab_df, use_container_width=True)
 
     elif active_rep_tab == "📅 All Days Login & Logout":
-        st.markdown("#### 📅 All Days Login & Logout Report (IST Date, Login, Lunch, Logout / Till Now & Remarks)")
-        cur_tab_df = df_att_f
+        st.markdown("#### 📅 All Days Login & Logout Report (Worker + Date wise)")
+        cur_tab_df = df_all_days_f
         cur_img_title = "All Days Login & Logout Report (IST)"
         cur_img_sub = f"Worker: {sel_att_worker} | Date: {sel_att_date}"
         cur_file_tag = f"All_Days_Login_Logout_{sel_att_date}_{sel_att_worker}"
-        st.dataframe(cur_tab_df, use_container_width=True)
+        if cur_tab_df.empty:
+            st.info("No login & logout records found for selected filter.")
+        else:
+            st.dataframe(cur_tab_df, use_container_width=True, hide_index=True)
 
     elif active_rep_tab == "📆 Day-Wise Report":
         st.markdown("#### 📆 Day-Wise Report (Per Worker / Per Date Hours)")
@@ -6273,8 +6463,8 @@ def admin_attendance_dialog():
     with pd.ExcelWriter(att_buffer, engine="openpyxl") as writer:
         if not df_today_att.empty:
             df_today_att.to_excel(writer, sheet_name="Today_Login_Logout", index=False)
-        if not df_att_f.empty:
-            df_att_f.to_excel(writer, sheet_name="All_Days_Login_Logout", index=False)
+        if not df_all_days_f.empty:
+            df_all_days_f.to_excel(writer, sheet_name="All_Days_Login_Logout", index=False)
         if not df_day_f.empty:
             df_day_f.to_excel(writer, sheet_name="Day_Wise_Report", index=False)
         if not df_var_f.empty:
@@ -6282,12 +6472,19 @@ def admin_attendance_dialog():
         if not df_overall_f.empty:
             df_overall_f.to_excel(writer, sheet_name="Worker_Day_Overall", index=False)
 
-    att_img_bytes = build_attendance_report_image_bytes(
-        cur_tab_df,
-        df_overall_summary=None,
-        title_label=cur_img_title,
-        date_label=cur_img_sub,
-    )
+    if active_rep_tab == "📅 All Days Login & Logout":
+        att_img_bytes = build_all_days_login_logout_image_bytes(
+            cur_tab_df,
+            title_label=cur_img_title,
+            sub_label=cur_img_sub,
+        )
+    else:
+        att_img_bytes = build_attendance_report_image_bytes(
+            cur_tab_df,
+            df_overall_summary=None,
+            title_label=cur_img_title,
+            date_label=cur_img_sub,
+        )
 
     dl_c1, dl_c2 = st.columns(2, gap="small")
     with dl_c1:
