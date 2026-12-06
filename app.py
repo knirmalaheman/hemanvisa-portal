@@ -2260,13 +2260,14 @@ def build_all_days_login_logout_df(attendance_data):
     return df_out[cols]
 
 
-def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login & Logout", sub_label=""):
+def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login & Logout", sub_label="", cols=None):
     """Bold, crisp (2x) PNG of the Login & Logout table - same style as Leads Visa preview."""
     S = 2
-    cols = [
+    cols = list(cols) if cols else [
         "S.No", "Worker", "Date", "First Login Time", "Last Login Time",
         "Last Logout Time", "Duration", "Status",
     ]
+    disp_cols = [str(c).replace("_", " ") for c in cols]
 
     def _font(bold, size):
         names = (
@@ -2326,7 +2327,7 @@ def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login
 
     pad_cell = 20 * S
     col_w = []
-    for ci, h in enumerate(cols):
+    for ci, h in enumerate(disp_cols):
         w_max = _tw(h, f_th)
         for cr in cell_rows:
             w_max = max(w_max, _tw(cr[ci], f_bold))
@@ -2355,9 +2356,14 @@ def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login
         [margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b"
     )
     d.text((margin + 26 * S, margin + 14 * S), f"HEMANVISA  |  {title_label}", fill="#ffffff", font=f_title)
-    n_workers = df_use["Worker"].nunique() if ("Worker" in df_use.columns and not df_use.empty) else 0
+    n_workers = (
+        df_use.loc[df_use["Worker"].astype(str).str.upper() != "OVERALL TOTAL", "Worker"].nunique()
+        if ("Worker" in df_use.columns and not df_use.empty)
+        else 0
+    )
     stamp = get_ist_now().strftime("%d-%b-%Y %I:%M %p IST")
-    sub_parts = [p_ for p_ in [str(sub_label).strip(), f"Workers: {n_workers}", f"Records: {len(cell_rows)}", stamp] if p_]
+    n_recs = sum(1 for cr in cell_rows if str(cr[cols.index("Worker")] if "Worker" in cols else "").upper() != "OVERALL TOTAL")
+    sub_parts = [p_ for p_ in [str(sub_label).strip(), f"Workers: {n_workers}", f"Records: {n_recs}", stamp] if p_]
     d.text((margin + 26 * S, margin + 50 * S), "  •  ".join(sub_parts), fill="#e2e8f0", font=f_sub)
 
     x0 = margin + (img_w - 2 * margin - table_w) // 2
@@ -2367,7 +2373,7 @@ def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login
     d.rectangle([x0, y, x0 + table_w, y + hdr_h], fill="#1d4ed8")
     d.rectangle([x0, y + hdr_h - 4 * S, x0 + table_w, y + hdr_h], fill="#fbbf24")
     cx = x0
-    for ci, h in enumerate(cols):
+    for ci, h in enumerate(disp_cols):
         th_w = _tw(h, f_th)
         d.text((cx + (col_w[ci] - th_w) / 2, y + 13 * S), h, fill="#ffffff", font=f_th)
         cx += col_w[ci]
@@ -2379,7 +2385,8 @@ def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login
         y += row_h
     else:
         for ri, cr in enumerate(cell_rows):
-            bg = "#ffffff" if ri % 2 == 0 else "#f4f7fb"
+            is_total_row = ("Worker" in cols and str(cr[cols.index("Worker")]).upper() == "OVERALL TOTAL")
+            bg = "#dbeafe" if is_total_row else ("#ffffff" if ri % 2 == 0 else "#f4f7fb")
             d.rectangle([x0, y, x0 + table_w, y + row_h], fill=bg)
             cx = x0
             for ci, val in enumerate(cr):
@@ -2393,10 +2400,12 @@ def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login
                         colr = "#b45309"
                     else:
                         colr = "#334155"
-                elif c_name == "Duration":
+                elif c_name in ("Duration", "Total_Duration", "Total_Hours"):
                     colr = "#1d4ed8"
                 elif val == "-":
                     colr = "#94a3b8"
+                if is_total_row:
+                    colr = "#1d4ed8"
                 vw = _tw(val, f_bold)
                 d.text((cx + (col_w[ci] - vw) / 2, y + 12 * S), val, fill=colr, font=f_bold)
                 cx += col_w[ci]
@@ -6462,7 +6471,6 @@ def admin_attendance_dialog():
         "🕒 Today Login & Logout",
         "📅 All Days Login & Logout",
         "📆 Day-Wise Report",
-        "⚠️ Late / Early / Overtime Reasons",
         "📈 Worker Day / Overall Report",
     ]
     active_rep_tab = st.radio(
@@ -6502,17 +6510,6 @@ def admin_attendance_dialog():
         cur_file_tag = f"Day_Wise_Report_{sel_att_date}_{sel_att_worker}"
         st.dataframe(cur_tab_df, use_container_width=True)
 
-    elif active_rep_tab == "⚠️ Late / Early / Overtime Reasons":
-        st.markdown("#### ⚠️ Late / Early / Overtime Reasons")
-        cur_tab_df = df_var_f
-        cur_img_title = "Late / Early / Overtime Reasons (IST)"
-        cur_img_sub = f"Worker: {sel_att_worker} | Date: {sel_att_date}"
-        cur_file_tag = f"Late_Early_Overtime_Reasons_{sel_att_date}_{sel_att_worker}"
-        if cur_tab_df.empty:
-            st.success("✅ No late logins, early/overtime logouts, or extended lunches recorded.")
-        else:
-            st.dataframe(cur_tab_df, use_container_width=True)
-
     else:
         st.markdown("#### 📈 Worker Day & Overall Report (Total Days, Sessions & Hours Till Now IST)")
         cur_tab_df = df_overall_f
@@ -6529,8 +6526,6 @@ def admin_attendance_dialog():
             df_all_days_f.to_excel(writer, sheet_name="All_Days_Login_Logout", index=False)
         if not df_day_f.empty:
             df_day_f.to_excel(writer, sheet_name="Day_Wise_Report", index=False)
-        if not df_var_f.empty:
-            df_var_f.to_excel(writer, sheet_name="Late_Early_OT_Reasons", index=False)
         if not df_overall_f.empty:
             df_overall_f.to_excel(writer, sheet_name="Worker_Day_Overall", index=False)
 
@@ -6539,6 +6534,27 @@ def admin_attendance_dialog():
             cur_tab_df,
             title_label=cur_img_title,
             sub_label=cur_img_sub,
+        )
+    elif active_rep_tab == "📈 Worker Day / Overall Report":
+        _ov_img = cur_tab_df.copy() if cur_tab_df is not None else pd.DataFrame()
+        _ov_cols = [
+            "S.No", "Worker", "Days_Worked", "Total_Sessions", "Last_Login",
+            "Last_Logout", "Total_Hours", "Total_Duration", "Status",
+        ]
+        if not _ov_img.empty:
+            _sn, _n = [], 0
+            for _w in _ov_img["Worker"].astype(str):
+                if _w.strip().upper() == "OVERALL TOTAL":
+                    _sn.append("")
+                else:
+                    _n += 1
+                    _sn.append(str(_n))
+            _ov_img.insert(0, "S.No", _sn)
+        att_img_bytes = build_all_days_login_logout_image_bytes(
+            _ov_img,
+            title_label=cur_img_title,
+            sub_label=cur_img_sub,
+            cols=_ov_cols,
         )
     else:
         att_img_bytes = build_attendance_report_image_bytes(
