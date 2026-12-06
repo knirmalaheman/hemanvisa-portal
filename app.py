@@ -6560,6 +6560,122 @@ def build_lead_wise_active_cases_detail_text(
 
     return "\n\n".join(blocks).strip()
 def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Type Counts", stamp=""):
+    """Lead x Visa Type count table -> crisp PNG (2x resolution) with a highlighted heading."""
+    S = 2
+
+    def _font(bold, size):
+        names = (
+            ["DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", "arialbd.ttf"]
+            if bold
+            else ["DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", "arial.ttf"]
+        )
+        for n in names:
+            try:
+                return ImageFont.truetype(n, int(size * S))
+            except Exception:
+                continue
+        return ImageFont.load_default()
+
+    f_title, f_sub = _font(True, 21), _font(False, 12.5)
+    f_th, f_td, f_bold = _font(True, 14), _font(False, 14), _font(True, 14)
+    f_foot = _font(False, 11)
+
+    scratch = ImageDraw.Draw(Image.new("RGB", (4, 4)))
+
+    def _tw(txt, fnt):
+        try:
+            return scratch.textlength(str(txt), font=fnt)
+        except Exception:
+            return len(str(txt)) * 8 * S
+
+    headers = ["Lead"] + list(visa_cols) + ["Total"]
+    cell_rows = []
+    for r in lead_rows:
+        cell_rows.append([str(r.get("Lead", ""))] + [str(r.get(v, 0)) for v in visa_cols] + [str(r.get("Total", 0))])
+
+    pad_cell = 18 * S
+    col_w = []
+    for ci, h in enumerate(headers):
+        w_max = _tw(h, f_th)
+        for cr in cell_rows:
+            w_max = max(w_max, _tw(cr[ci], f_bold))
+        base_min = (200 if ci == 0 else 84) * S
+        col_w.append(int(max(base_min, w_max + 2 * pad_cell)))
+
+    margin, banner_h, gap = 24 * S, 76 * S, 16 * S
+    hdr_h, row_h, foot_h = 44 * S, 40 * S, 34 * S
+    table_w = sum(col_w)
+    img_w = max(table_w + 2 * margin, 760 * S)
+    img_h = margin + banner_h + gap + hdr_h + row_h * len(cell_rows) + foot_h + margin
+
+    img = Image.new("RGB", (img_w, img_h), "#ffffff")
+    d = ImageDraw.Draw(img)
+
+    # Banner
+    d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=10 * S, fill="#0f172a")
+    d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
+    d.text((margin + 26 * S, margin + 13 * S), f"HEMANVISA  |  {title}", fill="#ffffff", font=f_title)
+    total_all = cell_rows[-1][-1] if cell_rows else "0"
+    d.text(
+        (margin + 26 * S, margin + 46 * S),
+        f"Active Cases  \u2022  Total: {total_all}" + (f"  \u2022  {stamp}" if stamp else ""),
+        fill="#cbd5e1",
+        font=f_sub,
+    )
+
+    x0 = margin + (img_w - 2 * margin - table_w) // 2
+    y = margin + banner_h + gap
+
+    # Highlighted heading row
+    d.rectangle([x0, y, x0 + table_w, y + hdr_h], fill="#1d4ed8")
+    d.rectangle([x0, y + hdr_h - 4 * S, x0 + table_w, y + hdr_h], fill="#fbbf24")
+    cx = x0
+    for ci, h in enumerate(headers):
+        th_w = _tw(h, f_th)
+        tx = cx + pad_cell if ci == 0 else cx + (col_w[ci] - th_w) / 2
+        d.text((tx, y + 10 * S), h, fill="#ffffff", font=f_th)
+        cx += col_w[ci]
+    y += hdr_h
+
+    last_idx = len(cell_rows) - 1
+    for ri, cr in enumerate(cell_rows):
+        is_total_row = ri == last_idx
+        bg = "#dbeafe" if is_total_row else ("#ffffff" if ri % 2 == 0 else "#f1f5f9")
+        d.rectangle([x0, y, x0 + table_w, y + row_h], fill=bg)
+        cx = x0
+        for ci, val in enumerate(cr):
+            is_total_col = ci == len(cr) - 1
+            if is_total_col and not is_total_row:
+                d.rectangle([cx, y, cx + col_w[ci], y + row_h], fill="#eff6ff")
+            if ci == 0:
+                fnt, colr = f_bold, "#0f172a"
+            elif is_total_row or is_total_col:
+                fnt, colr = f_bold, "#1d4ed8"
+            elif val == "0":
+                fnt, colr = f_td, "#b6c0cf"
+            else:
+                fnt, colr = f_bold, "#0f172a"
+            vw = _tw(val, fnt)
+            tx = cx + pad_cell if ci == 0 else cx + (col_w[ci] - vw) / 2
+            d.text((tx, y + 11 * S), val, fill=colr, font=fnt)
+            cx += col_w[ci]
+        d.line([x0, y + row_h, x0 + table_w, y + row_h], fill="#bfdbfe" if is_total_row else "#e2e8f0", width=S)
+        y += row_h
+
+    # Grid + outer border
+    cx = x0
+    for ci in range(len(col_w) - 1):
+        cx += col_w[ci]
+        d.line([cx, y - row_h * len(cell_rows), cx, y], fill="#e2e8f0", width=S)
+    d.rectangle([x0, margin + banner_h + gap, x0 + table_w, y], outline="#94a3b8", width=S)
+    if cell_rows:
+        d.line([x0, y - row_h, x0 + table_w, y - row_h], fill="#1d4ed8", width=2 * S)
+
+    d.text((x0, y + 10 * S), "HemanVisa Portal  \u2022  Leads Wise Visa Type Counts", fill="#94a3b8", font=f_foot)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
 
 
 @st.dialog("📋 Active Worker Cases", width="large")
