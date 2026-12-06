@@ -4074,54 +4074,75 @@ st.markdown("""
         color: #0f172a;
     }
 
-    /* ===== Admin Sidebar (deep indigo rail) ===== */
+    /* ===== Admin Sidebar: narrow deep-indigo ICON RAIL (mockup) ===== */
     [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #2a28a8 0%, #1d1b82 45%, #12104f 100%) !important;
+        background: linear-gradient(180deg, #26249f 0%, #1c1a85 42%, #12104f 100%) !important;
         border-right: none !important;
     }
-    [data-testid="stSidebar"] [data-testid="stSidebarContent"] { padding-top: 6px; }
+    @media (min-width: 992px) {
+        section[data-testid="stSidebar"] {
+            width: 88px !important; min-width: 88px !important; max-width: 88px !important;
+        }
+        section[data-testid="stSidebar"] > div { width: 88px !important; }
+        [data-testid="stSidebarCollapseButton"],
+        [data-testid="stSidebarCollapsedControl"],
+        [data-testid="stSidebarHeader"] { display: none !important; }
+    }
+    [data-testid="stSidebarContent"], [data-testid="stSidebarUserContent"] { padding: 10px 9px !important; }
     [data-testid="stSidebar"] * { color: #e0e7ff; }
-    .sb-brand { display: flex; align-items: center; gap: 10px; padding: 10px 4px 14px 4px; border-bottom: 1px solid rgba(255,255,255,0.14); margin-bottom: 6px; }
-    .sb-brand-ic { width: 38px; height: 38px; border-radius: 11px; background: rgba(255,255,255,0.14); display: flex; align-items: center; justify-content: center; font-size: 19px; }
-    .sb-brand-t { font-size: 15px; font-weight: 800; color: #ffffff !important; line-height: 1.15; }
-    .sb-brand-s { font-size: 10.5px; color: #a5b4fc !important; font-weight: 600; letter-spacing: 0.4px; }
-    .sb-group { font-size: 10.5px; font-weight: 800; letter-spacing: 1.2px; text-transform: uppercase; color: #a5b4fc !important; margin: 16px 0 6px 4px; }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] {
+        background: rgba(255,255,255,0.08) !important;
+        border: 1px solid rgba(255,255,255,0.20) !important;
+        border-radius: 16px !important;
+        padding: 5px 3px !important;
+    }
+    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.15rem !important; }
+    .sb-lbl {
+        text-align: center; font-size: 11.5px; font-weight: 700; line-height: 1.15;
+        color: #eef2ff !important; margin: 14px 0 6px 0;
+    }
     [data-testid="stSidebar"] .stButton > button {
-        background: rgba(255,255,255,0.07) !important;
-        border: 1px solid rgba(255,255,255,0.12) !important;
+        background: transparent !important;
+        border: none !important;
         border-radius: 11px !important;
         min-height: 42px !important;
-        padding: 6px 12px !important;
-        justify-content: flex-start !important;
+        padding: 0 !important;
+        justify-content: center !important;
         box-shadow: none !important;
         transition: all 0.15s ease !important;
     }
     [data-testid="stSidebar"] .stButton > button p {
-        color: #eef2ff !important; font-size: 13px !important; font-weight: 600 !important;
-        text-align: left !important; margin: 0 !important;
+        color: #e0e7ff !important; font-size: 20px !important; margin: 0 !important; text-align: center !important;
+    }
+    [data-testid="stSidebar"] .stButton > button [data-testid="stIconMaterial"],
+    [data-testid="stSidebar"] .stButton > button .material-symbols-rounded {
+        font-size: 24px !important; color: #e0e7ff !important;
     }
     [data-testid="stSidebar"] .stButton > button:hover {
-        background: rgba(255,255,255,0.18) !important; border-color: rgba(255,255,255,0.32) !important;
-        transform: translateX(2px) !important;
+        background: rgba(255,255,255,0.20) !important; transform: none !important;
+    }
+    [data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.sb-active) + div[data-testid="stElementContainer"] button {
+        background: rgba(255,255,255,0.24) !important;
+        box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35) !important;
     }
 
-    /* ===== KPI ring cards ===== */
+    /* ===== KPI ring cards (mockup layout: title top, chip left, value centre, ring right) ===== */
     .kpi-ring {
-        display: flex; justify-content: space-between; align-items: center; gap: 8px;
-        background: linear-gradient(145deg, #ffffff 0%, #f3f2ff 100%);
-        border: 1px solid #e3e1fb; border-radius: 18px; padding: 14px 16px; min-height: 92px;
-        box-shadow: 0 8px 22px rgba(49, 46, 129, 0.10);
+        background: radial-gradient(circle at 78% 0%, #e4e2ff 0%, #ffffff 62%);
+        border: 1px solid #e4e3f7; border-radius: 16px; padding: 11px 14px 12px 14px; min-height: 104px;
+        box-shadow: 0 8px 22px rgba(49, 46, 129, 0.10); text-align: center;
         transition: all 0.18s ease;
     }
     .kpi-ring:hover { transform: translateY(-2px); box-shadow: 0 14px 28px rgba(49, 46, 129, 0.18); }
-    .kpi-ring-l { min-width: 0; }
-    .kpi-ring-title { font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #475569; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .kpi-ring-val { font-size: 30px; font-weight: 800; color: #0f172a; line-height: 1.2; font-family: 'Source Sans 3', 'Inter', sans-serif; }
-    .kpi-chip { display: inline-block; white-space: nowrap; margin-top: 3px; padding: 2px 10px; border-radius: 999px; font-size: 10.5px; font-weight: 800; background: #eef0f6; color: #64748b; }
+    .kpi-ring-title { font-size: 10px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #334155; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .kpi-ring-body { display: grid; grid-template-columns: 1fr auto; grid-template-rows: auto auto; align-items: center; column-gap: 6px; margin-top: 6px; }
+    .kpi-ring-val { grid-column: 1; grid-row: 1; text-align: center; white-space: nowrap; font-size: 30px; font-weight: 800; color: #0f172a; line-height: 1.15; font-family: 'Source Sans 3', 'Inter', sans-serif; }
+    .kpi-ring-chip { grid-column: 1; grid-row: 2; justify-self: start; margin-top: 2px; }
+    .kpi-ring-svg { grid-column: 2; grid-row: 1 / span 2; justify-self: end; align-self: center; }
+    .kpi-chip { display: inline-block; white-space: nowrap; padding: 2px 9px; border-radius: 999px; font-size: 10px; font-weight: 800; background: #eceef5; color: #64748b; }
     .kpi-chip.good { background: #dcfce7; color: #047857; }
     .kpi-chip.warn { background: #fef3c7; color: #b45309; }
     .kpi-chip.bad { background: #fee2e2; color: #b91c1c; }
-    .kpi-ring svg { flex-shrink: 0; }
 
     /* Default Buttons */
     .stButton > button, [data-testid="stDownloadButton"] > button {
@@ -10113,7 +10134,7 @@ elif st.session_state["role"] == "admin":
         current_sheet = default_act_s
         st.session_state["active_sheet"] = current_sheet
 
-    # ===== Admin sidebar (mockup style) =====
+    # ===== Admin sidebar: narrow icon rail (mockup style) =====
     def _sb_do(action_key):
         st.session_state["admin_sb_action"] = action_key
 
@@ -10124,47 +10145,73 @@ elif st.session_state["role"] == "admin":
         except Exception:
             pass
 
+    def _sb_hidden_sheets():
+        st.session_state["admin_active_view"] = "dashboard"
+        st.session_state["admin_open_hidden_sys"] = True
+
     def _sb_toggle_block():
         try:
             toggle_all_workers_block(not are_all_workers_blocked())
         except Exception:
             pass
 
+    _sb_icon_ok = "icon" in __import__("inspect").signature(st.button).parameters
+    _sb_cur_view = st.session_state.get("admin_active_view", "dashboard")
+
+    def _sb_icon(mat, emoji, tip, key, cb, args=(), active=False):
+        if active:
+            st.markdown("<span class='sb-active' style='display:none;'></span>", unsafe_allow_html=True)
+        if _sb_icon_ok:
+            try:
+                st.button(" ", icon=f":material/{mat}:", help=tip, key=key,
+                          use_container_width=True, on_click=cb, args=args)
+                return
+            except Exception:
+                pass
+        st.button(emoji, help=tip, key=key, use_container_width=True, on_click=cb, args=args)
+
+    def _sb_label(txt):
+        st.markdown(f"<div class='sb-lbl'>{txt}</div>", unsafe_allow_html=True)
+
     with st.sidebar:
-        st.markdown(
-            "<div class='sb-brand'><div class='sb-brand-ic'>👑</div>"
-            "<div><div class='sb-brand-t'>HemanVisa</div>"
-            "<div class='sb-brand-s'>ADMIN CONSOLE</div></div></div>",
-            unsafe_allow_html=True,
-        )
-        st.markdown("<div class='sb-group'>Navigation</div>", unsafe_allow_html=True)
-        st.button("📊  Dashboard", key="sb_nav_dash", use_container_width=True, on_click=_sb_nav, args=("dashboard",))
-        st.button("📂  Case Records & Search", key="sb_nav_rec", use_container_width=True, on_click=_sb_nav, args=("records",))
+        with st.container(border=True):
+            _sb_icon("dashboard", "📊", "Dashboard & Quick Actions", "sb_nav_dash", _sb_nav, ("dashboard",), _sb_cur_view == "dashboard")
+            _sb_icon("folder", "📁", "Case Folders & Messages", "sb_msgs", _sb_do, ("msgs",))
+            _sb_icon("search", "🔍", "Case Records & Search", "sb_nav_rec", _sb_nav, ("records",), _sb_cur_view == "records")
 
-        st.markdown("<div class='sb-group'>Control Controls</div>", unsafe_allow_html=True)
-        st.button("👥  Users & Permissions", key="sb_perms", use_container_width=True, on_click=_sb_do, args=("perms",))
-        st.button("🟢  Worker Login Status", key="sb_lstatus", use_container_width=True, on_click=_sb_do, args=("lstatus",))
-        st.button("🕒  Attendance & Hours", key="sb_att", use_container_width=True, on_click=_sb_do, args=("att",))
-        st.button(
-            "🔓  Unblock All Workers" if are_all_workers_blocked() else "🔒  Block All Workers",
-            key="sb_blkall", use_container_width=True, on_click=_sb_toggle_block,
-        )
+        _sb_label("Control<br>Controls")
+        with st.container(border=True):
+            _sb_icon("group", "👥", "Users & Permissions", "sb_perms", _sb_do, ("perms",))
+            _sb_icon("tune", "🟢", "Worker Login Status", "sb_lstatus", _sb_do, ("lstatus",))
+            _sb_icon("schedule", "🕒", "Attendance & Hours", "sb_att", _sb_do, ("att",))
+            _blk_now = are_all_workers_blocked()
+            _sb_icon(
+                "lock_open" if _blk_now else "lock", "🔓" if _blk_now else "🔒",
+                "Unblock All Workers" if _blk_now else "Block All Workers",
+                "sb_blkall", _sb_toggle_block,
+            )
 
-        st.markdown("<div class='sb-group'>Quick Actions</div>", unsafe_allow_html=True)
-        st.button("📊  Worker Booked Report", key="sb_wrep", use_container_width=True, on_click=_sb_do, args=("wrep",))
-        st.button("📋  New / Updated & Cal", key="sb_upd", use_container_width=True, on_click=_sb_do, args=("upd",))
-        st.button("📥  Appointment PDFs", key="sb_pdfs", use_container_width=True, on_click=_sb_do, args=("pdfs",))
-        st.button("📁  Case Folders & Messages", key="sb_msgs", use_container_width=True, on_click=_sb_do, args=("msgs",))
+        _sb_label("Quick<br>Actions")
+        with st.container(border=True):
+            _sb_icon("bolt", "⚡", "New / Updated & Cal", "sb_upd", _sb_do, ("upd",))
+            _sb_icon("assignment", "📋", "Active Worker Cases", "sb_awc", _sb_do, ("awc",))
+            _sb_icon("picture_as_pdf", "📥", "Appointment PDFs", "sb_pdfs", _sb_do, ("pdfs",))
+            _sb_icon("edit_note", "✏️", "Edit Requests", "sb_editreq", _sb_do, ("editreq",))
+            _sb_icon("delete", "🗑️", "Delete Requests", "sb_delreq", _sb_do, ("delreq",))
 
-        st.markdown("<div class='sb-group'>Reports</div>", unsafe_allow_html=True)
-        st.button("📋  Active Worker Cases", key="sb_awc", use_container_width=True, on_click=_sb_do, args=("awc",))
-        st.button("✏️  Edit Requests", key="sb_editreq", use_container_width=True, on_click=_sb_do, args=("editreq",))
-        st.button("🗑️  Delete Requests", key="sb_delreq", use_container_width=True, on_click=_sb_do, args=("delreq",))
+        _sb_label("Reports")
+        with st.container(border=True):
+            _sb_icon("bar_chart", "📊", "Worker Booked Report", "sb_wrep", _sb_do, ("wrep",))
 
-        st.markdown("<div class='sb-group'>System</div>", unsafe_allow_html=True)
-        st.button("📢  Notice Board", key="sb_notice", use_container_width=True, on_click=_sb_do, args=("notice",))
-        st.button("📤  Sync Excel to Cloud", key="sb_sync", use_container_width=True, on_click=_sb_do, args=("sync",))
-        st.button("🔑  Admin Password", key="sb_apass", use_container_width=True, on_click=_sb_do, args=("apass",))
+        _sb_label("Hidden<br>Sheets")
+        with st.container(border=True):
+            _sb_icon("folder_open", "📂", "Hidden System Sheets", "sb_hidden", _sb_hidden_sheets)
+
+        _sb_label("System")
+        with st.container(border=True):
+            _sb_icon("campaign", "📢", "Notice Board", "sb_notice", _sb_do, ("notice",))
+            _sb_icon("cloud_upload", "📤", "Sync Excel to Cloud", "sb_sync", _sb_do, ("sync",))
+            _sb_icon("key", "🔑", "Admin Password", "sb_apass", _sb_do, ("apass",))
 
     _sb_dispatch = {
         "perms": permissions_dialog,
@@ -10373,7 +10420,7 @@ elif st.session_state["role"] == "admin":
             st.markdown("<div style='height: 4px;'></div>", unsafe_allow_html=True)
             with st.expander(
                 "⚙️ Hidden System Sheets (App_Logins, App_Attendance, App_Permissions, App_Config, App_Edit_Requests)",
-                expanded=False,
+                expanded=bool(st.session_state.pop("admin_open_hidden_sys", False)),
             ):
                 selected_sys_s = st.selectbox(
                     "Select System Sheet to View",
@@ -10546,10 +10593,12 @@ elif st.session_state["role"] == "admin":
         def _kpi_ring(title, value, chip_txt, chip_cls, pct, color):
             return (
                 "<div class='kpi-ring'>"
-                f"<div class='kpi-ring-l'><div class='kpi-ring-title'>{title}</div>"
+                f"<div class='kpi-ring-title'>{title}</div>"
+                "<div class='kpi-ring-body'>"
+                f"<div class='kpi-ring-chip'><span class='kpi-chip {chip_cls}'>{chip_txt}</span></div>"
                 f"<div class='kpi-ring-val'>{value}</div>"
-                f"<span class='kpi-chip {chip_cls}'>{chip_txt}</span></div>"
-                f"{_ring_svg(pct, color)}</div>"
+                f"<div class='kpi-ring-svg'>{_ring_svg(pct, color)}</div>"
+                "</div></div>"
             )
 
         _n_wk = len(all_workers_d)
