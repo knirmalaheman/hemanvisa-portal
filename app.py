@@ -9917,6 +9917,9 @@ elif st.session_state["role"] == "admin":
             (c for c in df_d_base.columns if "lead" in c.strip().lower()),
             login_c_d,
         )
+        if "df_d_base" not in locals() and "df_d_base" not in globals():
+            df_d_base = pd.DataFrame()
+        curr_lead = st.session_state.get("admin_selected_lead", "All")
     curr_lead = st.session_state.get("admin_selected_lead", "All")
     if not curr_lead or curr_lead == "All" or lead_col_d not in df_d_base.columns or df_d_base.empty:
         df_for_visa = df_d_base
