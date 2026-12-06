@@ -2444,157 +2444,6 @@ def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login
     return buf.getvalue()
 
 
-def _compute_admin_dash_analytics(df_dash, df_lead_src, visa_col, worker_col, lead_col, today_dt):
-    """Pure-pandas analytics for the admin dashboard charts."""
-    import warnings
-
-    out = {"visa": [], "lead": [], "worker": [], "trend": []}
-    na_set = {"", "nan", "none", "null", "-", "not assigned", "unassigned"}
-
-    def _vc(series, top=None, upper=False):
-        sr = series.astype(str).str.strip()
-        if upper:
-            sr = sr.str.upper()
-        sr = sr[~sr.str.lower().isin(na_set)]
-        vc = sr.value_counts()
-        if top:
-            vc = vc.head(top)
-        return [(str(k), int(v)) for k, v in vc.items()]
-
-    if df_dash is not None and not df_dash.empty:
-        if visa_col and visa_col in df_dash.columns:
-            out["visa"] = _vc(df_dash[visa_col], 10, True)
-        if worker_col and worker_col in df_dash.columns:
-            out["worker"] = _vc(df_dash[worker_col], 8)
-
-        best, best_n = None, 0
-        for c in df_dash.columns:
-            cl = str(c).lower()
-            if not any(k in cl for k in ["date", "created"]):
-                continue
-            try:
-                with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")
-                    try:
-                        parsed = pd.to_datetime(df_dash[c], errors="coerce", format="mixed")
-                    except (TypeError, ValueError):
-                        parsed = pd.to_datetime(df_dash[c], errors="coerce")
-                if getattr(parsed.dt, "tz", None) is not None:
-                    parsed = parsed.dt.tz_localize(None)
-            except Exception:
-                continue
-            n_ok = int(parsed.notna().sum())
-            if n_ok > best_n:
-                best, best_n = parsed, n_ok
-        if best is not None:
-            end_day = pd.Timestamp(today_dt).normalize()
-            days = pd.date_range(end=end_day, periods=14)
-            cnt = best.dropna().dt.normalize().value_counts()
-            out["trend"] = [(d.strftime("%d %b"), int(cnt.get(d, 0))) for d in days]
-
-    if df_lead_src is not None and lead_col and lead_col in df_lead_src.columns:
-        out["lead"] = _vc(df_lead_src[lead_col], 8)
-    return out
-
-
-def build_attendance_dashboard_png(kpis, bars, title_label="Dashboard", sub_label="", bar_title="Summary", bar_fmt="{:.1f} h"):
-    """Professional dashboard PNG: KPI cards + horizontal bar chart (2x resolution)."""
-    S = 2
-
-    def _font(bold, size):
-        names = (
-            ["DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
-             "LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "arialbd.ttf"]
-            if bold else
-            ["DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
-             "LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "arial.ttf"]
-        )
-        for n in names:
-            try:
-                return ImageFont.truetype(n, int(size * S))
-            except Exception:
-                continue
-        try:
-            return ImageFont.load_default(size=int(size * S))
-        except Exception:
-            return ImageFont.load_default()
-
-    f_title, f_sub = _font(True, 24), _font(False, 14)
-    f_lbl, f_val, f_note = _font(True, 12), _font(True, 30), _font(False, 12)
-    f_sec, f_name, f_num = _font(True, 17), _font(True, 14), _font(True, 14)
-    f_foot = _font(False, 12)
-    scratch = ImageDraw.Draw(Image.new("RGB", (4, 4), "#ffffff"))
-
-    def _tw(txt, fnt):
-        try:
-            b = scratch.textbbox((0, 0), str(txt), font=fnt)
-            return float(b[2] - b[0])
-        except Exception:
-            return float(len(str(txt)) * 9 * S)
-
-    bars = list(bars or [])[:10]
-    margin, banner_h, gap = 24 * S, 84 * S, 18 * S
-    card_h, bar_row_h, sec_h = 100 * S, 38 * S, 46 * S
-    img_w = 1000 * S
-    n_bar_rows = max(1, len(bars))
-    img_h = margin + banner_h + gap + card_h + gap + sec_h + bar_row_h * n_bar_rows + 52 * S + margin
-
-    img = Image.new("RGB", (img_w, img_h), "#ffffff")
-    d = ImageDraw.Draw(img)
-
-    d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=12 * S, fill="#0c1526")
-    d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
-    d.text((margin + 26 * S, margin + 14 * S), f"HEMANVISA  |  {title_label}", fill="#ffffff", font=f_title)
-    stamp = get_ist_now().strftime("%d-%b-%Y %I:%M %p IST")
-    d.text((margin + 26 * S, margin + 50 * S),
-           "  \u2022  ".join([x for x in [str(sub_label).strip(), stamp] if x]), fill="#e2e8f0", font=f_sub)
-
-    n_k = max(1, len(kpis))
-    k_gap = 12 * S
-    card_w = (img_w - 2 * margin - (n_k - 1) * k_gap) // n_k
-    y0 = margin + banner_h + gap
-    for i, (lbl, val, note, colr) in enumerate(kpis):
-        x = margin + i * (card_w + k_gap)
-        d.rounded_rectangle([x, y0, x + card_w, y0 + card_h], radius=10 * S, fill="#f8fafc", outline="#e2e8f0", width=S)
-        d.rounded_rectangle([x, y0, x + card_w, y0 + 7 * S], radius=4 * S, fill=colr)
-        d.text((x + 14 * S, y0 + 18 * S), str(lbl).upper(), fill="#64748b", font=f_lbl)
-        _vf = f_val
-        if _tw(val, _vf) > card_w - 28 * S:
-            _vf = _font(True, 21)
-        d.text((x + 14 * S, y0 + (36 if _vf is f_val else 42) * S), str(val), fill=colr, font=_vf)
-        d.text((x + 14 * S, y0 + 78 * S), str(note), fill="#94a3b8", font=f_note)
-
-    y = y0 + card_h + gap
-    d.text((margin, y + 8 * S), bar_title, fill="#0f172a", font=f_sec)
-    y += sec_h
-    name_w = 190 * S
-    track_x0 = margin + name_w
-    track_x1 = img_w - margin - 110 * S
-    max_v = max([float(v) for _, v in bars] + [0.01])
-    if not bars:
-        d.text((margin, y + 8 * S), "No data available.", fill="#94a3b8", font=f_name)
-    for i, (nm, v) in enumerate(bars):
-        ry = y + i * bar_row_h
-        if i % 2 == 0:
-            d.rectangle([margin, ry, img_w - margin, ry + bar_row_h], fill="#f8fafc")
-        nm_txt = str(nm)
-        while _tw(nm_txt, f_name) > name_w - 20 * S and len(nm_txt) > 3:
-            nm_txt = nm_txt[:-2] + "\u2026"
-        d.text((margin + 10 * S, ry + 11 * S), nm_txt, fill="#0f172a", font=f_name)
-        d.rounded_rectangle([track_x0, ry + 11 * S, track_x1, ry + bar_row_h - 11 * S], radius=8 * S, fill="#e2e8f0")
-        fill_w = int((track_x1 - track_x0) * (float(v) / max_v))
-        if fill_w > 0:
-            d.rounded_rectangle([track_x0, ry + 11 * S, track_x0 + max(fill_w, 10 * S), ry + bar_row_h - 11 * S],
-                                radius=8 * S, fill="#1d4ed8")
-        d.text((track_x1 + 14 * S, ry + 11 * S), bar_fmt.format(float(v)), fill="#1d4ed8", font=f_num)
-    y += bar_row_h * n_bar_rows
-    d.text((margin, y + 16 * S), f"HemanVisa Portal  \u2022  {title_label} (IST)", fill="#64748b", font=f_foot)
-
-    buf = io.BytesIO()
-    img.save(buf, format="PNG")
-    return buf.getvalue()
-
-
 def build_attendance_report_image_bytes(
     df_att_report,
     df_overall_summary=None,
@@ -4223,75 +4072,6 @@ st.markdown("""
         margin: 0;
         line-height: 1.1;
         color: #0f172a;
-    }
-
-    /* ===== Professional Admin Dashboard ===== */
-    .dash-hero {
-        display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 10px;
-        background: linear-gradient(110deg, #0c1526 0%, #1e293b 60%, #1d4ed8 140%);
-        border-left: 6px solid #f59e0b; border-radius: 14px;
-        padding: 16px 22px; margin: 8px 0 10px 0;
-        box-shadow: 0 8px 22px rgba(15, 23, 42, 0.18);
-    }
-    .dash-hero-hi { font-size: 21px; font-weight: 800; color: #ffffff; letter-spacing: 0.2px; }
-    .dash-hero-sub { font-size: 12.5px; color: #cbd5e1; margin-top: 3px; font-weight: 500; }
-    .dash-hero-chips span {
-        display: inline-block; background: rgba(255,255,255,0.12); color: #f8fafc;
-        border: 1px solid rgba(255,255,255,0.22); border-radius: 999px;
-        padding: 5px 13px; margin-left: 8px; font-size: 12px; font-weight: 700;
-    }
-    .dash-sec-title {
-        font-size: 13px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase;
-        color: #0f172a; margin: 18px 0 8px 0; padding-left: 10px; border-left: 4px solid #1d4ed8;
-    }
-    .kpi-pro {
-        display: flex; align-items: center; gap: 12px; background: #ffffff;
-        border: 1px solid #e2e8f0; border-left: 5px solid var(--acc, #1d4ed8);
-        border-radius: 14px; padding: 12px 14px; height: 104px; width: 100%;
-        box-shadow: 0 6px 18px rgba(15, 23, 42, 0.06); transition: all 0.18s ease;
-    }
-    .kpi-pro:hover { transform: translateY(-2px); box-shadow: 0 12px 26px rgba(15, 23, 42, 0.12); }
-    .kpi-pro-ic {
-        width: 46px; height: 46px; flex-shrink: 0; border-radius: 13px; font-size: 22px;
-        background: var(--tint, #eff6ff); display: flex; align-items: center; justify-content: center;
-    }
-    .kpi-pro-body { min-width: 0; }
-    .kpi-pro-title {
-        font-size: 10.5px; font-weight: 800; letter-spacing: 0.7px; text-transform: uppercase;
-        color: #64748b; white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
-    }
-    .kpi-pro-val { font-size: 27px; font-weight: 800; line-height: 1.15; color: var(--acc, #1d4ed8); }
-    .kpi-pro-sub { font-size: 11px; color: #94a3b8; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-    .panel-title { font-size: 13.5px; font-weight: 800; color: #0f172a; margin-bottom: 8px; }
-    .pulse-item {
-        display: flex; justify-content: space-between; align-items: center;
-        padding: 9px 12px; margin-bottom: 7px; border-radius: 10px;
-        background: #f8fafc; border: 1px solid #e2e8f0; font-size: 13px; font-weight: 600; color: #334155;
-    }
-    .pulse-item.warn { background: #fff7ed; border-color: #fed7aa; }
-    .pulse-item.bad { background: #fef2f2; border-color: #fecaca; }
-    .pulse-badge {
-        min-width: 30px; text-align: center; padding: 2px 10px; border-radius: 999px;
-        font-weight: 800; font-size: 12.5px; background: #e2e8f0; color: #334155;
-    }
-    .pulse-item.warn .pulse-badge { background: #f97316; color: #ffffff; }
-    .pulse-item.bad .pulse-badge { background: #dc2626; color: #ffffff; }
-    .pulse-ok { padding: 12px; border-radius: 10px; background: #ecfdf5; border: 1px solid #a7f3d0; color: #065f46; font-weight: 700; font-size: 13px; }
-    .team-pill {
-        display: inline-block; margin: 0 6px 7px 0; padding: 5px 12px; border-radius: 999px;
-        font-size: 12px; font-weight: 700; border: 1px solid #e2e8f0;
-    }
-    .team-pill.on { background: #ecfdf5; color: #047857; border-color: #a7f3d0; }
-    .team-pill.off { background: #f1f5f9; color: #64748b; }
-    .qa-group {
-        display: flex; align-items: center; gap: 8px; margin: 16px 0 7px 0;
-        font-size: 12px; font-weight: 800; letter-spacing: 0.8px; text-transform: uppercase; color: #0f172a;
-    }
-    .qa-group::before { content: ""; width: 5px; height: 16px; border-radius: 3px; background: var(--gc, #1d4ed8); display: inline-block; }
-    @media (max-width: 768px) {
-        .dash-hero-chips span { margin: 4px 6px 0 0; }
-        .kpi-pro { height: auto; min-height: 88px; }
-        .kpi-pro-val { font-size: 22px; }
     }
 
     /* Default Buttons */
@@ -10356,135 +10136,116 @@ elif st.session_state["role"] == "admin":
             login_c_d,
         )
 
-        from html import escape as _esc
-        _now_hero = get_ist_now()
-        _greet = (
-            "Good Morning" if _now_hero.hour < 12
-            else ("Good Afternoon" if _now_hero.hour < 17 else "Good Evening")
-        )
-        _who = logged_admin_lead if (logged_admin_lead and logged_admin_lead != "All") else logged_admin_u
-        _hero_date = _now_hero.strftime("%A, %d %B %Y  •  %I:%M %p")
-        _hero_lead = st.session_state.get("admin_selected_lead", "All")
+        dash_search_query = st.text_input(
+            "🔍 Search All Sheets (Case ID, Username, DS160, Password & Case Worker):",
+            placeholder="Type Case ID, Username, DS160, Case Password, or Case Worker...",
+            key="dash_overall_search_input",
+        ).strip()
+
         st.markdown(
-            "<div class='dash-hero'>"
-            "<div><div class='dash-hero-hi'>" + _greet + ", " + _esc(str(_who)) + " 👋</div>"
-            "<div class='dash-hero-sub'>" + _hero_date + " IST — your visa operations overview</div></div>"
-            "<div class='dash-hero-chips'><span>📂 " + _esc(str(dash_s_name)) + "</span>"
-            "<span>🎯 Lead: " + _esc(str(_hero_lead)) + "</span></div></div>",
+            "<div class='action-group-title'>👥 FILTER BY LEAD NAME:</div>",
             unsafe_allow_html=True,
         )
+        lead_options = ["All", "Kiran", "Shanthi"]
+        l_btn_cols = st.columns([1.2, 1.2, 1.2, 4.4], gap="small")
+        for l_idx, l_name in enumerate(lead_options):
+            with l_btn_cols[l_idx]:
+                is_l_act = st.session_state["admin_selected_lead"] == l_name
+                l_cls = "admin-btn-0" if is_l_act else "admin-btn-6"
+                l_lbl = f"✅ {l_name}" if is_l_act else l_name
+                st.markdown(
+                    f'<span class="{l_cls}" style="display:none;"></span>',
+                    unsafe_allow_html=True,
+                )
+                if st.button(
+                    l_lbl,
+                    key=f"dash_lead_btn_{l_name}_{l_idx}",
+                    use_container_width=True,
+                ):
+                    st.session_state["admin_selected_lead"] = l_name
+                    st.rerun()
 
-        with st.expander("🎛️  Filters & Search  (Lead • Sheet • Global Search)", expanded=False):
-            dash_search_query = st.text_input(
-                "🔍 Search All Sheets (Case ID, Username, DS160, Password & Case Worker):",
-                placeholder="Type Case ID, Username, DS160, Case Password, or Case Worker...",
-                key="dash_overall_search_input",
-            ).strip()
-
+        visible_dash_sheets = [s for s in sheets if str(s).strip() not in SYSTEM_SHEETS]
+        if visible_dash_sheets:
             st.markdown(
-                "<div class='action-group-title'>👥 FILTER BY LEAD NAME:</div>",
+                "<div class='action-group-title'>📑 SWITCH SHEET (DASHBOARD FILTER):</div>",
                 unsafe_allow_html=True,
             )
-            lead_options = ["All", "Kiran", "Shanthi"]
-            l_btn_cols = st.columns([1.2, 1.2, 1.2, 4.4], gap="small")
-            for l_idx, l_name in enumerate(lead_options):
-                with l_btn_cols[l_idx]:
-                    is_l_act = st.session_state["admin_selected_lead"] == l_name
-                    l_cls = "admin-btn-0" if is_l_act else "admin-btn-6"
-                    l_lbl = f"✅ {l_name}" if is_l_act else l_name
+            sw_cols = st.columns(min(len(visible_dash_sheets), 6), gap="small")
+            for idx, s_name in enumerate(visible_dash_sheets):
+                with sw_cols[idx % len(sw_cols)]:
+                    is_active = s_name == dash_s_name
+                    color_cls = "admin-btn-1" if is_active else "admin-btn-6"
+                    btn_txt = f"✅ {s_name}" if is_active else f"📄 {s_name}"
                     st.markdown(
-                        f'<span class="{l_cls}" style="display:none;"></span>',
+                        f'<span class="{color_cls}" style="display:none;"></span>',
                         unsafe_allow_html=True,
                     )
                     if st.button(
-                        l_lbl,
-                        key=f"dash_lead_btn_{l_name}_{l_idx}",
+                        btn_txt,
+                        key=f"dash_only_switch_sheet_{s_name}_{idx}",
                         use_container_width=True,
                     ):
-                        st.session_state["admin_selected_lead"] = l_name
+                        st.session_state["dash_sheet"] = s_name
                         st.rerun()
 
-            visible_dash_sheets = [s for s in sheets if str(s).strip() not in SYSTEM_SHEETS]
-            if visible_dash_sheets:
-                st.markdown(
-                    "<div class='action-group-title'>📑 SWITCH SHEET (DASHBOARD FILTER):</div>",
-                    unsafe_allow_html=True,
+        hidden_sys_sheets = [s for s in sheets if str(s).strip() in SYSTEM_SHEETS]
+        if hidden_sys_sheets:
+            st.markdown("<div style='height: 4px;'></div>", unsafe_allow_html=True)
+            with st.expander(
+                "⚙️ Hidden System Sheets (App_Logins, App_Attendance, App_Permissions, App_Config, App_Edit_Requests)",
+                expanded=False,
+            ):
+                selected_sys_s = st.selectbox(
+                    "Select System Sheet to View",
+                    options=hidden_sys_sheets,
+                    key="admin_hidden_sys_sheet_picker",
                 )
-                sw_cols = st.columns(min(len(visible_dash_sheets), 6), gap="small")
-                for idx, s_name in enumerate(visible_dash_sheets):
-                    with sw_cols[idx % len(sw_cols)]:
-                        is_active = s_name == dash_s_name
-                        color_cls = "admin-btn-1" if is_active else "admin-btn-6"
-                        btn_txt = f"✅ {s_name}" if is_active else f"📄 {s_name}"
-                        st.markdown(
-                            f'<span class="{color_cls}" style="display:none;"></span>',
-                            unsafe_allow_html=True,
-                        )
-                        if st.button(
-                            btn_txt,
-                            key=f"dash_only_switch_sheet_{s_name}_{idx}",
-                            use_container_width=True,
-                        ):
-                            st.session_state["dash_sheet"] = s_name
-                            st.rerun()
-
-            hidden_sys_sheets = [s for s in sheets if str(s).strip() in SYSTEM_SHEETS]
-            if hidden_sys_sheets:
-                st.markdown("<div style='height: 4px;'></div>", unsafe_allow_html=True)
-                with st.expander(
-                    "⚙️ Hidden System Sheets (App_Logins, App_Attendance, App_Permissions, App_Config, App_Edit_Requests)",
-                    expanded=False,
-                ):
-                    selected_sys_s = st.selectbox(
-                        "Select System Sheet to View",
-                        options=hidden_sys_sheets,
-                        key="admin_hidden_sys_sheet_picker",
-                    )
-                    if selected_sys_s == "App_Attendance":
-                        att_rows_view = load_attendance()
-                        neat_cols = [
-                            "Worker",
-                            "Date",
-                            "Login_Time",
-                            "Lunch_Out",
-                            "Lunch_In",
-                            "Lunch_Duration",
-                            "Logout_Time",
-                            "Duration",
-                            "Status",
-                            "Login_Remark",
-                            "Lunch_Remark",
-                            "Logout_Remark",
-                            "Variance_Status",
-                        ]
-                        if att_rows_view:
-                            df_sys_view = pd.DataFrame([
-                                {col: r.get(col, "-") for col in neat_cols}
-                                for r in reversed(att_rows_view)
-                            ])
-                            df_sys_view.index = range(1, len(df_sys_view) + 1)
-                        else:
-                            df_sys_view = pd.DataFrame(columns=neat_cols)
-                        log_map_view = load_login_tracking()
-                        log_rows_view = [
-                            {
-                                "Worker": k,
-                                "status": v.get("status", "Not Logged In"),
-                                "last_login": v.get("last_login", "-"),
-                            }
-                            for k, v in log_map_view.items()
-                        ]
-                        df_sys_view = pd.DataFrame(log_rows_view) if log_rows_view else pd.DataFrame()
-                    elif selected_sys_s == "App_Edit_Requests":
-                        er_rows_view = load_edit_requests()
-                        df_sys_view = pd.DataFrame(er_rows_view) if er_rows_view else pd.DataFrame()
+                if selected_sys_s == "App_Attendance":
+                    att_rows_view = load_attendance()
+                    neat_cols = [
+                        "Worker",
+                        "Date",
+                        "Login_Time",
+                        "Lunch_Out",
+                        "Lunch_In",
+                        "Lunch_Duration",
+                        "Logout_Time",
+                        "Duration",
+                        "Status",
+                        "Login_Remark",
+                        "Lunch_Remark",
+                        "Logout_Remark",
+                        "Variance_Status",
+                    ]
+                    if att_rows_view:
+                        df_sys_view = pd.DataFrame([
+                            {col: r.get(col, "-") for col in neat_cols}
+                            for r in reversed(att_rows_view)
+                        ])
+                        df_sys_view.index = range(1, len(df_sys_view) + 1)
                     else:
-                        df_sys_view = all_sheets_map.get(selected_sys_s, pd.DataFrame())
-                    if df_sys_view is not None and not df_sys_view.empty:
-                        df_sys_view = format_dataframe_datetimes_unified(df_sys_view)
-                        st.dataframe(df_sys_view, use_container_width=True)
-                    else:
-                        st.info(f"'{selected_sys_s}' sheet currently has no rows.")
+                        df_sys_view = pd.DataFrame(columns=neat_cols)
+                    log_map_view = load_login_tracking()
+                    log_rows_view = [
+                        {
+                            "Worker": k,
+                            "status": v.get("status", "Not Logged In"),
+                            "last_login": v.get("last_login", "-"),
+                        }
+                        for k, v in log_map_view.items()
+                    ]
+                    df_sys_view = pd.DataFrame(log_rows_view) if log_rows_view else pd.DataFrame()
+                elif selected_sys_s == "App_Edit_Requests":
+                    er_rows_view = load_edit_requests()
+                    df_sys_view = pd.DataFrame(er_rows_view) if er_rows_view else pd.DataFrame()
+                else:
+                    df_sys_view = all_sheets_map.get(selected_sys_s, pd.DataFrame())
+                if df_sys_view is not None and not df_sys_view.empty:
+                    df_sys_view = format_dataframe_datetimes_unified(df_sys_view)
+                    st.dataframe(df_sys_view, use_container_width=True)
+                else:
+                    st.info(f"'{selected_sys_s}' sheet currently has no rows.")
 
         if (
             st.session_state["admin_selected_lead"] != "All"
@@ -10586,288 +10347,230 @@ elif st.session_state["role"] == "admin":
         )
 
         st.markdown("<div style='height: 6px;'></div>", unsafe_allow_html=True)
-        unread_admin_cnt = get_unread_messages_count("admin", role="admin")
-        visa_col_dash = find_visa_type_column(df_dash) if (df_dash is not None and not df_dash.empty) else None
-        lead_real_col = next(
-            (c for c in df_d_base.columns if "lead" in str(c).lower()), None
-        )
-        dash_an = _compute_admin_dash_analytics(
-            df_dash, df_d_base, visa_col_dash, login_c_d, lead_real_col, get_ist_now()
-        )
-        assigned_pct = (
-            int(round((total_cases_d - not_assigned_count_d) * 100.0 / total_cases_d))
-            if total_cases_d else 0
-        )
-
-        def _kpi_pro(icon, title, value, sub, accent, tint):
-            return (
-                f"<div class='kpi-pro' style='--acc:{accent};--tint:{tint};'>"
-                f"<div class='kpi-pro-ic'>{icon}</div>"
-                f"<div class='kpi-pro-body'><div class='kpi-pro-title'>{title}</div>"
-                f"<div class='kpi-pro-val'>{value}</div>"
-                f"<div class='kpi-pro-sub'>{sub}</div></div></div>"
-            )
-
-        kpi_defs = [
-            ("📁", "Total Cases", total_cases_d, f"{assigned_pct}% assigned • {dash_s_name}", "#1d4ed8", "#eff6ff"),
-            ("📅", "Today's Cases", today_count_d, "new / dated today", "#059669", "#ecfdf5"),
-            ("✏️", "Today Updated", today_updated_count_d, "updated by team today", "#0d9488", "#f0fdfa"),
-            ("👤", "Not Assigned", not_assigned_count_d, "need a case worker", "#e11d48", "#fff1f2"),
-            ("🟢", "Workers Online", f"{logged_in_cnt_d}/{len(all_workers_d)}", "logged in right now", "#4f46e5", "#eef2ff"),
-            ("🗑️", "Delete Requests", del_reqs_count_d, "waiting for approval", "#d97706", "#fffbeb"),
-        ]
         k_cols = st.columns(6, gap="small")
-        for _kc, (_ic, _tt, _vv, _sb, _ac, _tn) in zip(k_cols, kpi_defs):
-            with _kc:
-                st.markdown(_kpi_pro(_ic, _tt, _vv, _sb, _ac, _tn), unsafe_allow_html=True)
-
-        try:
-            import altair as alt
-        except Exception:
-            alt = None
-
-        _palette = ["#1d4ed8", "#f59e0b", "#059669", "#7c3aed", "#e11d48", "#0d9488", "#64748b", "#ea580c"]
-
-        def _bar_chart(pairs, color="#1d4ed8"):
-            if not pairs:
-                st.info("No data available.")
-                return
-            df_c = pd.DataFrame(pairs, columns=["Label", "Cases"])
-            if alt is None:
-                st.bar_chart(df_c.set_index("Label")["Cases"], color=color)
-                return
-            base = alt.Chart(df_c).encode(y=alt.Y("Label:N", sort="-x", title=None, axis=alt.Axis(labelLimit=160)))
-            bars_c = base.mark_bar(cornerRadiusEnd=6, color=color, size=18).encode(
-                x=alt.X("Cases:Q", title=None), tooltip=["Label", "Cases"]
-            )
-            txt_c = base.mark_text(align="left", dx=5, fontWeight="bold", color="#0f172a").encode(
-                x="Cases:Q", text="Cases:Q"
-            )
-            st.altair_chart(
-                (bars_c + txt_c).properties(height=max(130, 30 * len(df_c))),
-                use_container_width=True,
-            )
-
-        def _donut_chart(pairs):
-            if not pairs:
-                st.info("No data available.")
-                return
-            df_c = pd.DataFrame(pairs, columns=["Label", "Cases"])
-            if alt is None:
-                st.bar_chart(df_c.set_index("Label")["Cases"])
-                return
-            donut = alt.Chart(df_c).mark_arc(innerRadius=62, outerRadius=105).encode(
-                theta=alt.Theta("Cases:Q"),
-                color=alt.Color(
-                    "Label:N",
-                    scale=alt.Scale(domain=list(df_c["Label"]), range=_palette[: len(df_c)]),
-                    legend=alt.Legend(title=None, orient="right"),
-                ),
-                tooltip=["Label", "Cases"],
-            )
-            st.altair_chart(donut.properties(height=230), use_container_width=True)
-
-        def _trend_chart(pairs):
-            if not pairs or sum(v for _, v in pairs) == 0:
-                st.info("No dated cases found in the last 14 days.")
-                return
-            df_c = pd.DataFrame(pairs, columns=["Day", "Cases"])
-            if alt is None:
-                st.line_chart(df_c.set_index("Day")["Cases"])
-                return
-            order = list(df_c["Day"])
-            area = alt.Chart(df_c).mark_area(
-                line={"color": "#1d4ed8", "strokeWidth": 3}, color="#bfdbfe", opacity=0.55,
-                interpolate="monotone",
-            ).encode(
-                x=alt.X("Day:N", sort=order, title=None, axis=alt.Axis(labelAngle=-45)),
-                y=alt.Y("Cases:Q", title=None),
-                tooltip=["Day", "Cases"],
-            )
-            pts = alt.Chart(df_c).mark_circle(size=70, color="#1d4ed8").encode(
-                x=alt.X("Day:N", sort=order), y="Cases:Q", tooltip=["Day", "Cases"]
-            )
-            st.altair_chart((area + pts).properties(height=240), use_container_width=True)
-
-        def _render_attention():
-            st.markdown("<div class='panel-title'>⚠️ Needs Attention</div>", unsafe_allow_html=True)
-            _pulse = [
-                ("🗑️ Pending delete requests", del_reqs_count_d, "bad"),
-                ("✏️ Pending edit requests", pending_edit_reqs_cnt, "warn"),
-                ("👤 Cases not assigned", not_assigned_count_d, "bad"),
-                ("💬 Unread messages", unread_admin_cnt, "warn"),
-            ]
-            if sum(int(v) for _, v, _ in _pulse) == 0:
-                st.markdown("<div class='pulse-ok'>✅ All clear — nothing needs your attention.</div>", unsafe_allow_html=True)
-            else:
-                _ph = ""
-                for _lbl, _cnt, _lvl in _pulse:
-                    _cls = "pulse-item " + (_lvl if int(_cnt) > 0 else "")
-                    _ph += f"<div class='{_cls}'><span>{_lbl}</span><span class='pulse-badge'>{int(_cnt)}</span></div>"
-                st.markdown(_ph, unsafe_allow_html=True)
-
-        def _render_team():
+        with k_cols[0]:
             st.markdown(
-                f"<div class='panel-title'>👷 Team Status — {logged_in_cnt_d} online / {len(all_workers_d)} total</div>",
+                f"<div class='kpi-card'><div class='kpi-title'>Total ({dash_s_name})</div><div class='kpi-value'>{total_cases_d}</div></div>",
                 unsafe_allow_html=True,
             )
-            if not all_workers_d:
-                st.info("No case workers found.")
-                return
-            _on, _off = [], []
-            for _w in all_workers_d:
-                (_on if _is_worker_currently_logged_in(_w, login_recs_d) else _off).append(_w)
-            _th = ""
-            for _w in _on:
-                _th += f"<span class='team-pill on'>🟢 {_esc(str(_w))}</span>"
-            for _w in _off:
-                _th += f"<span class='team-pill off'>⚪ {_esc(str(_w))}</span>"
-            st.markdown(_th, unsafe_allow_html=True)
-
-        def _qa_btn(col, cls, label, key, fn):
-            with col:
-                st.markdown(
-                    f'<span class="qa-tile {cls}" style="display:none;"></span>',
-                    unsafe_allow_html=True,
-                )
-                if st.button(label, key=key, use_container_width=True):
-                    fn()
-
-        def _qa_group(title, color):
+        with k_cols[1]:
             st.markdown(
-                f"<div class='qa-group' style='--gc:{color};'>{title}</div>",
+                f"<div class='kpi-card green'><div class='kpi-title'>Today's Cases</div><div class='kpi-value'>{today_count_d}</div></div>",
+                unsafe_allow_html=True,
+            )
+        with k_cols[2]:
+            st.markdown(
+                f"<div class='kpi-card teal'><div class='kpi-title'>Today Updated</div><div class='kpi-value'>{today_updated_count_d}</div></div>",
+                unsafe_allow_html=True,
+            )
+        with k_cols[3]:
+            st.markdown(
+                f"<div class='kpi-card rose'><div class='kpi-title'>Not Assigned</div><div class='kpi-value'>{not_assigned_count_d}</div></div>",
+                unsafe_allow_html=True,
+            )
+        with k_cols[4]:
+            st.markdown(
+                f"<div class='kpi-card purple'><div class='kpi-title'>Workers Online</div><div class='kpi-value'>{logged_in_cnt_d} / {len(all_workers_d)}</div></div>",
+                unsafe_allow_html=True,
+            )
+        with k_cols[5]:
+            st.markdown(
+                f"<div class='kpi-card gold'><div class='kpi-title'>Delete Reqs</div><div class='kpi-value'>{del_reqs_count_d}</div></div>",
                 unsafe_allow_html=True,
             )
 
-        st.markdown("<div style='height: 8px;'></div>", unsafe_allow_html=True)
-        tab_ov, tab_qa, tab_an, tab_tm = st.tabs(
-            ["🏠  Overview", "⚡  Quick Actions", "📈  Analytics", "👷  Team"]
+        st.markdown(
+            "<div class='action-group-title'>⚡ QUICK ACTIONS & REPORTS:</div>",
+            unsafe_allow_html=True,
         )
+        q_r1_1, q_r1_2, q_r1_3, q_r1_4 = st.columns(4, gap="small")
+        with q_r1_1:
+            st.markdown(
+                '<span class="qa-tile qa-blue" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "👥  Users & Permissions",
+                key="q_btn_perms",
+                use_container_width=True,
+            ):
+                permissions_dialog()
+        with q_r1_2:
+            st.markdown(
+                '<span class="qa-tile qa-emerald" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "📊  Worker Booked Report",
+                key="q_btn_wrep",
+                use_container_width=True,
+            ):
+                admin_worker_wise_report_dialog()
+        with q_r1_3:
+            st.markdown(
+                '<span class="qa-tile qa-amber" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "📋  New / Updated & Cal",
+                key="q_btn_upd",
+                use_container_width=True,
+            ):
+                admin_updated_cases_dialog()
+        with q_r1_4:
+            st.markdown(
+                '<span class="qa-tile qa-indigo" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                f"🗑️  Delete Requests ({del_reqs_count_d})",
+                key="q_btn_delreqs",
+                use_container_width=True,
+            ):
+                admin_delete_requests_dialog()
 
-        # ============ OVERVIEW (clean landing) ============
-        with tab_ov:
-            ov_l, ov_r = st.columns([1.5, 1], gap="medium")
-            with ov_l:
-                with st.container(border=True):
-                    st.markdown("<div class='panel-title'>✈️ Cases by Visa Type</div>", unsafe_allow_html=True)
-                    _bar_chart(dash_an["visa"], "#1d4ed8")
-            with ov_r:
-                with st.container(border=True):
-                    _render_attention()
+        q_r2_1, q_r2_2, q_r2_3, q_r2_4 = st.columns(4, gap="small")
+        with q_r2_1:
+            st.markdown(
+                '<span class="qa-tile qa-rose" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "📥  Appointment PDFs",
+                key="q_btn_pdfs",
+                use_container_width=True,
+            ):
+                admin_pdf_download_dialog()
+        with q_r2_2:
+            st.markdown(
+                '<span class="qa-tile qa-teal" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "🟢  Worker Login Status",
+                key="q_btn_lstatus",
+                use_container_width=True,
+            ):
+                admin_login_status_dialog()
+        with q_r2_3:
+            st.markdown(
+                '<span class="qa-tile qa-slate" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "🕒  Attendance & Hours",
+                key="q_btn_att",
+                use_container_width=True,
+            ):
+                admin_attendance_dialog()
+        with q_r2_4:
+            st.markdown(
+                '<span class="qa-tile qa-orange" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "📢  Notice Board",
+                key="q_btn_notice",
+                use_container_width=True,
+            ):
+                admin_notice_dialog()
 
-        # ============ QUICK ACTIONS ============
-        with tab_qa:
-            _qa_group("📁 Case Management", "#1d4ed8")
-            g1a, g1b, g1c = st.columns(3, gap="small")
-            _qa_btn(g1a, "qa-emerald", "📊  Worker Booked Report", "q_btn_wrep", admin_worker_wise_report_dialog)
-            _qa_btn(g1b, "qa-amber", "📋  New / Updated & Cal", "q_btn_upd", admin_updated_cases_dialog)
-            _qa_btn(g1c, "qa-blue", "📋  Active Worker Cases", "q_btn_active_worker_cases", admin_active_worker_cases_dialog)
-            g1d, g1e, g1f = st.columns(3, gap="small")
-            _qa_btn(g1d, "qa-rose", "📥  Appointment PDFs", "q_btn_pdfs", admin_pdf_download_dialog)
-            _qa_btn(
-                g1e, "qa-crimson", f"👤  Not Assigned ({not_assigned_count_d})", "q_btn_not_assigned",
-                lambda: admin_kpi_cases_dialog(
+        q_r3_1, q_r3_2, q_r3_3, q_r3_4 = st.columns(4, gap="small")
+        with q_r3_1:
+            st.markdown(
+                '<span class="qa-tile qa-crimson" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                f"👤  Not Assigned ({not_assigned_count_d})",
+                key="q_btn_not_assigned",
+                use_container_width=True,
+            ):
+                admin_kpi_cases_dialog(
                     sheet_name=dash_s_name,
                     filter_mode="not_assigned",
                     lead_filter=st.session_state["admin_selected_lead"],
-                ),
+                )
+        with q_r3_2:
+            st.markdown(
+                '<span class="qa-tile qa-emerald" style="display:none;"></span>',
+                unsafe_allow_html=True,
             )
-            _qa_btn(
-                g1f, "qa-teal",
-                f"📁  Case Folders & Messages ({unread_admin_cnt} New)" if unread_admin_cnt > 0 else "📁  Case Folders & Messages",
-                "q_btn_admin_msgs",
-                lambda: internal_messages_dialog(current_user="admin", role="admin"),
+            if st.button(
+                "📤  Sync Excel to Cloud",
+                key="q_btn_sync",
+                use_container_width=True,
+            ):
+                sync_excel_dialog()
+        with q_r3_3:
+            st.markdown(
+                '<span class="qa-tile qa-slate" style="display:none;"></span>',
+                unsafe_allow_html=True,
             )
-
-            _qa_group("👷 Team & Attendance", "#059669")
-            g2a, g2b, g2c, g2d = st.columns(4, gap="small")
-            _qa_btn(g2a, "qa-blue", "👥  Users & Permissions", "q_btn_perms", permissions_dialog)
-            _qa_btn(g2b, "qa-teal", "🟢  Worker Login Status", "q_btn_lstatus", admin_login_status_dialog)
-            _qa_btn(g2c, "qa-slate", "🕒  Attendance & Hours", "q_btn_att", admin_attendance_dialog)
+            if st.button(
+                "🔑  Admin Password",
+                key="q_btn_apass",
+                use_container_width=True,
+            ):
+                admin_password_dialog()
+        with q_r3_4:
             all_blk_d = are_all_workers_blocked()
-
-            def _toggle_block_all():
+            st.markdown(
+                f'<span class="qa-tile {"qa-emerald" if all_blk_d else "qa-crimson"}" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "🔓  Unblock All Workers"
+                if all_blk_d
+                else "🔒  Block All Workers",
+                key="q_btn_blkall",
+                use_container_width=True,
+            ):
                 toggle_all_workers_block(not all_blk_d)
                 st.rerun()
 
-            _qa_btn(
-                g2d, "qa-emerald" if all_blk_d else "qa-crimson",
-                "🔓  Unblock All Workers" if all_blk_d else "🔒  Block All Workers",
-                "q_btn_blkall", _toggle_block_all,
+        q_r4_1, q_r4_2, q_r4_3, q_r4_4 = st.columns(4, gap="small")
+        with q_r4_1:
+            st.markdown(
+                '<span class="qa-tile qa-indigo" style="display:none;"></span>',
+                unsafe_allow_html=True,
             )
-
-            _qa_group("✅ Requests & Communication", "#d97706")
-            g3a, g3b, g3c = st.columns(3, gap="small")
-            _qa_btn(g3a, "qa-indigo", f"🗑️  Delete Requests ({del_reqs_count_d})", "q_btn_delreqs", admin_delete_requests_dialog)
-            _qa_btn(g3b, "qa-indigo", f"✏️  Edit Requests ({pending_edit_reqs_cnt})", "q_btn_editreqs", admin_edit_requests_dialog)
-            _qa_btn(g3c, "qa-orange", "📢  Notice Board", "q_btn_notice", admin_notice_dialog)
-
-            _qa_group("⚙️ System", "#64748b")
-            g4a, g4b, g4c = st.columns(3, gap="small")
-            _qa_btn(g4a, "qa-emerald", "📤  Sync Excel to Cloud", "q_btn_sync", sync_excel_dialog)
-            _qa_btn(g4b, "qa-slate", "🔑  Admin Password", "q_btn_apass", admin_password_dialog)
-
-        # ============ ANALYTICS ============
-        with tab_an:
-            an_t, an_dl = st.columns([5, 2], gap="small")
-            with an_t:
-                st.markdown("<div class='dash-sec-title' style='margin-top:4px;'>📈 Case Analytics</div>", unsafe_allow_html=True)
-            with an_dl:
-                try:
-                    _sum_png = build_attendance_dashboard_png(
-                        [
-                            ("Total Cases", total_cases_d, f"{assigned_pct}% assigned", "#1d4ed8"),
-                            ("Today's Cases", today_count_d, "new today", "#059669"),
-                            ("Today Updated", today_updated_count_d, "updated today", "#0d9488"),
-                            ("Not Assigned", not_assigned_count_d, "need worker", "#dc2626"),
-                            ("Workers Online", f"{logged_in_cnt_d}/{len(all_workers_d)}", "logged in", "#7c3aed"),
-                            ("Delete Reqs", del_reqs_count_d, "pending", "#b45309"),
-                        ],
-                        dash_an["visa"],
-                        title_label="Admin Dashboard Summary",
-                        sub_label=f"Sheet: {dash_s_name} | Lead: {st.session_state.get('admin_selected_lead', 'All')}",
-                        bar_title="Cases by Visa Type",
-                        bar_fmt="{:.0f}",
-                    )
-                    st.download_button(
-                        "🖼️ Download Summary Image",
-                        data=_sum_png,
-                        file_name=f"Dashboard_Summary_{dash_s_name}_{get_ist_now().strftime('%Y-%m-%d')}.png".replace(" ", "_"),
-                        mime="image/png",
-                        use_container_width=True,
-                        key="admin_dash_summary_png_dl",
-                    )
-                except Exception:
-                    pass
-            try:
-                ch1, ch2 = st.columns(2, gap="medium")
-                with ch1:
-                    with st.container(border=True):
-                        if dash_an["lead"]:
-                            st.markdown("<div class='panel-title'>🎯 Cases by Lead</div>", unsafe_allow_html=True)
-                            _donut_chart(dash_an["lead"])
-                        else:
-                            st.markdown("<div class='panel-title'>✈️ Cases by Visa Type</div>", unsafe_allow_html=True)
-                            _bar_chart(dash_an["visa"], "#1d4ed8")
-                with ch2:
-                    with st.container(border=True):
-                        st.markdown("<div class='panel-title'>👷 Top Case Workers (by cases)</div>", unsafe_allow_html=True)
-                        _bar_chart(dash_an["worker"], "#059669")
-                with st.container(border=True):
-                    st.markdown("<div class='panel-title'>📅 Daily Cases Trend (last 14 days)</div>", unsafe_allow_html=True)
-                    _trend_chart(dash_an["trend"])
-            except Exception as _chart_err:
-                st.caption(f"Charts unavailable: {_chart_err}")
-
-        # ============ TEAM ============
-        with tab_tm:
-            tm_l, tm_r = st.columns([1.3, 1], gap="medium")
-            with tm_l:
-                with st.container(border=True):
-                    _render_team()
-            with tm_r:
-                with st.container(border=True):
-                    _render_attention()
+            if st.button(
+                f"✏️  Edit Requests ({pending_edit_reqs_cnt})",
+                key="q_btn_editreqs",
+                use_container_width=True,
+            ):
+                admin_edit_requests_dialog()
+        with q_r4_2:
+            unread_admin_cnt = get_unread_messages_count("admin", role="admin")
+            admin_msg_lbl = (
+                f"📁  Case Folders & Messages ({unread_admin_cnt} New)"
+                if unread_admin_cnt > 0
+                else "📁  Case Folders & Messages"
+            )
+            st.markdown(
+                '<span class="qa-tile qa-teal" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                admin_msg_lbl,
+                key="q_btn_admin_msgs",
+                use_container_width=True,
+            ):
+                internal_messages_dialog(current_user="admin", role="admin")
+        with q_r4_3:
+            st.markdown(
+                '<span class="qa-tile qa-blue" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "📋  Active Worker Cases",
+                key="q_btn_active_worker_cases",
+                use_container_width=True,
+            ):
+                admin_active_worker_cases_dialog()
+        with q_r4_4:
+            st.empty()
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
