@@ -6762,6 +6762,145 @@ def admin_active_worker_cases_dialog():
     )
 
 
+    # 1b) Leads Wise Visa Type Counts (Lead -> Visa Type -> count), copy-ready
+    def _visa_key(v_raw_val):
+        s_raw = str(v_raw_val or "").strip()
+        if not s_raw or s_raw.lower() in invalid_visa_vals or s_raw.lower() == "unspecified":
+            return "Unspecified"
+        s_up = s_raw.upper()
+        return re.sub(r"[^A-Z0-9]", "", s_up) or s_up
+
+    def _count_visas(worker_map):
+        cnt = {}
+        for _c_list in worker_map.values():
+            for _u_nm, _v_lbl in _c_list:
+                k_v = _visa_key(_v_lbl)
+                cnt[k_v] = cnt.get(k_v, 0) + 1
+        return cnt
+
+    lead_visa_counts = {l_nm: _count_visas(lead_worker_cases_detail.get(l_nm, {})) for l_nm in lead_names}
+    if unmapped_worker_cases_detail:
+        lead_visa_counts["Other / Unassigned Lead"] = _count_visas(unmapped_worker_cases_detail)
+
+    all_visa_totals = {}
+    for _cnt_map in lead_visa_counts.values():
+        for k_v, n_v in _cnt_map.items():
+            all_visa_totals[k_v] = all_visa_totals.get(k_v, 0) + n_v
+    grand_visa_total = sum(all_visa_totals.values())
+
+    _priority_visas = ["B1B2", "B1", "B2", "H1B", "B4"]
+    visa_cols_lv = [v for v in _priority_visas if v in all_visa_totals]
+    visa_cols_lv += sorted(v for v in all_visa_totals if v not in _priority_visas and v != "Unspecified")
+    if "Unspecified" in all_visa_totals:
+        visa_cols_lv.append("Unspecified")
+
+    def _visa_lines(cnt_map):
+        return [
+            f"  {v_nm} - {n_v}"
+            for v_nm, n_v in sorted(cnt_map.items(), key=lambda kv: (-kv[1], kv[0].lower()))
+        ]
+
+    lv_lines = []
+    for l_nm, cnt_map in lead_visa_counts.items():
+        lv_lines.append(f"{l_nm} (Total: {sum(cnt_map.values())})")
+        if cnt_map:
+            lv_lines.extend(_visa_lines(cnt_map))
+        else:
+            lv_lines.append("  No active cases found.")
+        lv_lines.append("")
+    lv_lines.append(f"All Leads (Total: {grand_visa_total})")
+    lv_lines.extend(_visa_lines(all_visa_totals))
+    lead_visa_txt = "\n".join(lv_lines).strip()
+
+    lv_tsv_rows = ["\t".join(["Lead"] + visa_cols_lv + ["Total"])]
+    for l_nm, cnt_map in lead_visa_counts.items():
+        lv_tsv_rows.append(
+            "\t".join([l_nm] + [str(cnt_map.get(v, 0)) for v in visa_cols_lv] + [str(sum(cnt_map.values()))])
+        )
+    lv_tsv_rows.append(
+        "\t".join(["Total"] + [str(all_visa_totals.get(v, 0)) for v in visa_cols_lv] + [str(grand_visa_total)])
+    )
+    lead_visa_tsv = "\n".join(lv_tsv_rows)
+
+    def _render_copy_button(btn_id, label, text_to_copy, c1="#059669", c2="#047857"):
+        safe_js = json.dumps(text_to_copy)
+        components.html(
+            f"""
+            <div style="margin: 4px 0 14px 0;">
+                <button id="{btn_id}" type="button" style="
+                    background: linear-gradient(135deg, {c1} 0%, {c2} 100%);
+                    color: #ffffff; border: none; border-radius: 8px;
+                    padding: 8px 16px; font-size: 13px; font-weight: 700; cursor: pointer;
+                ">{label}</button>
+                <span id="{btn_id}_status" style="margin-left: 10px; font-size: 13px; font-weight: 700; color: #047857;"></span>
+            </div>
+            <script>
+            (function() {{
+                const btn = document.getElementById("{btn_id}");
+                const statusEl = document.getElementById("{btn_id}_status");
+                const txt = {safe_js};
+                if (!btn) return;
+                btn.addEventListener("click", async function() {{
+                    try {{
+                        if (navigator.clipboard && navigator.clipboard.writeText) {{
+                            await navigator.clipboard.writeText(txt);
+                        }} else {{
+                            const ta = document.createElement("textarea");
+                            ta.value = txt;
+                            document.body.appendChild(ta);
+                            ta.select();
+                            document.execCommand("copy");
+                            document.body.removeChild(ta);
+                        }}
+                        if (statusEl) {{
+                            statusEl.textContent = "✅ Copied!";
+                            setTimeout(() => {{ statusEl.textContent = ""; }}, 2500);
+                        }}
+                    }} catch (e) {{
+                        if (statusEl) statusEl.textContent = "⚠️ Select text above & Ctrl+C";
+                    }}
+                }});
+            }})();
+            </script>
+            """,
+            height=46,
+        )
+
+    st.markdown("---")
+    st.markdown("#### Leads Wise Visa Type Counts")
+    st.caption("Prathi Lead ki Active Cases lo Visa Type-wise enni cases unnayo (Highest to Lowest).")
+
+    lv_table_rows = []
+    for l_nm, cnt_map in lead_visa_counts.items():
+        row_d = {"Lead": l_nm}
+        for v in visa_cols_lv:
+            row_d[v] = cnt_map.get(v, 0)
+        row_d["Total"] = sum(cnt_map.values())
+        lv_table_rows.append(row_d)
+    tot_row = {"Lead": "Total"}
+    for v in visa_cols_lv:
+        tot_row[v] = all_visa_totals.get(v, 0)
+    tot_row["Total"] = grand_visa_total
+    lv_table_rows.append(tot_row)
+    st.dataframe(pd.DataFrame(lv_table_rows).set_index("Lead"), use_container_width=True)
+
+    st.text_area(
+        "Copy-Ready Lead Wise Visa Type Counts",
+        value=lead_visa_txt,
+        height=260,
+        key="admin_leads_wise_visa_counts_txt",
+    )
+    _render_copy_button("copy_leads_visa_counts_btn", "📋 Copy Lead Wise Visa Counts", lead_visa_txt)
+
+    with st.expander("📊 Excel paste format (Tab separated table)", expanded=False):
+        st.text_area(
+            "Excel / Sheet lo direct ga paste cheyyadaniki",
+            value=lead_visa_tsv,
+            height=170,
+            key="admin_leads_wise_visa_counts_tsv",
+        )
+        _render_copy_button("copy_leads_visa_tsv_btn", "📋 Copy Table (Excel Format)", lead_visa_tsv, "#2563eb", "#1d4ed8")
+
     st.markdown("---")
 
     # 2) Case Worker Wise Active Cases + Visa Type
