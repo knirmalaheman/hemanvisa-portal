@@ -6851,6 +6851,7 @@ def build_lead_wise_active_cases_detail_text(
 def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Type Counts", stamp=""):
     """Lead x Visa Type count table -> crisp, bright PNG (2x resolution) matching first preview."""
     S = 2
+    _fake_bold_ids = set()
 
     def _font(bold, size):
         names = (
@@ -6876,9 +6877,12 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
             except Exception:
                 continue
         try:
-            return ImageFont.load_default(size=int(size * S))
+            _fb = ImageFont.load_default(size=int(size * S))
         except Exception:
-            return ImageFont.load_default()
+            _fb = ImageFont.load_default()
+        if bold:
+            _fake_bold_ids.add(id(_fb))  # TTF bold dorakaledu -> stroke tho bold chestam
+        return _fb
 
     f_title = _font(True, 22)
     f_sub = _font(False, 12.5)
@@ -6930,6 +6934,18 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
 
     img = Image.new("RGB", (img_w, img_h), "#ffffff")
     d = ImageDraw.Draw(img)
+    if _fake_bold_ids:
+        _orig_text = d.text
+
+        def _bold_text(xy, text, fill=None, font=None, **kw):
+            if font is not None and id(font) in _fake_bold_ids:
+                try:
+                    return _orig_text(xy, text, fill=fill, font=font, stroke_width=1, stroke_fill=fill, **kw)
+                except Exception:
+                    pass
+            return _orig_text(xy, text, fill=fill, font=font, **kw)
+
+        d.text = _bold_text
 
     # Top Dark Slate-Navy Banner with Bright Gold Left Accent
     d.rounded_rectangle(
@@ -6955,7 +6971,7 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
         sub_parts.append(str(stamp))
     d.text(
         (margin + 24 * S, margin + 47 * S),
-        "  •  ".join(sub_parts),
+        "   |   ".join(sub_parts),
         fill="#e2e8f0",
         font=f_sub,
     )
@@ -7032,7 +7048,7 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
 
     d.text(
         (x0, y + 10 * S),
-        "HemanVisa Portal  •  Leads Wise Visa Type Counts",
+        "HemanVisa Portal   |   Leads Wise Visa Type Counts",
         fill="#64748b",
         font=f_foot,
     )
@@ -7085,13 +7101,19 @@ def admin_active_worker_cases_dialog():
     invalid_user_vals = {"", "nan", "none", "null", "-"}
     invalid_visa_vals = {"", "nan", "none", "null", "-"}
 
-    df_valid = df_work[
-        (~df_work[worker_col].str.lower().isin(invalid_worker_vals))
-        & (~df_work[user_col].str.lower().isin(invalid_user_vals))
-    ].copy()
+    # Dashboard lo "Total (Active Cases)" = sheet lo unna anni rows. Anduke ye row ni skip cheyyakunda
+    # anni cases ni count chestam: Worker lekapothe "Not Assigned", Username lekapothe "(No Username)".
+    df_valid = df_work.copy()
+    _blank_worker_vals = {"", "nan", "none", "null", "-", "not assigned", "unassigned"}
+    _bad_w_mask = df_valid[worker_col].str.lower().isin(_blank_worker_vals)
+    _bad_u_mask = df_valid[user_col].str.lower().isin(invalid_user_vals)
+    n_no_worker_rows = int(_bad_w_mask.sum())
+    n_no_user_rows = int(_bad_u_mask.sum())
+    df_valid.loc[_bad_w_mask, worker_col] = "Not Assigned"
+    df_valid.loc[_bad_u_mask, user_col] = "(No Username)"
 
     if df_valid.empty:
-        st.info(f"'{target_sheet_name}' sheet lo valid Case Worker + Case Username records levu.")
+        st.info(f"'{target_sheet_name}' sheet lo records levu.")
         return
 
     # 1) Leads Wise Active Cases (Lead -> Worker counts)
@@ -7352,6 +7374,19 @@ def admin_active_worker_cases_dialog():
     st.markdown("---")
     st.markdown("#### Leads Wise Visa Type Counts")
     st.caption("Prathi Lead ki Active Cases lo Visa Type-wise enni cases unnayo (Highest to Lowest).")
+    _sheet_total_rows = len(df_work)
+    _recon_ok = (_sheet_total_rows == grand_visa_total)
+    _recon_msg = (
+        f"✅ Active Cases sheet total: **{_sheet_total_rows}**  =  Table total: **{grand_visa_total}**"
+        if _recon_ok
+        else f"⚠️ Active Cases sheet total: **{_sheet_total_rows}**  ≠  Table total: **{grand_visa_total}**"
+    )
+    st.caption(_recon_msg)
+    if n_no_worker_rows or n_no_user_rows:
+        st.caption(
+            f"ℹ️ Includes {n_no_worker_rows} case(s) with no Case Worker (shown as 'Not Assigned') "
+            f"and {n_no_user_rows} case(s) with no Username (shown as '(No Username)')."
+        )
 
     lv_table_rows = []
     for l_nm, cnt_map in lead_visa_counts.items():
