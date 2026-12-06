@@ -6560,7 +6560,7 @@ def build_lead_wise_active_cases_detail_text(
 
     return "\n\n".join(blocks).strip()
 def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Type Counts", stamp=""):
-    """Generate PNG matching leads_visa_preview_3 layout, scale, and typography."""
+    """Generate PNG matching leads_visa_preview_3 with slightly bolder names & non-zero numbers (0 stays soft)."""
     S = 2
     BULLET = "\u2022"
 
@@ -6637,6 +6637,8 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
     f_th = _font(True, 14.5)
     f_td = _font(False, 14.5)
     f_bold = _font(True, 14.5)
+    f_name_bold = _font(True, 15.2)   # Lead names slightly bolder
+    f_num_bold = _font(True, 15.2)    # Non-zero numbers slightly bolder
     f_foot = _font(False, 12)
 
     bullet_ok = _glyph_supported(BULLET, f_sub) and _glyph_supported(BULLET, f_foot)
@@ -6667,6 +6669,10 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
         except Exception:
             return float(S * 16)
 
+    def _draw_bold_stroke(draw_ctx, x, y, txt, fnt, fill_col):
+        draw_ctx.text((x, y), txt, fill=fill_col, font=fnt)
+        draw_ctx.text((x + 0.65 * S, y), txt, fill=fill_col, font=fnt)
+
     clean_visa_cols = [_clean_str(v) for v in (visa_cols or [])]
     headers = ["Lead"] + clean_visa_cols + ["Total"]
 
@@ -6685,8 +6691,9 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
     for ci, h in enumerate(headers):
         max_w = _tw(h, f_th)
         for cr in cell_rows:
-            max_w = max(max_w, _tw(cr[ci], f_bold))
-        min_col = (240 if ci == 0 else (104 if ci == len(headers) - 1 else 90)) * S
+            w_fnt = f_name_bold if ci == 0 else (f_num_bold if cr[ci] != "0" else f_bold)
+            max_w = max(max_w, _tw(cr[ci], w_fnt))
+        min_col = (245 if ci == 0 else (106 if ci == len(headers) - 1 else 92)) * S
         col_w.append(int(max(min_col, math.ceil(max_w + 2 * pad_cell_x))))
 
     table_w = sum(col_w)
@@ -6694,7 +6701,7 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
     banner_h = 84 * S
     gap = 18 * S
     hdr_h = int(max(48 * S, _th("Lead", f_th) + 22 * S))
-    row_h = int(max(44 * S, _th("Kiran", f_bold) + 20 * S))
+    row_h = int(max(44 * S, _th("Kiran", f_name_bold) + 20 * S))
     foot_h = int(max(36 * S, _th("HemanVisa", f_foot) + 18 * S))
 
     img_w = max(table_w + 2 * margin, 1140 * S)
@@ -6723,7 +6730,8 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
     total_all = cell_rows[-1][-1] if cell_rows else "0"
     sub_items = ["Active Cases", f"Total: {total_all}"]
     if stamp:
-        sub_items.append(_clean_str(stamp))
+        sub_parts_item = _clean_str(stamp)
+        sub_items.append(sub_parts_item)
     d.text((x_left + 26 * S, margin + 51 * S), sep.join(sub_items), fill="#dbeafe", font=f_sub)
 
     # Centered Table
@@ -6757,20 +6765,25 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
             if is_total_col and not is_total_row:
                 d.rectangle([cx, y, cx + col_w[ci], y + row_h], fill="#eff6ff")
 
+            is_zero = str(val).strip() == "0"
             if ci == 0:
-                fnt, colr = f_bold, "#0f172a"
+                fnt, colr, extra_bold = f_name_bold, "#090d16", True
+            elif is_zero and not is_total_row and not is_total_col:
+                fnt, colr, extra_bold = f_td, "#cbd5e1", False
             elif is_total_row or is_total_col:
-                fnt, colr = f_bold, "#1d4ed8"
-            elif val == "0":
-                fnt, colr = f_td, "#cbd5e1"
+                fnt, colr, extra_bold = f_num_bold, "#1d4ed8", True
             else:
-                fnt, colr = f_bold, "#0f172a"
+                fnt, colr, extra_bold = f_num_bold, "#090d16", True
 
             vw = _tw(val, fnt)
             vh = _th(val, fnt)
             tx = (cx + pad_cell_x) if ci == 0 else (cx + (col_w[ci] - vw) / 2.0)
             ty = y + (row_h - vh) / 2.0 - S
-            d.text((tx, ty), val, fill=colr, font=fnt)
+
+            if extra_bold:
+                _draw_bold_stroke(d, tx, ty, val, fnt, colr)
+            else:
+                d.text((tx, ty), val, fill=colr, font=fnt)
             cx += col_w[ci]
 
         d.line(
