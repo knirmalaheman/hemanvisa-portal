@@ -4074,58 +4074,6 @@ st.markdown("""
         color: #0f172a;
     }
 
-    /* ===== Admin Sidebar: narrow deep-indigo ICON RAIL (mockup) ===== */
-    [data-testid="stSidebar"] {
-        background: linear-gradient(180deg, #26249f 0%, #1c1a85 42%, #12104f 100%) !important;
-        border-right: none !important;
-    }
-    @media (min-width: 992px) {
-        section[data-testid="stSidebar"] {
-            width: 88px !important; min-width: 88px !important; max-width: 88px !important;
-        }
-        section[data-testid="stSidebar"] > div { width: 88px !important; }
-        [data-testid="stSidebarCollapseButton"],
-        [data-testid="stSidebarCollapsedControl"],
-        [data-testid="stSidebarHeader"] { display: none !important; }
-    }
-    [data-testid="stSidebarContent"], [data-testid="stSidebarUserContent"] { padding: 10px 9px !important; }
-    [data-testid="stSidebar"] * { color: #e0e7ff; }
-    [data-testid="stSidebar"] [data-testid="stVerticalBlockBorderWrapper"] {
-        background: rgba(255,255,255,0.08) !important;
-        border: 1px solid rgba(255,255,255,0.20) !important;
-        border-radius: 16px !important;
-        padding: 5px 3px !important;
-    }
-    [data-testid="stSidebar"] [data-testid="stVerticalBlock"] { gap: 0.15rem !important; }
-    .sb-lbl {
-        text-align: center; font-size: 11.5px; font-weight: 700; line-height: 1.15;
-        color: #eef2ff !important; margin: 14px 0 6px 0;
-    }
-    [data-testid="stSidebar"] .stButton > button {
-        background: transparent !important;
-        border: none !important;
-        border-radius: 11px !important;
-        min-height: 42px !important;
-        padding: 0 !important;
-        justify-content: center !important;
-        box-shadow: none !important;
-        transition: all 0.15s ease !important;
-    }
-    [data-testid="stSidebar"] .stButton > button p {
-        color: #e0e7ff !important; font-size: 20px !important; margin: 0 !important; text-align: center !important;
-    }
-    [data-testid="stSidebar"] .stButton > button [data-testid="stIconMaterial"],
-    [data-testid="stSidebar"] .stButton > button .material-symbols-rounded {
-        font-size: 24px !important; color: #e0e7ff !important;
-    }
-    [data-testid="stSidebar"] .stButton > button:hover {
-        background: rgba(255,255,255,0.20) !important; transform: none !important;
-    }
-    [data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.sb-active) + div[data-testid="stElementContainer"] button {
-        background: rgba(255,255,255,0.24) !important;
-        box-shadow: inset 0 0 0 1px rgba(255,255,255,0.35) !important;
-    }
-
     /* ===== KPI ring cards (mockup layout: title top, chip left, value centre, ring right) ===== */
     .kpi-ring {
         background: radial-gradient(circle at 78% 0%, #e4e2ff 0%, #ffffff 62%);
@@ -10134,104 +10082,6 @@ elif st.session_state["role"] == "admin":
         current_sheet = default_act_s
         st.session_state["active_sheet"] = current_sheet
 
-    # ===== Admin sidebar: narrow icon rail (mockup style) =====
-    def _sb_do(action_key):
-        st.session_state["admin_sb_action"] = action_key
-
-    def _sb_nav(view_key):
-        st.session_state["admin_active_view"] = view_key
-        try:
-            close_case_popup_state()
-        except Exception:
-            pass
-
-    def _sb_hidden_sheets():
-        st.session_state["admin_active_view"] = "dashboard"
-        st.session_state["admin_open_hidden_sys"] = True
-
-    def _sb_toggle_block():
-        try:
-            toggle_all_workers_block(not are_all_workers_blocked())
-        except Exception:
-            pass
-
-    _sb_icon_ok = "icon" in __import__("inspect").signature(st.button).parameters
-    _sb_cur_view = st.session_state.get("admin_active_view", "dashboard")
-
-    def _sb_icon(mat, emoji, tip, key, cb, args=(), active=False):
-        if active:
-            st.markdown("<span class='sb-active' style='display:none;'></span>", unsafe_allow_html=True)
-        if _sb_icon_ok:
-            try:
-                st.button(" ", icon=f":material/{mat}:", help=tip, key=key,
-                          use_container_width=True, on_click=cb, args=args)
-                return
-            except Exception:
-                pass
-        st.button(emoji, help=tip, key=key, use_container_width=True, on_click=cb, args=args)
-
-    def _sb_label(txt):
-        st.markdown(f"<div class='sb-lbl'>{txt}</div>", unsafe_allow_html=True)
-
-    with st.sidebar:
-        with st.container(border=True):
-            _sb_icon("dashboard", "📊", "Dashboard & Quick Actions", "sb_nav_dash", _sb_nav, ("dashboard",), _sb_cur_view == "dashboard")
-            _sb_icon("folder", "📁", "Case Folders & Messages", "sb_msgs", _sb_do, ("msgs",))
-            _sb_icon("search", "🔍", "Case Records & Search", "sb_nav_rec", _sb_nav, ("records",), _sb_cur_view == "records")
-
-        _sb_label("Control<br>Controls")
-        with st.container(border=True):
-            _sb_icon("group", "👥", "Users & Permissions", "sb_perms", _sb_do, ("perms",))
-            _sb_icon("tune", "🟢", "Worker Login Status", "sb_lstatus", _sb_do, ("lstatus",))
-            _sb_icon("schedule", "🕒", "Attendance & Hours", "sb_att", _sb_do, ("att",))
-            _blk_now = are_all_workers_blocked()
-            _sb_icon(
-                "lock_open" if _blk_now else "lock", "🔓" if _blk_now else "🔒",
-                "Unblock All Workers" if _blk_now else "Block All Workers",
-                "sb_blkall", _sb_toggle_block,
-            )
-
-        _sb_label("Quick<br>Actions")
-        with st.container(border=True):
-            _sb_icon("bolt", "⚡", "New / Updated & Cal", "sb_upd", _sb_do, ("upd",))
-            _sb_icon("assignment", "📋", "Active Worker Cases", "sb_awc", _sb_do, ("awc",))
-            _sb_icon("picture_as_pdf", "📥", "Appointment PDFs", "sb_pdfs", _sb_do, ("pdfs",))
-            _sb_icon("edit_note", "✏️", "Edit Requests", "sb_editreq", _sb_do, ("editreq",))
-            _sb_icon("delete", "🗑️", "Delete Requests", "sb_delreq", _sb_do, ("delreq",))
-
-        _sb_label("Reports")
-        with st.container(border=True):
-            _sb_icon("bar_chart", "📊", "Worker Booked Report", "sb_wrep", _sb_do, ("wrep",))
-
-        _sb_label("Hidden<br>Sheets")
-        with st.container(border=True):
-            _sb_icon("folder_open", "📂", "Hidden System Sheets", "sb_hidden", _sb_hidden_sheets)
-
-        _sb_label("System")
-        with st.container(border=True):
-            _sb_icon("campaign", "📢", "Notice Board", "sb_notice", _sb_do, ("notice",))
-            _sb_icon("cloud_upload", "📤", "Sync Excel to Cloud", "sb_sync", _sb_do, ("sync",))
-            _sb_icon("key", "🔑", "Admin Password", "sb_apass", _sb_do, ("apass",))
-
-    _sb_dispatch = {
-        "perms": permissions_dialog,
-        "lstatus": admin_login_status_dialog,
-        "att": admin_attendance_dialog,
-        "wrep": admin_worker_wise_report_dialog,
-        "upd": admin_updated_cases_dialog,
-        "pdfs": admin_pdf_download_dialog,
-        "msgs": lambda: internal_messages_dialog(current_user="admin", role="admin"),
-        "awc": admin_active_worker_cases_dialog,
-        "editreq": admin_edit_requests_dialog,
-        "delreq": admin_delete_requests_dialog,
-        "notice": admin_notice_dialog,
-        "sync": sync_excel_dialog,
-        "apass": admin_password_dialog,
-    }
-    _sb_pending = st.session_state.pop("admin_sb_action", None)
-    if _sb_pending in _sb_dispatch:
-        _sb_dispatch[_sb_pending]()
-
     active_admin_view = st.session_state.get("admin_active_view", "dashboard")
     if active_admin_view not in ["dashboard", "records"]:
         active_admin_view = "dashboard"
@@ -10420,7 +10270,7 @@ elif st.session_state["role"] == "admin":
             st.markdown("<div style='height: 4px;'></div>", unsafe_allow_html=True)
             with st.expander(
                 "⚙️ Hidden System Sheets (App_Logins, App_Attendance, App_Permissions, App_Config, App_Edit_Requests)",
-                expanded=bool(st.session_state.pop("admin_open_hidden_sys", False)),
+                expanded=False,
             ):
                 selected_sys_s = st.selectbox(
                     "Select System Sheet to View",
