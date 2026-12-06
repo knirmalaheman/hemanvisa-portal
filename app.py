@@ -3008,6 +3008,79 @@ def search_username_ds160_password_worker(df, query_text):
     return mask
 
 
+_EMPTY_LEAD_VALUES = {"", "nan", "none", "null", "-", "not assigned", "unassigned"}
+
+
+def _find_lead_col(df):
+    for c in df.columns:
+        if "lead" in str(c).strip().lower():
+            return c
+    return None
+
+
+def _build_lead_lookup(all_sheets):
+    """Case_ID / Case-username -> Lead, learned from every sheet that has a Lead column."""
+    by_id, by_user = {}, {}
+    for s_name, d in (all_sheets or {}).items():
+        if str(s_name).strip() in SYSTEM_SHEETS or d is None or d.empty:
+            continue
+        lc = _find_lead_col(d)
+        if not lc:
+            continue
+        leads = d[lc].astype(str).str.strip().tolist()
+        if "Case_ID" in d.columns:
+            for k, v in zip(d["Case_ID"].astype(str).str.strip().tolist(), leads):
+                if k and v.lower() not in _EMPTY_LEAD_VALUES:
+                    by_id.setdefault(k, v)
+        try:
+            uc = find_display_username_column(d)
+        except Exception:
+            uc = None
+        if uc and uc in d.columns:
+            for k, v in zip(d[uc].astype(str).str.strip().str.lower().tolist(), leads):
+                if k and v.lower() not in _EMPTY_LEAD_VALUES:
+                    by_user.setdefault(k, v)
+    return by_id, by_user
+
+
+def _lead_series_for(df, all_sheets=None):
+    """Lead per row (positional). Uses the sheet's own Lead column; blanks / missing column
+    are filled from other sheets by Case_ID, then by case username."""
+    work = df.reset_index(drop=True)
+    lc = _find_lead_col(work)
+    if lc:
+        base = work[lc].astype(str).str.strip()
+    else:
+        base = pd.Series([""] * len(work), dtype=str)
+    need = base.str.lower().isin(_EMPTY_LEAD_VALUES)
+    if need.any():
+        if all_sheets is None:
+            all_sheets = load_all_sheets_cached(_get_file_mtime())
+        by_id, by_user = _build_lead_lookup(all_sheets)
+        fill = pd.Series([""] * len(work), dtype=str)
+        if by_id and "Case_ID" in work.columns:
+            fill = work["Case_ID"].astype(str).str.strip().map(by_id).fillna("")
+        if by_user:
+            try:
+                uc = find_display_username_column(work)
+            except Exception:
+                uc = None
+            if uc and uc in work.columns:
+                u_fill = work[uc].astype(str).str.strip().str.lower().map(by_user).fillna("")
+                fill = fill.where(fill != "", u_fill)
+        base = base.where(~need, fill)
+    return base
+
+
+def apply_lead_filter(df, lead_name, all_sheets=None):
+    """Single lead filter used everywhere (works even on sheets without a Lead column)."""
+    if df is None or df.empty or not lead_name or str(lead_name).strip() == "All":
+        return df
+    series = _lead_series_for(df, all_sheets)
+    mask = series.str.lower().str.contains(str(lead_name).strip().lower(), na=False, regex=False)
+    return df[mask.to_numpy()]
+
+
 def search_across_all_sheets_by_fields(query_text, lead_filter="All"):
     if not query_text:
         return pd.DataFrame()
@@ -3019,19 +3092,7 @@ def search_across_all_sheets_by_fields(query_text, lead_filter="All"):
         if df_s is None or df_s.empty:
             continue
         df_curr = reorder_dataframe_columns(df_s.copy())
-        if lead_filter and lead_filter != "All":
-            login_c_s = find_login_user_column(df_curr)
-            lead_col_s = next(
-                (c for c in df_curr.columns if "lead" in c.strip().lower()), login_c_s
-            )
-            if lead_col_s in df_curr.columns:
-                df_curr = df_curr[
-                    df_curr[lead_col_s]
-                    .astype(str)
-                    .str.strip()
-                    .str.lower()
-                    .str.contains(lead_filter.lower(), na=False)
-                ]
+        df_curr = apply_lead_filter(df_curr, lead_filter, all_sheets)
         if df_curr.empty:
             continue
         m = search_username_ds160_password_worker(df_curr, query_text)
@@ -4452,26 +4513,24 @@ st.markdown("""
     .kpi-title { color: var(--hv-muted) !important; font-weight: 700 !important; }
     .kpi-value { color: var(--hv-text) !important; font-weight: 800 !important; }
 
-    /* ---------- Notice ticker (replaces <marquee>) ---------- */
+    /* ---------- Admin notice: full message visible (wraps, no scrolling) ---------- */
     .notice-ticker {
-        display: flex; align-items: center; gap: 0;
-        height: 42px; overflow: hidden;
+        display: flex; align-items: stretch;
+        min-height: 46px; overflow: hidden;
         background: #fffaf0; border: 1px solid #f6dc9b; border-radius: 10px;
         margin: 4px 0 12px 0; box-shadow: var(--hv-shadow-sm);
     }
     .notice-label {
-        flex: 0 0 auto; height: 100%; display: flex; align-items: center;
-        padding: 0 14px; background: #f59e0b; color: #fff;
+        flex: 0 0 auto; display: flex; align-items: center;
+        padding: 0 16px; background: #f59e0b; color: #fff;
         font-size: 11.5px; font-weight: 800; letter-spacing: 0.8px;
     }
-    .notice-track { flex: 1 1 auto; overflow: hidden; white-space: nowrap; position: relative; height: 100%; }
-    .notice-track > span {
-        display: inline-block; line-height: 42px; padding-left: 100%;
-        color: #7a4b00; font-weight: 600; font-size: 13.5px;
-        animation: hv-ticker 28s linear infinite;
+    .notice-track {
+        flex: 1 1 auto; padding: 11px 16px;
+        white-space: pre-line; overflow-wrap: anywhere; word-break: break-word;
+        color: #7a4b00; font-weight: 600; font-size: 14px; line-height: 1.55;
     }
-    .notice-ticker:hover .notice-track > span { animation-play-state: paused; }
-    @keyframes hv-ticker { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+    .notice-track > span { display: block; padding: 0 !important; animation: none !important; line-height: inherit !important; }
 
     /* ---------- Case tables ---------- */
     div:has(> table thead tr[style*="sticky"]) {
@@ -5888,14 +5947,7 @@ def admin_kpi_cases_dialog(sheet_name, filter_mode, lead_filter="All"):
         (c for c in df_s.columns if "lead" in c.strip().lower()), login_c
     )
 
-    if lead_filter and lead_filter != "All" and lead_col in df_s.columns:
-        df_s = df_s[
-            df_s[lead_col]
-            .astype(str)
-            .str.strip()
-            .str.lower()
-            .str.contains(lead_filter.lower(), na=False)
-        ]
+    df_s = apply_lead_filter(df_s, lead_filter)
 
     if filter_mode == "today_updated":
         st.info(
@@ -9691,21 +9743,9 @@ elif st.session_state["role"] == "admin":
                 else:
                     st.info(f"'{selected_sys_s}' sheet currently has no rows.")
 
-        if (
-            st.session_state["admin_selected_lead"] != "All"
-            and not df_d_base.empty
-            and lead_col_d in df_d_base.columns
-        ):
-            sel_l = st.session_state["admin_selected_lead"].lower()
-            df_dash = df_d_base[
-                df_d_base[lead_col_d]
-                .astype(str)
-                .str.strip()
-                .str.lower()
-                .str.contains(sel_l, na=False)
-            ]
-        else:
-            df_dash = df_d_base
+        df_dash = apply_lead_filter(
+            df_d_base, st.session_state["admin_selected_lead"], all_sheets_map
+        )
 
         if dash_search_query != "":
             all_matched = search_across_all_sheets_by_fields(
@@ -10163,19 +10203,9 @@ elif st.session_state["role"] == "admin":
         if "__orig_idx__" not in display_df.columns:
             display_df["__orig_idx__"] = display_df.index
 
-        if (
-            st.session_state["records_selected_lead"] != "All"
-            and not display_df.empty
-            and lead_col_r in display_df.columns
-        ):
-            sel_l_r = st.session_state["records_selected_lead"].lower()
-            display_df = display_df[
-                display_df[lead_col_r]
-                .astype(str)
-                .str.strip()
-                .str.lower()
-                .str.contains(sel_l_r, na=False)
-            ]
+        display_df = apply_lead_filter(
+            display_df, st.session_state["records_selected_lead"]
+        )
 
         if admin_search != "":
             display_df = display_df[
@@ -10492,7 +10522,8 @@ else:
 
     if worker_all_sheets_search_q != "":
         all_sheets_found = search_across_all_sheets_by_fields(
-            worker_all_sheets_search_q
+            worker_all_sheets_search_q,
+            lead_filter=st.session_state["worker_selected_lead"],
         )
         st.markdown(
             f"<div class='section-banner'>🔎 Search Results Across All Sheets ({len(all_sheets_found)} found) — Sheet Name First</div>",
@@ -10508,19 +10539,9 @@ else:
             restrict_edit_to_user=None,
         )
 
-    if (
-        st.session_state["worker_selected_lead"] != "All"
-        and not user_rows_w.empty
-        and lead_col_w in user_rows_w.columns
-    ):
-        sel_lw = st.session_state["worker_selected_lead"].lower()
-        user_rows_w = user_rows_w[
-            user_rows_w[lead_col_w]
-            .astype(str)
-            .str.strip()
-            .str.lower()
-            .str.contains(sel_lw, na=False)
-        ]
+    user_rows_w = apply_lead_filter(
+        user_rows_w, st.session_state["worker_selected_lead"], all_sheets_map_w
+    )
 
     if "worker_selected_visa_filter" not in st.session_state:
         st.session_state["worker_selected_visa_filter"] = "All"
