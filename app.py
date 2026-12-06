@@ -10410,7 +10410,7 @@ elif st.session_state["role"] == "admin":
             unsafe_allow_html=True,
         )
     curr_lead_r = st.session_state.get("records_selected_lead", "All")
-    df_r_lead_for_visa = filter_df_by_lead_name(df_r_base, curr_lead_r)
+    df_r_lead_for_visa = (df_r_base if "df_r_base" in locals() else pd.DataFrame()) if (not curr_lead_r or curr_lead_r == "All" or "lead_col_r" not in locals() or lead_col_r not in df_r_base.columns or df_r_base.empty) else (df_r_base[df_r_base[lead_col_r].fillna("").astype(str).str.strip().isin(["", "None", "nan", "Unassigned", "Other"])] if curr_lead_r == "Other / Unassigned Lead" else df_r_base[df_r_base[lead_col_r].fillna("").astype(str).str.strip() == str(curr_lead_r).strip()])
     visa_col_r_curr = find_visa_type_column(df_r_lead_for_visa)
 
     visa_counts_r = {}
