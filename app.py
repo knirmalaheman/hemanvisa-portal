@@ -13,6 +13,8 @@ import time
 import re
 import urllib.parse
 import zipfile
+import threading
+from concurrent.futures import ThreadPoolExecutor
 
 try:
     from zoneinfo import ZoneInfo
@@ -250,10 +252,57 @@ def get_webapp_url():
     return _cached_webapp_url()
 
 
-def _clear_sheet_runtime_caches():
+# ---------- SPEED LAYER ----------
+# Process-wide copy of the sheets: a browser reload (e.g. row-link click) creates a
+# NEW Streamlit session; this lets it start instantly instead of re-downloading from Google.
+_SHARED_SHEETS = {"data": None, "ts": 0.0}
+SHARED_SHEETS_TTL = 120
+
+# One background worker => Google Sheet writes happen in order, never block the UI.
+_BG_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gsheet_push")
+_BG_ERRORS = []
+_BG_LOCK = threading.Lock()
+
+
+def _drop_sheets_cache():
     st.session_state.pop("_mem_sheets_cache", None)
+    _SHARED_SHEETS["data"] = None
+    _SHARED_SHEETS["ts"] = 0.0
+
+
+def _store_shared_sheets(sheets_dict):
+    try:
+        _SHARED_SHEETS["data"] = {k: v.copy() for k, v in sheets_dict.items()}
+        _SHARED_SHEETS["ts"] = time.time()
+    except Exception:
+        pass
+
+
+def _bg_post(url, body, label):
+    try:
+        r = requests.post(url, json=body, timeout=25, allow_redirects=True)
+        r.raise_for_status()
+        j = r.json()
+        if isinstance(j, dict) and j.get("status") != "success":
+            raise RuntimeError(str(j))
+    except Exception as e:  # never touch st.* inside a thread
+        with _BG_LOCK:
+            _BG_ERRORS.append(f"{label}: {e}")
+
+
+def _flush_bg_errors():
+    with _BG_LOCK:
+        errs = list(_BG_ERRORS)
+        _BG_ERRORS.clear()
+    for e in errs:
+        st.warning(f"Google Sheet background sync failed -> {e}")
+
+
+def _clear_sheet_runtime_caches(keep_data=False):
+    if not keep_data:
+        _drop_sheets_cache()
+        _fetch_and_process_all_sheets_cached.clear()
     st.session_state.pop("_parsed_meta_cache", None)
-    _fetch_and_process_all_sheets_cached.clear()
     get_admin_gsheet_export_bytes.clear()
     get_worker_export_bytes.clear()
 
@@ -291,7 +340,7 @@ def _fetch_sheets_from_webapp():
     if not url:
         return None
     try:
-        resp = requests.get(url, timeout=10, allow_redirects=True)
+        resp = requests.get(url, timeout=6, allow_redirects=True)
         resp.raise_for_status()
         text_body = resp.text.strip()
         if not text_body:
@@ -328,6 +377,7 @@ def _update_session_sheets_cache(updated_sheets_map):
                 else:
                     mem_cache[s_clean] = _normalize_sheet_df(df_v.copy())
         st.session_state["_mem_sheets_cache"] = mem_cache
+        _store_shared_sheets(mem_cache)
     st.session_state.pop("_parsed_meta_cache", None)
 
 
@@ -351,14 +401,10 @@ def _push_sheet_to_webapp(sheet_name, df_to_push, all_sheets_dict=None):
                 all_payload[str(s_k)] = [df_kc.columns.tolist()] + df_kc.values.tolist()
             body["sheets"] = all_payload
 
-        resp = requests.post(url, json=body, timeout=10, allow_redirects=True)
-        resp.raise_for_status()
-        res_json = resp.json()
-        if isinstance(res_json, dict) and res_json.get("status") != "success":
-            st.error(f"Google Sheet Save Error ({sheet_name}): {res_json}")
-        else:
-            to_update = dict(all_sheets_dict) if all_sheets_dict else {str(sheet_name): df_clean}
-            _update_session_sheets_cache(to_update)
+        # UI ki instant update, Google ki background lo
+        to_update = dict(all_sheets_dict) if all_sheets_dict else {str(sheet_name): df_clean}
+        _update_session_sheets_cache(to_update)
+        _BG_EXECUTOR.submit(_bg_post, url, body, f"Save {sheet_name}")
     except Exception as e:
         st.error(f"Google Sheet Push Error ({sheet_name}): {e}")
 
@@ -385,16 +431,11 @@ def _push_multiple_sheets_batch(sheets_map):
             "data": rows_2d,
             "sheets": all_payload,
         }
-        resp = requests.post(url, json=body, timeout=25, allow_redirects=True)
-        resp.raise_for_status()
-        res_json = resp.json()
-        if isinstance(res_json, dict) and res_json.get("status") != "success":
-            st.error(f"Google Sheet Batch Save Error: {res_json}")
-        else:
-            _update_session_sheets_cache({k: v for k, v in items})
-            _clear_sheet_runtime_caches()
+        _update_session_sheets_cache({k: v for k, v in items})
+        _clear_sheet_runtime_caches(keep_data=True)
+        _BG_EXECUTOR.submit(_bg_post, url, body, "Batch save")
     except Exception as e:
-        st.warning(f"Background sync slow ({e}) — session active.")
+        st.warning(f"Background sync error ({e}) — session active.")
 
 
 def get_ist_now():
@@ -1556,7 +1597,7 @@ def record_worker_login(worker_name, login_remark="", manual_click=False):
     st.session_state["_gsheet_sync_version"] = (
         st.session_state.get("_gsheet_sync_version", 0) + 1
     )
-    _clear_sheet_runtime_caches()
+    _clear_sheet_runtime_caches(keep_data=True)
 
 
 def record_worker_lunch_break(worker_name, action="start", lunch_remark=""):
@@ -1607,7 +1648,7 @@ def record_worker_lunch_break(worker_name, action="start", lunch_remark=""):
         st.session_state["_gsheet_sync_version"] = (
             st.session_state.get("_gsheet_sync_version", 0) + 1
         )
-        _clear_sheet_runtime_caches()
+        _clear_sheet_runtime_caches(keep_data=True)
 def record_worker_today_leave(worker_name, leave_reason="", leave_type="Full Day Leave", perm_hours=""):
     if not worker_name:
         return
@@ -1716,7 +1757,7 @@ def record_worker_today_leave(worker_name, leave_reason="", leave_type="Full Day
     _update_session_sheets_cache({"App_Logins": df_logins, "App_Attendance": df_att})
     _push_multiple_sheets_batch({"App_Logins": df_logins, "App_Attendance": df_att})
     st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
-    _clear_sheet_runtime_caches()
+    _clear_sheet_runtime_caches(keep_data=True)
     return status_label
 
 def record_worker_logout(worker_name, logout_remark=""):
@@ -2556,10 +2597,16 @@ def load_all_sheets_cached(file_mtime):
     mem_cache = st.session_state.get("_mem_sheets_cache")
     if isinstance(mem_cache, dict) and len(mem_cache) > 0:
         return mem_cache
+    shared = _SHARED_SHEETS.get("data")
+    if shared and (time.time() - _SHARED_SHEETS.get("ts", 0.0)) < SHARED_SHEETS_TTL:
+        copied = {k: v.copy() for k, v in shared.items()}
+        st.session_state["_mem_sheets_cache"] = copied
+        return copied
     base_key = os.path.getmtime(EXCEL_FILE) if os.path.exists(EXCEL_FILE) else 0
     processed = _fetch_and_process_all_sheets_cached(base_key)
     if isinstance(processed, dict) and len(processed) > 0:
         st.session_state["_mem_sheets_cache"] = processed
+        _store_shared_sheets(processed)
         return processed
     return processed
 
@@ -3129,6 +3176,9 @@ def is_today_updated_row(row, today_str):
 
 
 def enable_right_cursor_navigation_in_popup():
+    if st.session_state.get("_popup_nav_js_bound"):
+        return
+    st.session_state["_popup_nav_js_bound"] = True
     components.html(
         """
         <script>
@@ -3209,6 +3259,7 @@ def enable_right_cursor_navigation_in_popup():
 
 
 qp = st.query_params
+_flush_bg_errors()
 
 if "logged_in" not in st.session_state:
     st.session_state["logged_in"] = False
@@ -3249,8 +3300,8 @@ if not st.session_state["logged_in"] and qp.get("logged_in") == "true":
         st.session_state["logged_in"] = True
         st.session_state["username"] = qp_user
         st.session_state["role"] = qp_role
-        if qp_role == "worker" and not st.session_state["attendance_recorded"]:
-            record_worker_login(qp_user)
+        if qp_role == "worker":
+            # page reload (row click) != fresh login; the is_marked_online check below handles real logins
             st.session_state["attendance_recorded"] = True
 
 if st.session_state.get("logged_in") and st.session_state.get("role") == "worker":
@@ -5850,7 +5901,7 @@ def admin_notice_dialog():
 
 @st.dialog("👥 Case Worker Login Status", width="large")
 def admin_login_status_dialog():
-    st.session_state.pop("_mem_sheets_cache", None)
+    _drop_sheets_cache()
     st.session_state.pop("_parsed_meta_cache", None)
     _fetch_and_process_all_sheets_cached.clear()
 
@@ -7060,7 +7111,7 @@ def admin_delete_requests_dialog():
                                 st.session_state["dash_sheet"] = del_sheet_name
                                 st.session_state["records_sheet"] = del_sheet_name
                                 st.session_state["active_sheet"] = del_sheet_name
-                                st.session_state.pop("_mem_sheets_cache", None)
+                                _drop_sheets_cache()
                                 st.session_state.pop("_parsed_meta_cache", None)
                                 _clear_sheet_runtime_caches()
                                 st.rerun()
@@ -7076,7 +7127,7 @@ def admin_delete_requests_dialog():
                                 "Delete Rejected"
                             )
                             save_data(df_target, sheet_name=s_name)
-                            st.session_state.pop("_mem_sheets_cache", None)
+                            _drop_sheets_cache()
                             _clear_sheet_runtime_caches()
                             st.rerun()
                 
@@ -7388,7 +7439,7 @@ def permissions_dialog():
                         }
                         save_permissions(current_perms)
                         st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
-                        st.session_state.pop("_mem_sheets_cache", None)
+                        _drop_sheets_cache()
                         st.cache_data.clear()
                         st.success(f"✅ Saved changes for '{u_name}'!")
                     except Exception as e:
@@ -7474,7 +7525,7 @@ def sync_excel_dialog():
                     first_k = list(uploaded_sheets.keys())[0]
                     _push_sheet_to_webapp(first_k, uploaded_sheets[first_k], uploaded_sheets)
                 st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
-                st.session_state.pop("_mem_sheets_cache", None); st.cache_data.clear()
+                _drop_sheets_cache(); st.cache_data.clear()
                 ensure_all_cases_have_unique_ids(force=True)
                 st.success("✅ Cloud & Google Sheet data updated successfully!")
                 st.rerun()
@@ -7542,7 +7593,7 @@ def worker_password_dialog(worker_name):
                         first_k = list(all_sheets_data.keys())[0]
                         _push_sheet_to_webapp(first_k, all_sheets_data[first_k], all_sheets_data)
                     st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
-                    st.session_state.pop("_mem_sheets_cache", None); st.cache_data.clear()
+                    _drop_sheets_cache(); st.cache_data.clear()
                     st.success("✅ Password updated successfully!")
                 except Exception as e:
                     st.error(f"❌ Error: {e}")
@@ -9184,7 +9235,7 @@ elif st.session_state["role"] == "admin":
         if st.button("🔄 Refresh", key="admin_refresh"):
             st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
             st.session_state["_msg_sync_ver"] = st.session_state.get("_msg_sync_ver", 0) + 1
-            st.session_state.pop("_mem_sheets_cache", None)
+            _drop_sheets_cache()
             st.session_state.pop("_mem_messages_cache", None)
             st.session_state.pop("_parsed_meta_cache", None)
             st.session_state.pop("_last_id_sync_mtime", None)
@@ -9932,7 +9983,7 @@ else:
         st.markdown('<span class="ctrl-btn-refresh" style="display:none;"></span>', unsafe_allow_html=True)
         if st.button("🔄 Refresh", key="worker_refresh", use_container_width=True):
             st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
-            st.session_state.pop("_mem_sheets_cache", None); st.cache_data.clear()
+            _drop_sheets_cache(); st.cache_data.clear()
             st.session_state.pop("_mem_messages_cache", None)
             st.session_state["_msg_sync_ver"] = st.session_state.get("_msg_sync_ver", 0) + 1
             _fetch_messages_cached.clear()
