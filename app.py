@@ -7111,52 +7111,52 @@ def admin_active_worker_cases_dialog():
     )
     _render_copy_button("copy_leads_visa_counts_btn", "📋 Copy Lead Wise Visa Counts", lead_visa_txt)
 
-        with st.expander("📊 Excel paste format (Tab separated table)", expanded=False):
-            st.text_area(
-                "Excel / Sheet lo direct ga paste cheyyadaniki",
-                value=lead_visa_tsv,
-                height=170,
-                key="admin_leads_wise_visa_counts_tsv",
-            )
-            _render_copy_button(
-                "copy_leads_visa_tsv_btn",
-                "📋 Copy Table (Excel Format)",
-                lead_visa_tsv,
-                "#2563eb",
-                "#1d4ed8",
-            )
+    with st.expander("📊 Excel paste format (Tab separated table)", expanded=False):
+        st.text_area(
+            "Excel / Sheet lo direct ga paste cheyyadaniki",
+            value=lead_visa_tsv,
+            height=170,
+            key="admin_leads_wise_visa_counts_tsv",
+        )
+        _render_copy_button(
+            "copy_leads_visa_tsv_btn",
+            "📋 Copy Table (Excel Format)",
+            lead_visa_tsv,
+            "#2563eb",
+            "#1d4ed8",
+        )
 
-            # Bright High-Resolution Table Image Preview & Download
-            try:
-                _tsv_lines = [ln.strip() for ln in lead_visa_tsv.strip().splitlines() if ln.strip()]
-                if len(_tsv_lines) >= 2:
-                    _tsv_headers = _tsv_lines[0].split("\t")
-                    _tsv_visa_cols = _tsv_headers[1:-1]
-                    _tsv_lead_rows = []
-                    for _ln in _tsv_lines[1:]:
-                        _cells = _ln.split("\t")
-                        _row_obj = {"Lead": _cells[0]}
-                        for _idx_v, _v_col in enumerate(_tsv_visa_cols, start=1):
-                            _row_obj[_v_col] = _cells[_idx_v] if _idx_v < len(_cells) - 1 else "0"
-                        _row_obj["Total"] = _cells[-1] if len(_cells) > 1 else "0"
-                        _tsv_lead_rows.append(_row_obj)
+        # Bright High-Resolution Table Image Preview & Download
+        try:
+            _tsv_lines = [ln.strip() for ln in lead_visa_tsv.strip().splitlines() if ln.strip()]
+            if len(_tsv_lines) >= 2:
+                _tsv_headers = _tsv_lines[0].split("\t")
+                _tsv_visa_cols = _tsv_headers[1:-1]
+                _tsv_lead_rows = []
+                for _ln in _tsv_lines[1:]:
+                    _cells = _ln.split("\t")
+                    _row_obj = {"Lead": _cells[0]}
+                    for _idx_v, _v_col in enumerate(_tsv_visa_cols, start=1):
+                        _row_obj[_v_col] = _cells[_idx_v] if _idx_v < len(_cells) - 1 else "0"
+                    _row_obj["Total"] = _cells[-1] if len(_cells) > 1 else "0"
+                    _tsv_lead_rows.append(_row_obj)
 
-                    _tsv_png_bytes = build_leads_visa_counts_png(
-                        lead_rows=_tsv_lead_rows,
-                        visa_cols=_tsv_visa_cols,
-                        title="Leads Wise Visa Type Counts",
-                        stamp=get_ist_now().strftime("%d-%b-%Y %I:%M %p IST"),
-                    )
-                    st.image(_tsv_png_bytes, use_container_width=True)
-                    st.download_button(
-                        label="🖼️ Download Table Image (PNG)",
-                        data=_tsv_png_bytes,
-                        file_name=f"Leads_Wise_Visa_Counts_{get_ist_now().strftime('%Y-%m-%d')}.png",
-                        mime="image/png",
-                        key="admin_leads_visa_tsv_png_dl",
-                    )
-            except Exception as _tsv_img_err:
-                st.warning(f"Image generate cheyyadam kudaledu: {_tsv_img_err}")
+                _tsv_png_bytes = build_leads_visa_counts_png(
+                    lead_rows=_tsv_lead_rows,
+                    visa_cols=_tsv_visa_cols,
+                    title="Leads Wise Visa Type Counts",
+                    stamp=get_ist_now().strftime("%d-%b-%Y %I:%M %p IST"),
+                )
+                st.image(_tsv_png_bytes, use_container_width=True)
+                st.download_button(
+                    label="🖼️ Download Table Image (PNG)",
+                    data=_tsv_png_bytes,
+                    file_name=f"Leads_Wise_Visa_Counts_{get_ist_now().strftime('%Y-%m-%d')}.png",
+                    mime="image/png",
+                    key="admin_leads_visa_tsv_png_dl",
+                )
+        except Exception as _tsv_img_err:
+            st.warning(f"Image generate cheyyadam kudaledu: {_tsv_img_err}")
     worker_groups = []
     total_cases_count = 0
 
