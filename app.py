@@ -6452,8 +6452,9 @@ def admin_worker_wise_report_dialog():
             df_visa.index = range(1, len(df_visa) + 1)
             st.dataframe(df_visa, use_container_width=True)
 def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Type Counts", stamp=""):
-    """First image style (large bold typography, crisp proportions, bullet safe) -> PNG bytes."""
+    """Exact leads_visa_preview_2 style -> crisp PNG bytes with proper bullet/glyph support."""
     S = 2
+    BULLET = "\u2022"
 
     def _font(bold, size):
         candidates = (
@@ -6473,14 +6474,22 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
         )
         for path in candidates:
             try:
-                return ImageFont.truetype(path, int(round(size * S)))
+                fnt = ImageFont.truetype(path, int(round(size * S)))
+                try:
+                    test_im = ImageDraw.Draw(Image.new("RGB", (24, 24), "#ffffff"))
+                    w_b = test_im.textlength(BULLET, font=fnt)
+                    w_q = test_im.textlength("?", font=fnt)
+                    if w_b > 0 and abs(w_b - w_q) > 0.2:
+                        return fnt
+                except Exception:
+                    return fnt
             except Exception:
                 continue
         return ImageFont.load_default()
 
     def _safe_text(txt):
         s = "" if txt is None else str(txt)
-        return s.replace("\u2022", "-").replace("\u25a1", "-")
+        return s.replace("\u25a1", BULLET)
 
     f_title = _font(True, 28)
     f_sub = _font(False, 15.5)
@@ -6502,7 +6511,7 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
             except Exception:
                 return float(len(t) * 10 * S)
 
-    headers = ["Lead"] + [_safe_text(v) for v in visa_cols] + ["Total"]
+    headers = ["Lead"] + [_safe_text(v) for v in (visa_cols or [])] + ["Total"]
     cell_rows = []
     for r in (lead_rows or []):
         cell_rows.append(
@@ -6536,6 +6545,7 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
     img = Image.new("RGB", (img_w, img_h), "#ffffff")
     d = ImageDraw.Draw(img)
 
+    # Top dark banner with left amber accent bar
     x_left = margin
     x_right = img_w - margin
     d.rounded_rectangle([x_left, margin, x_right, margin + banner_h], radius=12 * S, fill="#0b1220")
@@ -6543,15 +6553,18 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
 
     d.text((x_left + 28 * S, margin + 15 * S), f"HEMANVISA  |  {_safe_text(title)}", fill="#ffffff", font=f_title)
     total_all = cell_rows[-1][-1] if cell_rows else "0"
+    sep = f" {BULLET} "
     sub_parts = ["Active Cases", f"Total: {total_all}"]
     if stamp:
         sub_parts.append(_safe_text(stamp))
-    d.text((x_left + 28 * S, margin + 58 * S), "  -  ".join(sub_parts), fill="#cbd5e1", font=f_sub)
+    d.text((x_left + 28 * S, margin + 58 * S), sep.join(sub_parts), fill="#cbd5e1", font=f_sub)
 
+    # Centered table
     x0 = margin + (img_w - (2 * margin) - table_w) // 2
     y = margin + banner_h + gap
     table_top = y
 
+    # Header row
     d.rectangle([x0, y, x0 + table_w, y + hdr_h], fill="#1d4ed8")
     d.rectangle([x0, y + hdr_h - 4 * S, x0 + table_w, y + hdr_h], fill="#fbbf24")
     cx = x0
@@ -6563,6 +6576,7 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
         cx += col_w[ci]
     y += hdr_h
 
+    # Data & Total rows
     last_idx = len(cell_rows) - 1
     for ri, cr in enumerate(cell_rows):
         is_total_row = ri == last_idx
@@ -6596,6 +6610,7 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
         )
         y += row_h
 
+    # Column dividers & outer border
     cx = x0
     for ci in range(len(col_w) - 1):
         cx += col_w[ci]
@@ -6604,9 +6619,10 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
     if len(cell_rows) > 1:
         d.line([x0, y - row_h, x0 + table_w, y - row_h], fill="#1d4ed8", width=2 * S)
 
+    # Footer
     d.text(
         (x0, y + 10 * S),
-        "HemanVisa Portal  -  Leads Wise Visa Type Counts",
+        f"HemanVisa Portal {BULLET} Leads Wise Visa Type Counts",
         fill="#94a3b8",
         font=f_foot,
     )
