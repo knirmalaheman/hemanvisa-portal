@@ -4262,6 +4262,264 @@ st.markdown("""
     [data-testid="stVerticalBlock"] { gap: 0.35rem !important; }
     hr { margin-top: 0.75rem !important; margin-bottom: 0.75rem !important; }
 
+
+    /* =====================================================================
+       HEMANVISA PRO THEME  (override layer - visual only, no logic changes)
+       ===================================================================== */
+    :root {
+        --hv-bg: #f4f6fa;
+        --hv-surface: #ffffff;
+        --hv-border: #e3e8ef;
+        --hv-border-strong: #cfd7e3;
+        --hv-text: #0f172a;
+        --hv-muted: #64748b;
+        --hv-primary: #2f5bea;
+        --hv-primary-dark: #2448c4;
+        --hv-primary-soft: #eaf0ff;
+        --hv-success: #0f9d76;
+        --hv-danger: #d92d3f;
+        --hv-radius: 12px;
+        --hv-shadow-sm: 0 1px 2px rgba(15, 23, 42, 0.05);
+        --hv-shadow-md: 0 4px 14px rgba(15, 23, 42, 0.07);
+    }
+
+    .stApp {
+        background: var(--hv-bg) !important;
+        background-image: none !important;
+    }
+    .block-container { padding-bottom: 3rem !important; }
+    ::-webkit-scrollbar { width: 9px; height: 9px; }
+    ::-webkit-scrollbar-thumb { background: #c5cedb; border-radius: 8px; }
+    ::-webkit-scrollbar-thumb:hover { background: #a3afc1; }
+
+    /* ---------- Command bars (worker + admin) : clean white cards ---------- */
+    .sticky-control-panel {
+        background: rgba(244, 246, 250, 0.92) !important;
+        border-bottom: 1px solid var(--hv-border) !important;
+        padding: 10px 0 8px 0 !important;
+    }
+    .worker-hero-banner, .workspace-header-bar {
+        background: var(--hv-surface) !important;
+        color: var(--hv-text) !important;
+        border: 1px solid var(--hv-border) !important;
+        border-left: 4px solid var(--hv-primary) !important;
+        border-radius: var(--hv-radius) !important;
+        box-shadow: var(--hv-shadow-md) !important;
+        padding: 12px 20px !important;
+        min-height: 54px;
+    }
+    .worker-hero-title, .ws-main-title {
+        color: var(--hv-text) !important;
+        font-size: 16px !important;
+        font-weight: 800 !important;
+        letter-spacing: -0.2px;
+    }
+    .ws-sub-caption { color: var(--hv-muted) !important; }
+    .ws-crown-badge {
+        background: var(--hv-primary-soft) !important;
+        border: 1px solid #cddafc !important;
+    }
+    .worker-pill-gold, .worker-pill-cyan, .workspace-sheet-pill, .ws-live-dot {
+        border-radius: 999px !important;
+        padding: 5px 13px !important;
+        font-size: 12px !important;
+        font-weight: 700 !important;
+    }
+    .worker-pill-gold   { background: #fff6e0 !important; border: 1px solid #f6dc9b !important; color: #8a5a00 !important; }
+    .worker-pill-cyan   { background: var(--hv-primary-soft) !important; border: 1px solid #cddafc !important; color: var(--hv-primary-dark) !important; }
+    .workspace-sheet-pill { background: var(--hv-primary-soft) !important; border: 1px solid #cddafc !important; color: var(--hv-primary-dark) !important; }
+    .ws-live-dot        { background: #e6f7f1 !important; border: 1px solid #b8e8d6 !important; color: #0b7a5a !important; }
+
+    /* ---------- Refresh / Logout ---------- */
+    div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-surface) !important;
+        color: var(--hv-text) !important;
+        border: 1px solid var(--hv-border-strong) !important;
+        border-radius: var(--hv-radius) !important;
+        min-height: 54px !important;
+        font-weight: 700 !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button:hover {
+        background: var(--hv-primary-soft) !important;
+        border-color: var(--hv-primary) !important;
+        color: var(--hv-primary-dark) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button {
+        background: #fff5f5 !important;
+        color: var(--hv-danger) !important;
+        border: 1px solid #f5c2c7 !important;
+        border-radius: var(--hv-radius) !important;
+        min-height: 54px !important;
+        font-weight: 700 !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button:hover {
+        background: var(--hv-danger) !important;
+        color: #ffffff !important;
+        border-color: var(--hv-danger) !important;
+    }
+
+    /* ---------- Generic buttons ---------- */
+    .stButton > button, [data-testid="stDownloadButton"] > button, [data-testid="stFormSubmitButton"] > button {
+        border-radius: 10px !important;
+        font-weight: 600 !important;
+        letter-spacing: 0.1px;
+        transition: background .15s ease, border-color .15s ease, box-shadow .15s ease, color .15s ease !important;
+    }
+    .stButton > button:hover, [data-testid="stDownloadButton"] > button:hover {
+        transform: none !important;
+        box-shadow: var(--hv-shadow-md) !important;
+    }
+    .stButton > button:active { transform: scale(0.99) !important; }
+    .stButton > button:focus-visible { outline: 3px solid rgba(47, 91, 234, 0.28) !important; outline-offset: 1px; }
+
+    /* ---------- Colour-coded action buttons: refined palette ---------- */
+    div[data-testid="stElementContainer"]:has(.admin-btn-0) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-primary) !important; border: 1px solid var(--hv-primary-dark) !important;
+        color: #fff !important; box-shadow: 0 2px 8px rgba(47, 91, 234, 0.25) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-1) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-success) !important; border: 1px solid #0b7a5a !important;
+        color: #fff !important; box-shadow: 0 2px 8px rgba(15, 157, 118, 0.25) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-2) + div[data-testid="stElementContainer"] button {
+        background: #e08a00 !important; border: 1px solid #b86f00 !important; color: #fff !important;
+        box-shadow: 0 2px 8px rgba(224, 138, 0, 0.25) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-3) + div[data-testid="stElementContainer"] button {
+        background: #5b4bdb !important; border: 1px solid #4738b8 !important; color: #fff !important;
+        box-shadow: 0 2px 8px rgba(91, 75, 219, 0.25) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-4) + div[data-testid="stElementContainer"] button {
+        background: #c2306b !important; border: 1px solid #9e2457 !important; color: #fff !important;
+        box-shadow: 0 2px 8px rgba(194, 48, 107, 0.22) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-5) + div[data-testid="stElementContainer"] button {
+        background: #0e8f8a !important; border: 1px solid #0a706c !important; color: #fff !important;
+        box-shadow: 0 2px 8px rgba(14, 143, 138, 0.22) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-6) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-surface) !important; border: 1px solid var(--hv-border-strong) !important;
+        color: #334155 !important; font-weight: 600 !important; box-shadow: var(--hv-shadow-sm) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-6) + div[data-testid="stElementContainer"] button:hover {
+        background: var(--hv-primary-soft) !important; border-color: var(--hv-primary) !important;
+        color: var(--hv-primary-dark) !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-7) + div[data-testid="stElementContainer"] button {
+        background: var(--hv-danger) !important; border: 1px solid #b3202f !important; color: #fff !important;
+    }
+    div[data-testid="stElementContainer"]:has(.admin-btn-0, .admin-btn-1, .admin-btn-2, .admin-btn-3, .admin-btn-4, .admin-btn-5, .admin-btn-7) + div[data-testid="stElementContainer"] button:hover {
+        filter: brightness(1.07);
+    }
+
+    /* ---------- Section banners: light header strip ---------- */
+    .section-banner {
+        background: var(--hv-surface) !important;
+        border: 1px solid var(--hv-border) !important;
+        border-left: 4px solid var(--hv-primary) !important;
+        color: var(--hv-text) !important;
+        border-radius: 10px !important;
+        padding: 11px 18px !important;
+        margin: 10px 0 8px 0 !important;
+        font-size: 14.5px !important;
+        font-weight: 700 !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+    }
+    .action-group-title {
+        color: var(--hv-muted) !important;
+        font-size: 11px !important;
+        letter-spacing: 1.1px !important;
+        border-bottom: 1px solid var(--hv-border) !important;
+        margin: 16px 0 8px 2px !important;
+    }
+
+    /* ---------- KPI cards ---------- */
+    .kpi-card {
+        background: var(--hv-surface) !important;
+        border: 1px solid var(--hv-border) !important;
+        border-top: 3px solid var(--hv-primary) !important;
+        border-radius: var(--hv-radius) !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+    }
+    .kpi-card:hover { transform: translateY(-1px) !important; box-shadow: var(--hv-shadow-md) !important; border-color: var(--hv-border-strong) !important; }
+    .kpi-card.gold   { border-top-color: #e08a00 !important; background: var(--hv-surface) !important; }
+    .kpi-card.green  { border-top-color: var(--hv-success) !important; background: var(--hv-surface) !important; }
+    .kpi-card.purple { border-top-color: #5b4bdb !important; background: var(--hv-surface) !important; }
+    .kpi-card.teal   { border-top-color: #0e8f8a !important; background: var(--hv-surface) !important; }
+    .kpi-card.rose   { border-top-color: #c2306b !important; background: var(--hv-surface) !important; }
+    .kpi-title { color: var(--hv-muted) !important; font-weight: 700 !important; }
+    .kpi-value { color: var(--hv-text) !important; font-weight: 800 !important; }
+
+    /* ---------- Notice ticker (replaces <marquee>) ---------- */
+    .notice-ticker {
+        display: flex; align-items: center; gap: 0;
+        height: 42px; overflow: hidden;
+        background: #fffaf0; border: 1px solid #f6dc9b; border-radius: 10px;
+        margin: 4px 0 12px 0; box-shadow: var(--hv-shadow-sm);
+    }
+    .notice-label {
+        flex: 0 0 auto; height: 100%; display: flex; align-items: center;
+        padding: 0 14px; background: #f59e0b; color: #fff;
+        font-size: 11.5px; font-weight: 800; letter-spacing: 0.8px;
+    }
+    .notice-track { flex: 1 1 auto; overflow: hidden; white-space: nowrap; position: relative; height: 100%; }
+    .notice-track > span {
+        display: inline-block; line-height: 42px; padding-left: 100%;
+        color: #7a4b00; font-weight: 600; font-size: 13.5px;
+        animation: hv-ticker 28s linear infinite;
+    }
+    .notice-ticker:hover .notice-track > span { animation-play-state: paused; }
+    @keyframes hv-ticker { from { transform: translateX(0); } to { transform: translateX(-100%); } }
+
+    /* ---------- Case tables ---------- */
+    div:has(> table thead tr[style*="sticky"]) {
+        border: 1px solid var(--hv-border) !important;
+        border-radius: var(--hv-radius) !important;
+        box-shadow: var(--hv-shadow-sm) !important;
+        background: var(--hv-surface);
+    }
+    table:has(thead tr[style*="sticky"]) { font-family: 'Inter', sans-serif !important; font-size: 13px !important; }
+    table:has(thead tr[style*="sticky"]) thead tr { background: #eef2f8 !important; color: #334155 !important; }
+    table:has(thead tr[style*="sticky"]) th {
+        background: #eef2f8 !important; color: #475569 !important;
+        border: none !important; border-bottom: 2px solid var(--hv-border-strong) !important;
+        font-size: 11.5px !important; font-weight: 800 !important;
+        text-transform: uppercase; letter-spacing: 0.5px; padding: 12px 12px !important;
+    }
+    table:has(thead tr[style*="sticky"]) td {
+        border: none !important; border-bottom: 1px solid #edf1f6 !important;
+        padding: 10px 12px !important; color: #1e293b;
+    }
+    table:has(thead tr[style*="sticky"]) tbody tr:hover td { background: #f3f6fd !important; }
+    .username-hyperlink { color: var(--hv-primary) !important; font-weight: 700 !important; text-decoration: none !important; }
+    .username-hyperlink:hover { color: var(--hv-primary-dark) !important; text-decoration: underline !important; }
+
+    /* ---------- Inputs ---------- */
+    div[data-baseweb="input"], div[data-baseweb="textarea"], div[data-baseweb="select"] > div {
+        border-radius: 10px !important;
+        border-color: var(--hv-border-strong) !important;
+        background: var(--hv-surface) !important;
+    }
+    div[data-baseweb="input"]:focus-within, div[data-baseweb="textarea"]:focus-within, div[data-baseweb="select"] > div:focus-within {
+        border-color: var(--hv-primary) !important;
+        box-shadow: 0 0 0 3px rgba(47, 91, 234, 0.16) !important;
+    }
+    label[data-testid="stWidgetLabel"] p { font-weight: 600 !important; color: #334155 !important; font-size: 13px !important; }
+
+    /* ---------- Dialogs / cards / alerts ---------- */
+    div[data-testid="stDialog"] div[role="dialog"] {
+        border-radius: 16px !important;
+        box-shadow: 0 24px 60px rgba(15, 23, 42, 0.28) !important;
+        border: 1px solid var(--hv-border) !important;
+    }
+    div[data-testid="stVerticalBlockBorderWrapper"] { border-radius: var(--hv-radius) !important; border-color: var(--hv-border) !important; }
+    div[data-testid="stExpander"] { border-radius: var(--hv-radius) !important; border-color: var(--hv-border) !important; box-shadow: var(--hv-shadow-sm) !important; }
+    div[data-testid="stAlert"] { border-radius: 10px !important; }
+    div[data-testid="stRadio"] > div[role="radiogroup"] { border-color: var(--hv-border) !important; box-shadow: var(--hv-shadow-sm); }
+    div[data-testid="stRadio"] > div[role="radiogroup"] label:has(input:checked) { background: var(--hv-primary) !important; }
+
     /* Mobile App & Tablet Responsive Breakpoints */
     @media screen and (max-width: 900px) {
         .sticky-top-banner {
@@ -10035,7 +10293,7 @@ else:
     notice_msg = get_admin_notice()
     if notice_msg:
         st.markdown(
-            f'<div class="marquee-container"><marquee behavior="scroll" direction="left" scrollamount="6">📢 ADMIN NOTICE: {notice_msg}</marquee></div>',
+            f'<div class="notice-ticker"><span class="notice-label">📢 NOTICE</span><div class="notice-track"><span>{__import__("html").escape(str(notice_msg))}</span></div></div>',
             unsafe_allow_html=True,
         )
 
