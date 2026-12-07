@@ -3223,6 +3223,8 @@ def get_base64_image(image_path):
 
 
 def find_login_user_column(df):
+    if df is None or len(df.columns) == 0:
+        return None
     for col in df.columns:
         if col.strip().lower() in ["username", "case worker", "cases_worker", "user"]:
             if col.strip() != "USERNAME":
@@ -10245,8 +10247,10 @@ elif st.session_state["role"] == "admin":
         if dash_s_name not in sheets:
             dash_s_name = default_act_s
         df_d_base = all_sheets_map.get(dash_s_name, pd.DataFrame()).copy()
+        if df_d_base is None or not isinstance(df_d_base, pd.DataFrame) or df_d_base.empty or len(df_d_base.columns) == 0:
+            df_d_base = pd.DataFrame(columns=["Case_ID", "Username", "USERNAME", "Password", "Lead"], dtype=str)
         df_d_base = reorder_dataframe_columns(df_d_base)
-        login_c_d = find_login_user_column(df_d_base)
+        login_c_d = find_login_user_column(df_d_base) or "Lead"
         lead_col_d = next(
             (c for c in df_d_base.columns if "lead" in c.strip().lower()),
             login_c_d,
