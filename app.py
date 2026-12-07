@@ -2837,13 +2837,7 @@ def _fetch_and_process_all_sheets_cached(base_cache_key):
 
     if remote_sheets is not None and len(remote_sheets) > 0:
         all_sheets = remote_sheets
-    elif os.path.exists(EXCEL_FILE):
-        try:
-            all_sheets = pd.read_excel(EXCEL_FILE, sheet_name=None, dtype=str)
-        except Exception:
-            return {}
-
-    if not all_sheets:
+    else:
         return {}
 
     try:
