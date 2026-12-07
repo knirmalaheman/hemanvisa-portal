@@ -34,7 +34,6 @@ LOGO_FILES = ["logo.jpg", "logo.png", "logo.jpeg", "pngTShirtPrintCricket.jpg"]
 WORKER_SESSION_MAX_HOURS = 10
 WORKER_SESSION_MAX_SECONDS = WORKER_SESSION_MAX_HOURS * 3600
 AUTO_REFRESH_SECONDS = 300  # 5 minutes
-SHEETS_CACHE_TTL = 20
 
 
 def clear_all_portal_caches():
@@ -257,17 +256,39 @@ def get_webapp_url():
 # Process-wide copy of the sheets: a browser reload (e.g. row-link click) creates a
 # NEW Streamlit session; this lets it start instantly instead of re-downloading from Google.
 _SHARED_SHEETS = {"data": None, "ts": 0.0}
-SHARED_SHEETS_TTL = SHEETS_CACHE_TTL
+SHARED_SHEETS_TTL = 120
 
 # One background worker => Google Sheet writes happen in order, never block the UI.
 _BG_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gsheet_push")
 _BG_ERRORS = []
 _BG_LOCK = threading.Lock()
+_PENDING_FUTURES = []
+SESSION_SHEETS_TTL = 90  # seconds; session copy is re-read from Google after this
+
+
+def _track_future(fut):
+    with _BG_LOCK:
+        _PENDING_FUTURES[:] = [f for f in _PENDING_FUTURES if not f.done()]
+        _PENDING_FUTURES.append(fut)
+
+
+def _wait_for_pending_pushes(timeout=45):
+    """Google ki inka push avvani writes unte, avi complete ayye varaku wait chestundi.
+    (Ledante fresh fetch pata data tho new case ni overwrite chestundi.)"""
+    deadline = time.time() + timeout
+    while True:
+        with _BG_LOCK:
+            pending = [f for f in _PENDING_FUTURES if not f.done()]
+            _PENDING_FUTURES[:] = pending
+        if not pending:
+            return True
+        if time.time() >= deadline:
+            return False
+        time.sleep(0.15)
 
 
 def _drop_sheets_cache():
     st.session_state.pop("_mem_sheets_cache", None)
-    st.session_state.pop("_mem_sheets_cache_ts", None)
     _SHARED_SHEETS["data"] = None
     _SHARED_SHEETS["ts"] = 0.0
 
@@ -281,15 +302,33 @@ def _store_shared_sheets(sheets_dict):
 
 
 def _bg_post(url, body, label):
-    try:
-        r = requests.post(url, json=body, timeout=25, allow_redirects=True)
-        r.raise_for_status()
-        j = r.json()
-        if isinstance(j, dict) and j.get("status") != "success":
-            raise RuntimeError(str(j))
-    except Exception as e:  # never touch st.* inside a thread
-        with _BG_LOCK:
-            _BG_ERRORS.append(f"{label}: {e}")
+    last_err = None
+    for attempt in range(3):  # retry: temporary Google/network failure valla data lose avvakunda
+        try:
+            r = requests.post(url, json=body, timeout=40, allow_redirects=True)
+            r.raise_for_status()
+            j = r.json()
+            if isinstance(j, dict) and j.get("status") != "success":
+                raise RuntimeError(str(j))
+            return True
+        except Exception as e:  # never touch st.* inside a thread
+            last_err = e
+            time.sleep(1.5 * (attempt + 1))
+    with _BG_LOCK:
+        _BG_ERRORS.append(f"{label}: {last_err}")
+    return False
+
+
+def _submit_push(url, body, label, wait=False):
+    fut = _BG_EXECUTOR.submit(_bg_post, url, body, label)
+    _track_future(fut)
+    if wait:
+        try:
+            ok = fut.result(timeout=150)
+        except Exception:
+            ok = False
+        return bool(ok)
+    return True
 
 
 def _flush_bg_errors():
@@ -341,9 +380,21 @@ def _fetch_sheets_from_webapp():
     url = get_webapp_url()
     if not url:
         return None
+    _wait_for_pending_pushes(timeout=45)
     try:
-        resp = requests.get(url, timeout=6, allow_redirects=True)
-        resp.raise_for_status()
+        resp = None
+        last_exc = None
+        for _try in range(2):
+            try:
+                resp = requests.get(url, timeout=20, allow_redirects=True)
+                resp.raise_for_status()
+                break
+            except Exception as _e:
+                last_exc = _e
+                resp = None
+                time.sleep(1)
+        if resp is None:
+            raise last_exc if last_exc else RuntimeError("Google Sheet fetch failed")
         text_body = resp.text.strip()
         if not text_body:
             return None
@@ -379,12 +430,11 @@ def _update_session_sheets_cache(updated_sheets_map):
                 else:
                     mem_cache[s_clean] = _normalize_sheet_df(df_v.copy())
         st.session_state["_mem_sheets_cache"] = mem_cache
-        st.session_state["_mem_sheets_cache_ts"] = time.time()
         _store_shared_sheets(mem_cache)
     st.session_state.pop("_parsed_meta_cache", None)
 
 
-def _push_sheet_to_webapp(sheet_name, df_to_push, all_sheets_dict=None):
+def _push_sheet_to_webapp(sheet_name, df_to_push, all_sheets_dict=None, wait=False):
     url = get_webapp_url()
     if not url:
         st.error("GSHEET_WEBAPP_URL కనిపించడం లేదు!")
@@ -407,12 +457,17 @@ def _push_sheet_to_webapp(sheet_name, df_to_push, all_sheets_dict=None):
         # UI ki instant update, Google ki background lo
         to_update = dict(all_sheets_dict) if all_sheets_dict else {str(sheet_name): df_clean}
         _update_session_sheets_cache(to_update)
-        _BG_EXECUTOR.submit(_bg_post, url, body, f"Save {sheet_name}")
+        ok = _submit_push(url, body, f"Save {sheet_name}", wait=wait)
+        if wait and not ok:
+            _flush_bg_errors()
+            st.error(f"❌ Google Sheet ki save avvaledu ({sheet_name}). Malli try cheyandi.")
+        return ok
     except Exception as e:
         st.error(f"Google Sheet Push Error ({sheet_name}): {e}")
+        return False
 
 
-def _push_multiple_sheets_batch(sheets_map):
+def _push_multiple_sheets_batch(sheets_map, wait=False):
     if not sheets_map:
         return
     url = get_webapp_url()
@@ -436,7 +491,7 @@ def _push_multiple_sheets_batch(sheets_map):
         }
         _update_session_sheets_cache({k: v for k, v in items})
         _clear_sheet_runtime_caches(keep_data=True)
-        _BG_EXECUTOR.submit(_bg_post, url, body, "Batch save")
+        return _submit_push(url, body, "Batch save", wait=wait)
     except Exception as e:
         st.warning(f"Background sync error ({e}) — session active.")
 
@@ -2830,14 +2885,23 @@ def _normalize_sheet_df(df):
     return reorder_dataframe_columns(df)
 
 
-@st.cache_data(ttl=SHEETS_CACHE_TTL, show_spinner=False)
+@st.cache_data(ttl=120, show_spinner=False)
 def _fetch_and_process_all_sheets_cached(base_cache_key):
     remote_sheets = _fetch_sheets_from_webapp()
     all_sheets = None
 
     if remote_sheets is not None and len(remote_sheets) > 0:
         all_sheets = remote_sheets
-    else:
+    elif get_webapp_url():
+        # Google Sheet configured: local (pata) Excel chupinchakudadu. Exception => st.cache lo store avvadu.
+        raise RuntimeError("Google Sheet nundi data raaledu")
+    elif os.path.exists(EXCEL_FILE):
+        try:
+            all_sheets = pd.read_excel(EXCEL_FILE, sheet_name=None, dtype=str)
+        except Exception:
+            return {}
+
+    if not all_sheets:
         return {}
 
     try:
@@ -2861,43 +2925,50 @@ def _fetch_and_process_all_sheets_cached(base_cache_key):
 
 
 def load_all_sheets_cached(file_mtime):
-    now_ts = time.time()
     mem_cache = st.session_state.get("_mem_sheets_cache")
-    mem_cache_ts = float(st.session_state.get("_mem_sheets_cache_ts", 0.0))
+    if isinstance(mem_cache, dict) and len(mem_cache) > 0:
+        # session copy epudu stale avvakunda: 90s taruvata Google nundi malli teeskuntundi
+        age = time.time() - float(st.session_state.get("_mem_sheets_ts", 0.0) or 0.0)
+        if age < SESSION_SHEETS_TTL:
+            return mem_cache
+        _wait_for_pending_pushes(timeout=45)
+        st.session_state.pop("_mem_sheets_cache", None)
+        _fetch_and_process_all_sheets_cached.clear()
     shared = _SHARED_SHEETS.get("data")
-    shared_ts = float(_SHARED_SHEETS.get("ts", 0.0))
-
-    if (
-        isinstance(shared, dict)
-        and shared
-        and shared_ts > mem_cache_ts
-        and (now_ts - shared_ts) < SHARED_SHEETS_TTL
-    ):
+    if shared and (time.time() - _SHARED_SHEETS.get("ts", 0.0)) < SHARED_SHEETS_TTL:
         copied = {k: v.copy() for k, v in shared.items()}
         st.session_state["_mem_sheets_cache"] = copied
-        st.session_state["_mem_sheets_cache_ts"] = shared_ts
-        return copied
-
-    if (
-        isinstance(mem_cache, dict)
-        and mem_cache
-        and (now_ts - mem_cache_ts) < SHEETS_CACHE_TTL
-    ):
-        return mem_cache
-
-    if isinstance(shared, dict) and shared and (now_ts - shared_ts) < SHARED_SHEETS_TTL:
-        copied = {k: v.copy() for k, v in shared.items()}
-        st.session_state["_mem_sheets_cache"] = copied
-        st.session_state["_mem_sheets_cache_ts"] = shared_ts
+        st.session_state["_mem_sheets_ts"] = time.time()
         return copied
     base_key = os.path.getmtime(EXCEL_FILE) if os.path.exists(EXCEL_FILE) else 0
-    processed = _fetch_and_process_all_sheets_cached(base_key)
+    try:
+        processed = _fetch_and_process_all_sheets_cached(base_key)
+    except Exception as _fe:
+        st.session_state["_last_webapp_fetch_error"] = str(_fe)
+        # fetch fail ayithe last good Google copy vadatam (local Excel kaadu)
+        last_good = _SHARED_SHEETS.get("data")
+        if last_good:
+            copied = {k: v.copy() for k, v in last_good.items()}
+            st.session_state["_mem_sheets_cache"] = copied
+            st.session_state["_mem_sheets_ts"] = time.time() - SESSION_SHEETS_TTL + 15
+            return copied
+        st.warning("⚠️ Google Sheet nundi data teeskovadam kudaraledu. 🔄 Refresh nokki malli try cheyandi.")
+        return {}
     if isinstance(processed, dict) and len(processed) > 0:
         st.session_state["_mem_sheets_cache"] = processed
-        st.session_state["_mem_sheets_cache_ts"] = time.time()
+        st.session_state["_mem_sheets_ts"] = time.time()
         _store_shared_sheets(processed)
         return processed
     return processed
+
+
+def force_reload_from_google():
+    """Pending writes complete ayyaka, Google Sheet nundi latest data ni teeskuntundi."""
+    _wait_for_pending_pushes(timeout=45)
+    _drop_sheets_cache()
+    st.session_state.pop("_mem_sheets_ts", None)
+    _fetch_and_process_all_sheets_cached.clear()
+    return load_all_sheets_cached(_get_file_mtime())
 
 
 def ensure_all_cases_have_unique_ids(force=False):
@@ -3030,8 +3101,7 @@ def resolve_and_sync_case_id_by_username(case_username_val, new_generated_id, cu
         for k, v in updated_sheets.items():
             merged_all[str(k)] = v
         _update_session_sheets_cache(updated_sheets)
-        first_s = list(updated_sheets.keys())[0]
-        _push_sheet_to_webapp(first_s, updated_sheets[first_s], merged_all)
+        _push_multiple_sheets_batch(updated_sheets)
 
     return final_cid
 
@@ -3139,18 +3209,14 @@ def get_admin_gsheet_export_bytes(file_mtime):
     return excel_buffer.getvalue()
 
 
-@st.cache_data(ttl=SHEETS_CACHE_TTL, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def get_worker_export_bytes(file_mtime, current_user, current_sheet):
     all_sheets = load_all_sheets_cached(file_mtime)
     worker_buffer = io.BytesIO()
     with pd.ExcelWriter(worker_buffer, engine="openpyxl") as writer:
         has_user_data = False
         for s, df_s in all_sheets.items():
-            if (
-                str(s).strip() not in SYSTEM_SHEETS
-                and df_s is not None
-                and not df_s.empty
-            ):
+            if df_s is not None and not df_s.empty:
                 login_cs = find_login_user_column(df_s)
                 u_rows_s = df_s[
                     df_s[login_cs].astype(str).str.strip().str.lower()
@@ -3160,11 +3226,7 @@ def get_worker_export_bytes(file_mtime, current_user, current_sheet):
                     has_user_data = True
                     u_rows_s = reorder_dataframe_columns(u_rows_s)
                     u_rows_s.to_excel(writer, sheet_name=str(s)[:31], index=False)
-        if (
-            not has_user_data
-            and current_sheet in all_sheets
-            and str(current_sheet).strip() not in SYSTEM_SHEETS
-        ):
+        if not has_user_data and current_sheet in all_sheets:
             df_cur = all_sheets[current_sheet]
             login_cs = find_login_user_column(df_cur)
             u_rows_cur = df_cur[
@@ -3190,7 +3252,7 @@ def load_data(sheet_name=0):
     return None
 
 
-def save_data(df_to_save, sheet_name=0):
+def save_data(df_to_save, sheet_name=0, wait=False):
     if "Category" in df_to_save.columns:
         df_to_save = df_to_save.rename(columns={"Category": ""})
 
@@ -3210,10 +3272,11 @@ def save_data(df_to_save, sheet_name=0):
     sheets_data[target_sheet_key] = df_to_save
 
     _update_session_sheets_cache({target_sheet_key: df_to_save})
-    _push_sheet_to_webapp(target_sheet_key, df_to_save, sheets_data)
+    push_ok = _push_sheet_to_webapp(target_sheet_key, df_to_save, all_sheets_dict=None, wait=wait)
     st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
     st.session_state.pop("_parsed_meta_cache", None)
     st.session_state["_last_id_sync_mtime"] = _get_file_mtime()
+    return push_ok
 
 
 @st.cache_data(show_spinner=False)
@@ -3223,8 +3286,6 @@ def get_base64_image(image_path):
 
 
 def find_login_user_column(df):
-    if df is None or len(df.columns) == 0:
-        return None
     for col in df.columns:
         if col.strip().lower() in ["username", "case worker", "cases_worker", "user"]:
             if col.strip() != "USERNAME":
@@ -3307,7 +3368,7 @@ def search_username_ds160_password_worker(df, query_text):
     return mask
 
 
-def search_across_all_sheets_by_fields(query_text, lead_filter="All", current_user=None):
+def search_across_all_sheets_by_fields(query_text, lead_filter="All"):
     if not query_text:
         return pd.DataFrame()
     all_sheets = load_all_sheets_cached(_get_file_mtime())
@@ -3318,12 +3379,6 @@ def search_across_all_sheets_by_fields(query_text, lead_filter="All", current_us
         if df_s is None or df_s.empty:
             continue
         df_curr = reorder_dataframe_columns(df_s.copy())
-        if current_user:
-            login_col = find_login_user_column(df_curr)
-            df_curr = df_curr[
-                df_curr[login_col].astype(str).str.strip().str.lower()
-                == str(current_user).strip().lower()
-            ]
         if lead_filter and lead_filter != "All":
             login_c_s = find_login_user_column(df_curr)
             lead_col_s = next(
@@ -8152,7 +8207,7 @@ def permissions_dialog():
                     use_container_width=True,
                 ):
                     try:
-                        all_sheets_data = load_all_sheets_cached(_get_file_mtime())
+                        all_sheets_data = force_reload_from_google()
                         for s, df_s in all_sheets_data.items():
                             if str(s).strip() in SYSTEM_SHEETS:
                                 continue
@@ -8492,6 +8547,14 @@ def add_case_dialog(worker_name):
             "🚀 Submit New Case", type="primary", use_container_width=True
         ):
             try:
+                # Latest Google data tho append cheyali (stale copy tho sheet overwrite avvakunda)
+                with st.spinner("Google Sheet tho sync avtundi..."):
+                    force_reload_from_google()
+                    _fresh_df = load_data(sheet_name=selected_target_sheet)
+                if _fresh_df is None:
+                    st.error("❌ Google Sheet nundi latest data raaledu, anduke case save cheyaledu (data safe ga undi). Malli Submit cheyandi.")
+                    st.stop()
+                target_df = _fresh_df
                 final_new_case_id = generate_next_case_id()
                 new_row = {col: "" for col in target_df.columns}
                 new_row["Case_ID"] = final_new_case_id
@@ -8540,9 +8603,13 @@ def add_case_dialog(worker_name):
                 updated_target_df = pd.concat(
                     [target_df, pd.DataFrame([new_row])], ignore_index=True
                 )
-                save_data(updated_target_df, sheet_name=selected_target_sheet)
-                st.session_state["open_dialog"] = None
-                st.rerun()
+                with st.spinner("Google Sheet lo save avtundi..."):
+                    saved_ok = save_data(updated_target_df, sheet_name=selected_target_sheet, wait=True)
+                if not saved_ok:
+                    st.error("❌ New case Google Sheet lo save avvaledu. Malli Submit cheyandi.")
+                else:
+                    st.session_state["open_dialog"] = None
+                    st.rerun()
             except Exception as e:
                 st.error(f"❌ Error: {e}")
 
@@ -8558,14 +8625,7 @@ def search_data_dialog(current_user=None, allow_edit=True):
         .strip()
     )
     if search_query != "":
-        found_data = search_across_all_sheets_by_fields(
-            search_query,
-            current_user=(
-                current_user
-                if str(st.session_state.get("role", "")).strip().lower() != "admin"
-                else None
-            ),
-        )
+        found_data = search_across_all_sheets_by_fields(search_query)
         if found_data.empty:
             st.warning(f"No matching records found across all sheets for '{search_query}'.")
         else:
@@ -10167,6 +10227,7 @@ elif st.session_state["role"] == "admin":
         if st.button("🔄 Refresh", key="admin_refresh"):
             st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
             st.session_state["_msg_sync_ver"] = st.session_state.get("_msg_sync_ver", 0) + 1
+            _wait_for_pending_pushes(timeout=45)
             _drop_sheets_cache()
             st.session_state.pop("_mem_messages_cache", None)
             st.session_state.pop("_parsed_meta_cache", None)
@@ -10247,10 +10308,8 @@ elif st.session_state["role"] == "admin":
         if dash_s_name not in sheets:
             dash_s_name = default_act_s
         df_d_base = all_sheets_map.get(dash_s_name, pd.DataFrame()).copy()
-        if df_d_base is None or not isinstance(df_d_base, pd.DataFrame) or df_d_base.empty or len(df_d_base.columns) == 0:
-            df_d_base = pd.DataFrame(columns=["Case_ID", "Username", "USERNAME", "Password", "Lead"], dtype=str)
         df_d_base = reorder_dataframe_columns(df_d_base)
-        login_c_d = find_login_user_column(df_d_base) or "Lead"
+        login_c_d = find_login_user_column(df_d_base)
         lead_col_d = next(
             (c for c in df_d_base.columns if "lead" in c.strip().lower()),
             login_c_d,
@@ -10931,9 +10990,7 @@ else:
     current_user = st.session_state["username"]
     all_sheets_map_w = load_all_sheets_cached(_get_file_mtime())
     sheets = (
-        [s for s in all_sheets_map_w if str(s).strip() not in SYSTEM_SHEETS]
-        if all_sheets_map_w
-        else ["Sheet1"]
+        list(all_sheets_map_w.keys()) if all_sheets_map_w else ["Sheet1"]
     )
     default_act_s_w = get_default_active_sheet(sheets)
     current_sheet = st.session_state.get("active_sheet", default_act_s_w)
@@ -11225,8 +11282,7 @@ else:
 
     if worker_all_sheets_search_q != "":
         all_sheets_found = search_across_all_sheets_by_fields(
-            worker_all_sheets_search_q,
-            current_user=current_user,
+            worker_all_sheets_search_q
         )
         st.markdown(
             f"<div class='section-banner'>🔎 Search Results Across All Sheets ({len(all_sheets_found)} found) — Sheet Name First</div>",
