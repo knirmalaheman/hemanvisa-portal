@@ -236,6 +236,23 @@ def build_booking_search_message(row_data):
     notice = _get_case_field_norm(row_data, ["Prior Notice", "Prior_Notice"])
     visa = _get_case_field_norm(row_data, ["Visa Type", "Visa_Type", "VisaType", "Visa"])
     remarks = _get_case_field_norm(row_data, ["Remarks", "Remark", "Issue Remark", "Issue_Remark"])
+    ds_id = _get_case_field_norm(
+        row_data, ["D160 Numbers", "DS160 Numbers", "DS160 Number", "DS 160 ID", "DS160 ID",
+                   "DS-160 ID", "DS160_ID", "DS160", "DS 160"]
+    )
+    if not ds_id:
+        for c in row_data.index:
+            if "ds160" in _norm_key(c) and "status" not in _norm_key(c):
+                v = _clean_cell_text(row_data.get(c, ""))
+                if v:
+                    ds_id = v
+                    break
+    ds_status = ""
+    for c in row_data.index:
+        if _match_dropdown_col_type(c) == "ds160_status":
+            ds_status = _clean_cell_text(row_data.get(c, ""))
+            if ds_status:
+                break
     return (
         f"Username: {u_name}\n"
         f"Password: {p_word}\n" + "\n".join(sq_lines) + "\n"
@@ -243,7 +260,9 @@ def build_booking_search_message(row_data):
         f"Preferred Dates: {dates}\n"
         f"Prior Notice: {notice}\n"
         f"Visa Type: {visa}\n"
-        f"Remarks: {remarks}"
+        f"Remarks: {remarks}\n"
+        f"D160 NUMBERS: {ds_id}\n"
+        f"DS160 Status: {ds_status}"
     )
 
 
@@ -5420,32 +5439,12 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 if col not in [p_col, "Appointment_PDF"]:
                     st.text(f"{col}: {row_data[col]}")
         if True:
-            st.markdown("### 🔐 CGI Profile Credentials")
-            _cgi_txt = build_cgi_search_message(row_data)
-            st.text_area(
-                "CGI Credentials",
-                value=_cgi_txt,
-                height=170,
-                label_visibility="collapsed",
-                key=f"cgi_search_msg_{sheet_name}_{row_idx}",
-            )
-            render_copy_message_button(_cgi_txt, btn_key=f"copy_cgi_search_{sheet_name}_{row_idx}")
-            st.markdown("### 🛂 DS160 Credentials")
-            _ds_txt = build_ds160_search_message(row_data)
-            st.text_area(
-                "DS160 Credentials",
-                value=_ds_txt,
-                height=150,
-                label_visibility="collapsed",
-                key=f"ds160_search_msg_{sheet_name}_{row_idx}",
-            )
-            render_copy_message_button(_ds_txt, btn_key=f"copy_ds160_search_{sheet_name}_{row_idx}")
             st.markdown("### 📅 Booking / Reschedule Details")
             _bk_txt = build_booking_search_message(row_data)
             st.text_area(
                 "Booking Details",
                 value=_bk_txt,
-                height=260,
+                height=300,
                 label_visibility="collapsed",
                 key=f"booking_search_msg_{sheet_name}_{row_idx}",
             )
