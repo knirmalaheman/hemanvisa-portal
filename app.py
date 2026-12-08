@@ -173,6 +173,78 @@ def build_cgi_formatted_message(row_data):
     )
 
 
+# ---- Search-result formats (CGI + DS160) -------------------------------
+CGI_FIXED_PASSWORD_LINE = "Visa@2026"   # first line "Password: Visa@2026"
+DS160_FIXED_SQA = "MOTHER"              # "SQA: MOTHER"
+
+
+def _norm_key(k):
+    return re.sub(r"[^a-z0-9]", "", str(k).strip().lower())
+
+
+def _get_case_field_norm(row_data, candidate_names):
+    """Column peru lo spaces/underscore/case difference unna match chestundi."""
+    if row_data is None:
+        return ""
+    norm_map = {}
+    for k in row_data.index:
+        norm_map.setdefault(_norm_key(k), k)
+    for name in candidate_names:
+        mk = norm_map.get(_norm_key(name))
+        if mk is not None:
+            val = _clean_cell_text(row_data.get(mk, ""))
+            if val:
+                return val
+    return ""
+
+
+def build_cgi_search_message(row_data):
+    u_name = _get_case_field_ci(row_data, ["USERNAME", "Username", "Case Username", "user"])
+    p_word = _get_case_field_ci(
+        row_data,
+        ["Password.1", "PASSWORD.1", "password.1", "Password1", "PASSWORD1",
+         "Case Password", "PASSWORD", "Password", "pass"],
+    )
+    sqa1 = _get_case_field_ci(row_data, ["SQA1", "SQA", "Security Answer 1", "SQA 1"])
+    sqa2 = _get_case_field_ci(row_data, ["SQA2", "Security Answer 2", "SQA 2"])
+    sqa3 = _get_case_field_ci(row_data, ["SQA3", "Security Answer 3", "SQA 3"])
+    return (
+        f"Password: {CGI_FIXED_PASSWORD_LINE}\n"
+        f"Username: {u_name}\n"
+        f"Password: {p_word}\n"
+        f"SQA1: car - {sqa1}\n"
+        f"SQA2: Food - {sqa2}\n"
+        f"SQA3: Hero - {sqa3}"
+    )
+
+
+def build_ds160_search_message(row_data):
+    applicant = _get_case_field_norm(
+        row_data, ["Applicant Name", "Applicant_Name", "Applicant", "Case Name", "Name"]
+    )
+    ds_id = _get_case_field_norm(
+        row_data, ["DS 160 ID", "DS160 ID", "DS-160 ID", "DS160_ID", "DS160 Number", "DS160", "DS 160"]
+    )
+    if not ds_id:
+        try:
+            for c in find_ds160_columns(pd.DataFrame(columns=list(row_data.index))):
+                v = _clean_cell_text(row_data.get(c, ""))
+                if v:
+                    ds_id = v
+                    break
+        except Exception:
+            pass
+    surname = _get_case_field_norm(row_data, ["Surname", "Sur Name", "Last Name"])
+    dob = _get_case_field_norm(row_data, ["DOB", "Date of Birth", "D.O.B", "Birth Date"])
+    return (
+        f"Applicant Name: {applicant}\n"
+        f"DS 160 ID: {ds_id}\n"
+        f"Surname: {surname}\n"
+        f"DOB: {dob}\n"
+        f"SQA: {DS160_FIXED_SQA}"
+    )
+
+
 def render_copy_message_button(msg_text, btn_key="copy_cgi_msg_btn"):
     safe_json_text = json.dumps(msg_text)
     components.html(
@@ -2721,6 +2793,7 @@ def close_case_popup_state():
     st.session_state["is_reschedule_mode"] = False
     st.session_state["selected_row_idx"] = None
     st.session_state["open_dialog"] = None
+    st.session_state["popup_from_search"] = False
     if "edit_row" in st.query_params:
         try:
             del st.query_params["edit_row"]
@@ -3808,6 +3881,9 @@ if st.session_state["logged_in"] and "edit_row" in qp:
         if "active_sheet" in qp and qp["active_sheet"] in get_sheet_names():
             st.session_state["active_sheet"] = qp["active_sheet"]
         st.session_state["selected_row_idx"] = r_val
+        st.session_state["popup_from_search"] = str(qp.get("from_search", "")) == "1"
+        if "from_search" in st.query_params:
+            del st.query_params["from_search"]
         st.session_state["open_dialog"] = "edit_case_popup"
         st.session_state["is_editing_popup"] = False
         st.session_state["is_delete_request_mode"] = False
@@ -4318,36 +4394,42 @@ st.markdown("""
         font-weight: 700 !important;
         box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25) !important;
     }
+    div[data-testid="stElementContainer"]:has(.kpi-click-btn) { display: none !important; }
     div[data-testid="stElementContainer"]:has(.kpi-click-btn) + div[data-testid="stElementContainer"] button {
         background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 42%) !important;
-        border: 1px solid #d1d5db !important;
+        border: 1px solid #cbd5e1 !important;
         border-top: 4px solid #059669 !important;
-        border-radius: 12px !important;
-        min-height: 96px !important;
+        border-radius: 11px !important;
+        height: 90px !important;
+        min-height: 90px !important;
+        padding: 14px 12px !important;
+        margin: 0 0 6px 0 !important;
         color: #0f172a !important;
-        font-size: 30px !important;
-        font-weight: 800 !important;
-        line-height: 1.25 !important;
-        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.06) !important;
         cursor: pointer !important;
     }
     div[data-testid="stElementContainer"]:has(.kpi-click-btn) + div[data-testid="stElementContainer"] button:hover {
-        box-shadow: 0 10px 22px rgba(5, 150, 105, 0.22) !important;
-        transform: translateY(-2px);
+        transform: translateY(-2px) !important;
+        box-shadow: 0 10px 20px rgba(15, 23, 42, 0.1) !important;
+        border-color: #94a3b8 !important;
     }
     div[data-testid="stElementContainer"]:has(.kpi-click-btn) + div[data-testid="stElementContainer"] button p {
         white-space: pre-line !important;
         text-align: center !important;
-        font-size: 30px !important;
+        font-family: 'JetBrains Mono', monospace !important;
+        font-size: 24px !important;
         font-weight: 800 !important;
+        line-height: 1.1 !important;
         color: #0f172a !important;
         margin: 0 !important;
     }
     div[data-testid="stElementContainer"]:has(.kpi-click-btn) + div[data-testid="stElementContainer"] button p::first-line {
-        font-size: 11px;
-        font-weight: 800;
-        letter-spacing: 0.8px;
-        color: #334155;
+        font-family: 'Source Sans 3', 'Inter', sans-serif !important;
+        font-size: 10.5px !important;
+        font-weight: 700 !important;
+        letter-spacing: 0.7px !important;
+        text-transform: uppercase !important;
+        color: #475569 !important;
     }
     div[data-testid="stElementContainer"]:has(.admin-btn-1) + div[data-testid="stElementContainer"] button {
         background: #059669 !important;
@@ -4841,6 +4923,11 @@ st.markdown("""
             height: 82px !important;
             padding: 10px 8px !important;
         }
+        div[data-testid="stElementContainer"]:has(.kpi-click-btn) + div[data-testid="stElementContainer"] button {
+            height: 82px !important;
+            min-height: 82px !important;
+            padding: 10px 8px !important;
+        }
         .kpi-value {
             font-size: 20px !important;
         }
@@ -4982,6 +5069,7 @@ def render_clickable_table(
     page_size=100,
     allow_edit=True,
     restrict_edit_to_user=None,
+    from_search=False,
 ):
     if df.empty:
         st.info("No cases found.")
@@ -5151,7 +5239,7 @@ def render_clickable_table(
         target_row_id = orig_indices[i]
         target_sheet_name = row_sheets[i] if row_sheets[i] else curr_sheet
         q_sheet_row = urllib.parse.quote(str(target_sheet_name))
-        row_link = f"?logged_in={q_logged}&username={q_user}&role={q_role}&active_sheet={q_sheet_row}&edit_row={target_row_id}"
+        row_link = f"?logged_in={q_logged}&username={q_user}&role={q_role}&active_sheet={q_sheet_row}&edit_row={target_row_id}{'&from_search=1' if from_search else ''}"
 
         row_can_edit = allow_edit
         is_other_worker_case = False
@@ -5292,10 +5380,33 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
         and not st.session_state["is_delete_request_mode"]
         and not st.session_state["is_reschedule_mode"]
     ):
-        st.markdown("### 📄 Case Information")
-        for col in df_full.columns:
-            if col not in [p_col, "Appointment_PDF"]:
-                st.text(f"{col}: {row_data[col]}")
+        _from_search = bool(st.session_state.get("popup_from_search", False))
+        if _from_search:
+            st.markdown("### 🔐 CGI Profile Credentials")
+            _cgi_txt = build_cgi_search_message(row_data)
+            st.text_area(
+                "CGI Credentials",
+                value=_cgi_txt,
+                height=170,
+                label_visibility="collapsed",
+                key=f"cgi_search_msg_{sheet_name}_{row_idx}",
+            )
+            render_copy_message_button(_cgi_txt, btn_key=f"copy_cgi_search_{sheet_name}_{row_idx}")
+            st.markdown("### 🛂 DS160 Credentials")
+            _ds_txt = build_ds160_search_message(row_data)
+            st.text_area(
+                "DS160 Credentials",
+                value=_ds_txt,
+                height=150,
+                label_visibility="collapsed",
+                key=f"ds160_search_msg_{sheet_name}_{row_idx}",
+            )
+            render_copy_message_button(_ds_txt, btn_key=f"copy_ds160_search_{sheet_name}_{row_idx}")
+        else:
+            st.markdown("### 📄 Case Information")
+            for col in df_full.columns:
+                if col not in [p_col, "Appointment_PDF"]:
+                    st.text(f"{col}: {row_data[col]}")
 
         curr_b_status = str(row_data.get("Booking_Status", "Active")).strip()
         st.markdown(f"📌 **Status:** `{curr_b_status}`")
@@ -5316,19 +5427,20 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 f"🔄 **Reschedule Info:** Location: `{pref_loc}` | Dates: `{pref_dates}` | Prior Notice: `{prior_notice}`"
             )
 
-        st.markdown("#### ✉️ Formatted Message (Copy or edit before sending):")
-        formatted_cgi_msg = build_cgi_formatted_message(row_data)
-        st.text_area(
-            "Formatted Message",
-            value=formatted_cgi_msg,
-            height=195,
-            label_visibility="collapsed",
-            key=f"cgi_formatted_msg_{sheet_name}_{row_idx}",
-        )
-        render_copy_message_button(
-            formatted_cgi_msg,
-            btn_key=f"copy_cgi_btn_{sheet_name}_{row_idx}",
-        )
+        if not _from_search:
+            st.markdown("#### ✉️ Formatted Message (Copy or edit before sending):")
+            formatted_cgi_msg = build_cgi_formatted_message(row_data)
+            st.text_area(
+                "Formatted Message",
+                value=formatted_cgi_msg,
+                height=195,
+                label_visibility="collapsed",
+                key=f"cgi_formatted_msg_{sheet_name}_{row_idx}",
+            )
+            render_copy_message_button(
+                formatted_cgi_msg,
+                btn_key=f"copy_cgi_btn_{sheet_name}_{row_idx}",
+            )
 
         pdf_path = str(row_data.get("Appointment_PDF", "")).strip()
         if pdf_path and os.path.exists(pdf_path):
@@ -8892,6 +9004,7 @@ def search_data_dialog(current_user=None, allow_edit=True):
                 table_key="dlg_all_sheets_search",
                 allow_edit=allow_edit,
                 restrict_edit_to_user=None,
+                from_search=True,
             )
 @st.dialog("👥 My Leads Wise Active Cases", width="large")
 def worker_leads_wise_cases_dialog(worker_name=None):
@@ -10729,6 +10842,7 @@ elif st.session_state["role"] == "admin":
                     p_col_m,
                     table_key="dash_global_search",
                     allow_edit=True,
+                    from_search=True,
                 )
 
         total_cases_d = len(df_dash) if df_dash is not None else 0
@@ -11594,6 +11708,7 @@ else:
             sheet_for_link=current_sheet,
             allow_edit=can_update,
             restrict_edit_to_user=None,
+            from_search=True,
         )
 
     if (
