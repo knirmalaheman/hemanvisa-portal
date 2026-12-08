@@ -4318,6 +4318,37 @@ st.markdown("""
         font-weight: 700 !important;
         box-shadow: 0 3px 10px rgba(37, 99, 235, 0.25) !important;
     }
+    div[data-testid="stElementContainer"]:has(.kpi-click-btn) + div[data-testid="stElementContainer"] button {
+        background: linear-gradient(180deg, #ecfdf5 0%, #ffffff 42%) !important;
+        border: 1px solid #d1d5db !important;
+        border-top: 4px solid #059669 !important;
+        border-radius: 12px !important;
+        min-height: 96px !important;
+        color: #0f172a !important;
+        font-size: 30px !important;
+        font-weight: 800 !important;
+        line-height: 1.25 !important;
+        box-shadow: 0 4px 12px rgba(15, 23, 42, 0.08) !important;
+        cursor: pointer !important;
+    }
+    div[data-testid="stElementContainer"]:has(.kpi-click-btn) + div[data-testid="stElementContainer"] button:hover {
+        box-shadow: 0 10px 22px rgba(5, 150, 105, 0.22) !important;
+        transform: translateY(-2px);
+    }
+    div[data-testid="stElementContainer"]:has(.kpi-click-btn) + div[data-testid="stElementContainer"] button p {
+        white-space: pre-line !important;
+        text-align: center !important;
+        font-size: 30px !important;
+        font-weight: 800 !important;
+        color: #0f172a !important;
+        margin: 0 !important;
+    }
+    div[data-testid="stElementContainer"]:has(.kpi-click-btn) + div[data-testid="stElementContainer"] button p::first-line {
+        font-size: 11px;
+        font-weight: 800;
+        letter-spacing: 0.8px;
+        color: #334155;
+    }
     div[data-testid="stElementContainer"]:has(.admin-btn-1) + div[data-testid="stElementContainer"] button {
         background: #059669 !important;
         border: 1px solid #047857 !important;
@@ -11326,7 +11357,7 @@ else:
         st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
 
     msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
-    w_c1, w_c2, w_c3, w_c4, w_c5, w_c6, w_c7 = st.columns([1.1, 1.1, 1.15, 1.15, 1.1, 1.2, 1.2], gap="small")
+    w_c1, w_c2, w_c3, w_c4, w_c8, w_c5, w_c6, w_c7 = st.columns([1.05, 1.05, 1.1, 1.1, 1.05, 1.0, 1.1, 1.1], gap="small")
     with w_c1:
         if can_add:
             st.markdown(
@@ -11389,12 +11420,21 @@ else:
                 use_container_width=True,
                 key="worker_bar_excel_dl",
             )
+        else:
+            st.button(
+                "📥 Download Excel",
+                key="worker_bar_excel_dl_dis",
+                disabled=True,
+                use_container_width=True,
+            )
+    with w_c8:
+        if can_download:
             st.markdown(
                 '<span class="admin-btn-2" style="display:none;"></span>',
                 unsafe_allow_html=True,
             )
             st.download_button(
-                label="📦 Total File (Active/Booked/Issues/DS160)",
+                label="📦 Total File",
                 data=get_worker_total_core_export_bytes(_get_file_mtime()),
                 file_name="Total_Cases_Active_Booked_Issues_DS160.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
@@ -11403,8 +11443,8 @@ else:
             )
         else:
             st.button(
-                "📥 Download Excel",
-                key="worker_bar_excel_dl_dis",
+                "📦 Total File",
+                key="worker_bar_total_excel_dl_dis",
                 disabled=True,
                 use_container_width=True,
             )
@@ -11665,15 +11705,11 @@ else:
         _today_new_map_w = get_worker_today_new_cases(current_user)
         _today_new_cnt_w = sum(len(_d) for _d in _today_new_map_w.values())
         st.markdown(
-            f"<div class='kpi-card green'><div class='kpi-title'>Today's New Cases</div><div class='kpi-value'>{_today_new_cnt_w}</div></div>",
-            unsafe_allow_html=True,
-        )
-        st.markdown(
-            '<span class="admin-btn-1" style="display:none;"></span>',
+            '<span class="kpi-click-btn" style="display:none;"></span>',
             unsafe_allow_html=True,
         )
         if st.button(
-            f"👁️ View Today's New Cases ({_today_new_cnt_w})",
+            f"TODAY'S NEW CASES\n{_today_new_cnt_w}",
             key="w_btn_today_new_cases",
             use_container_width=True,
         ):
