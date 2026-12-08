@@ -776,9 +776,11 @@ def load_permissions():
         return meta["perms"]
     rows = _read_sheet_rows("App_Permissions")
     perms = {}
+    _seen_perm_keys = set()
     for r in rows:
-        w = r.get("Worker", "").strip()
-        if w:
+        w = _norm_worker_name(r.get("Worker", ""))
+        if w and w.lower() not in _seen_perm_keys:
+            _seen_perm_keys.add(w.lower())
             perms[w] = {
                 "can_attendance": str(r.get("can_attendance", "False")).strip().lower()
                 in ["true", "1", "yes"],
@@ -3457,6 +3459,10 @@ def find_visa_type_column(df):
     return None
 
 
+def _norm_worker_name(name):
+    return " ".join(str(name if name is not None else "").split())
+
+
 def get_inactive_workers_set():
     """Admin 'Left / Remove from dropdown' chesina workers (lowercase)."""
     return {
@@ -3474,24 +3480,31 @@ def get_all_workers_list(include_inactive=False):
     if meta["workers_list"] is not None:
         return meta["workers_list"]
     all_sheets = load_all_sheets_cached(_get_file_mtime())
-    all_workers = set()
+    _skip = {"", "admin", "not assigned", "unassigned", "nan", "none", "-"}
+    variant_counts = {}  # lower-name -> {spelling: count}
     for s_name, df_s in all_sheets.items():
         if str(s_name).strip() in SYSTEM_SHEETS:
             continue
         if df_s is not None and not df_s.empty:
             lc = find_login_user_column(df_s)
-            users = df_s[lc].astype(str).str.strip()
-            for u in users.unique():
-                if u != "" and u.lower() not in ["", "admin", "not assigned", "nan", "none"]:
-                    all_workers.add(u)
+            if lc not in df_s.columns:
+                continue
+            for u in df_s[lc].astype(str):
+                u_norm = _norm_worker_name(u)
+                if u_norm.lower() in _skip:
+                    continue
+                variant_counts.setdefault(u_norm.lower(), {})
+                variant_counts[u_norm.lower()][u_norm] = variant_counts[u_norm.lower()].get(u_norm, 0) + 1
     perms_map = load_permissions()
     for p_user in perms_map.keys():
-        u_clean = str(p_user).strip()
-        if u_clean and u_clean.lower() not in ["admin", "not assigned"]:
-            all_workers.add(u_clean)
-    for extra_w in ["Kalyan", "Anil"]:
-        if not any(w.lower() == extra_w.lower() for w in all_workers):
-            all_workers.add(extra_w)
+        u_norm = _norm_worker_name(p_user)
+        if u_norm.lower() in _skip:
+            continue
+        variant_counts.setdefault(u_norm.lower(), {}).setdefault(u_norm, 0)
+    all_workers = set()
+    for _low, variants in variant_counts.items():
+        # most used spelling ni display name ga teesukuntundi
+        all_workers.add(sorted(variants.items(), key=lambda kv: (-kv[1], kv[0]))[0][0])
     res = sorted(list(all_workers))
     meta["workers_list"] = res
     return res
@@ -6329,7 +6342,7 @@ def admin_login_status_dialog():
     st.info("💡 View real-time login and active status of all case workers:")
     all_workers = get_all_workers_list()
     login_records = load_login_tracking()
-    normalized_login_records = {k.lower(): v for k, v in login_records.items()}
+    normalized_login_records = {_norm_worker_name(k).lower(): v for k, v in login_records.items()}
 
     logged_in_list = []
     not_logged_in_list = []
@@ -7999,11 +8012,14 @@ def permissions_dialog():
             p_col = find_password_column(df_s)
             if login_c in df_s.columns and p_col in df_s.columns:
                 for _, r in df_s.iterrows():
-                    u_name = str(r[login_c]).strip()
+                    u_name = _norm_worker_name(r[login_c])
                     pwd = str(r[p_col]).strip()
-                    if u_name != "" and u_name.lower() != "admin":
-                        if u_name not in all_users_dict:
+                    if u_name != "" and u_name.lower() not in ["admin", "not assigned", "unassigned", "nan", "none", "-"]:
+                        _ex_key = next((k for k in all_users_dict if k.lower() == u_name.lower()), None)
+                        if _ex_key is None:
                             all_users_dict[u_name] = pwd
+                        elif not all_users_dict[_ex_key] and pwd:
+                            all_users_dict[_ex_key] = pwd
 
     current_perms = load_permissions()
     perms_only_workers = set()
