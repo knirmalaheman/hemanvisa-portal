@@ -175,7 +175,6 @@ def build_cgi_formatted_message(row_data):
 
 # ---- Search-result formats (CGI + DS160) -------------------------------
 CGI_FIXED_PASSWORD_LINE = "Visa@2026"   # first line "Password: Visa@2026"
-DS160_FIXED_SQA = "MOTHER"              # "SQA: MOTHER"
 
 
 def _norm_key(k):
@@ -205,16 +204,17 @@ def build_cgi_search_message(row_data):
         ["Password.1", "PASSWORD.1", "password.1", "Password1", "PASSWORD1",
          "Case Password", "PASSWORD", "Password", "pass"],
     )
-    sqa1 = _get_case_field_ci(row_data, ["SQA1", "SQA", "Security Answer 1", "SQA 1"])
-    sqa2 = _get_case_field_ci(row_data, ["SQA2", "Security Answer 2", "SQA 2"])
-    sqa3 = _get_case_field_ci(row_data, ["SQA3", "Security Answer 3", "SQA 3"])
+    defaults = ["car", "Food", "Hero"]
+    lines = []
+    for n in (1, 2, 3):
+        q = _get_case_field_ci(row_data, [f"SQ{n}", f"Security Question {n}", f"SQ {n}"]) or defaults[n - 1]
+        cands = [f"SQA{n}", f"Security Answer {n}", f"SQA {n}"] + (["SQA"] if n == 1 else [])
+        a = _get_case_field_ci(row_data, cands)
+        lines.append(f"SQA{n}: {q} - {a}")
     return (
         f"Password: {CGI_FIXED_PASSWORD_LINE}\n"
         f"Username: {u_name}\n"
-        f"Password: {p_word}\n"
-        f"SQA1: car - {sqa1}\n"
-        f"SQA2: Food - {sqa2}\n"
-        f"SQA3: Hero - {sqa3}"
+        f"Password: {p_word}\n" + "\n".join(lines)
     )
 
 
@@ -223,25 +223,29 @@ def build_ds160_search_message(row_data):
         row_data, ["Applicant Name", "Applicant_Name", "Applicant", "Case Name", "Name"]
     )
     ds_id = _get_case_field_norm(
-        row_data, ["DS 160 ID", "DS160 ID", "DS-160 ID", "DS160_ID", "DS160 Number", "DS160", "DS 160"]
+        row_data, ["D160 Numbers", "DS160 Numbers", "DS160 Number", "DS 160 ID", "DS160 ID",
+                   "DS-160 ID", "DS160_ID", "DS160", "DS 160"]
     )
     if not ds_id:
-        try:
-            for c in find_ds160_columns(pd.DataFrame(columns=list(row_data.index))):
+        for c in row_data.index:
+            if "ds160" in _norm_key(c):
                 v = _clean_cell_text(row_data.get(c, ""))
                 if v:
                     ds_id = v
                     break
-        except Exception:
-            pass
     surname = _get_case_field_norm(row_data, ["Surname", "Sur Name", "Last Name"])
-    dob = _get_case_field_norm(row_data, ["DOB", "Date of Birth", "D.O.B", "Birth Date"])
+    yob = _get_case_field_norm(row_data, ["Year of Birth", "YOB", "Birth Year"])
+    if not yob:
+        dob = _get_case_field_norm(row_data, ["DOB", "Date of Birth", "D.O.B", "Birth Date"])
+        m = re.search(r"(19|20)\d{2}", dob)
+        yob = m.group(0) if m else dob
+    sqa = _get_case_field_norm(row_data, ["DS160 SQA", "DS 160 SQA", "DS160 Security Answer"])
     return (
         f"Applicant Name: {applicant}\n"
-        f"DS 160 ID: {ds_id}\n"
+        f"DS160 NUMBERS: {ds_id}\n"
         f"Surname: {surname}\n"
-        f"DOB: {dob}\n"
-        f"SQA: {DS160_FIXED_SQA}"
+        f"Year of Birth: {yob}\n"
+        f"SQA: {sqa}"
     )
 
 
@@ -5381,7 +5385,12 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
         and not st.session_state["is_reschedule_mode"]
     ):
         _from_search = bool(st.session_state.get("popup_from_search", False))
-        if _from_search:
+        if not _from_search:
+            st.markdown("### 📄 Case Information")
+            for col in df_full.columns:
+                if col not in [p_col, "Appointment_PDF"]:
+                    st.text(f"{col}: {row_data[col]}")
+        if True:
             st.markdown("### 🔐 CGI Profile Credentials")
             _cgi_txt = build_cgi_search_message(row_data)
             st.text_area(
@@ -5402,11 +5411,6 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 key=f"ds160_search_msg_{sheet_name}_{row_idx}",
             )
             render_copy_message_button(_ds_txt, btn_key=f"copy_ds160_search_{sheet_name}_{row_idx}")
-        else:
-            st.markdown("### 📄 Case Information")
-            for col in df_full.columns:
-                if col not in [p_col, "Appointment_PDF"]:
-                    st.text(f"{col}: {row_data[col]}")
 
         curr_b_status = str(row_data.get("Booking_Status", "Active")).strip()
         st.markdown(f"📌 **Status:** `{curr_b_status}`")
@@ -5425,21 +5429,6 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
         if pref_loc or pref_dates or prior_notice:
             st.markdown(
                 f"🔄 **Reschedule Info:** Location: `{pref_loc}` | Dates: `{pref_dates}` | Prior Notice: `{prior_notice}`"
-            )
-
-        if not _from_search:
-            st.markdown("#### ✉️ Formatted Message (Copy or edit before sending):")
-            formatted_cgi_msg = build_cgi_formatted_message(row_data)
-            st.text_area(
-                "Formatted Message",
-                value=formatted_cgi_msg,
-                height=195,
-                label_visibility="collapsed",
-                key=f"cgi_formatted_msg_{sheet_name}_{row_idx}",
-            )
-            render_copy_message_button(
-                formatted_cgi_msg,
-                btn_key=f"copy_cgi_btn_{sheet_name}_{row_idx}",
             )
 
         pdf_path = str(row_data.get("Appointment_PDF", "")).strip()
