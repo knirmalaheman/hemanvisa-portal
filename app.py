@@ -3459,6 +3459,17 @@ def find_visa_type_column(df):
     return None
 
 
+def find_worker_column_strict(df):
+    """Case Worker column ni matrame return chestundi (match kaakapothe None; first-column fallback ledu)."""
+    if df is None:
+        return None
+    for col in df.columns:
+        if col.strip().lower() in ["username", "case worker", "cases_worker", "user"]:
+            if col.strip() != "USERNAME":
+                return col
+    return None
+
+
 def _norm_worker_name(name):
     return " ".join(str(name if name is not None else "").split())
 
@@ -3486,8 +3497,8 @@ def get_all_workers_list(include_inactive=False):
         if str(s_name).strip() in SYSTEM_SHEETS:
             continue
         if df_s is not None and not df_s.empty:
-            lc = find_login_user_column(df_s)
-            if lc not in df_s.columns:
+            lc = find_worker_column_strict(df_s)
+            if not lc or lc not in df_s.columns:
                 continue
             for u in df_s[lc].astype(str):
                 u_norm = _norm_worker_name(u)
@@ -3495,12 +3506,6 @@ def get_all_workers_list(include_inactive=False):
                     continue
                 variant_counts.setdefault(u_norm.lower(), {})
                 variant_counts[u_norm.lower()][u_norm] = variant_counts[u_norm.lower()].get(u_norm, 0) + 1
-    perms_map = load_permissions()
-    for p_user in perms_map.keys():
-        u_norm = _norm_worker_name(p_user)
-        if u_norm.lower() in _skip:
-            continue
-        variant_counts.setdefault(u_norm.lower(), {}).setdefault(u_norm, 0)
     all_workers = set()
     for _low, variants in variant_counts.items():
         # most used spelling ni display name ga teesukuntundi
@@ -8008,9 +8013,9 @@ def permissions_dialog():
         if str(s_name).strip() in SYSTEM_SHEETS:
             continue
         if df_s is not None and not df_s.empty:
-            login_c = find_login_user_column(df_s)
+            login_c = find_worker_column_strict(df_s)
             p_col = find_password_column(df_s)
-            if login_c in df_s.columns and p_col in df_s.columns:
+            if login_c and login_c in df_s.columns and p_col in df_s.columns:
                 for _, r in df_s.iterrows():
                     u_name = _norm_worker_name(r[login_c])
                     pwd = str(r[p_col]).strip()
@@ -8022,56 +8027,13 @@ def permissions_dialog():
                             all_users_dict[_ex_key] = pwd
 
     current_perms = load_permissions()
-    perms_only_workers = set()
-    for _pk, _pv in current_perms.items():
-        _pk_clean = str(_pk).strip()
-        if _pk_clean and _pk_clean.lower() not in ["admin", "not assigned"]:
-            if not any(_pk_clean.lower() == _u.lower() for _u in all_users_dict):
-                all_users_dict[_pk_clean] = str(_pv.get("password", "") or "")
-                perms_only_workers.add(_pk_clean.lower())
+    perms_only_workers = set()  # Google Sheet lo unna workers matrame
     # Active workers mundu, Left/Removed workers kinda
     _inactive_lc = get_inactive_workers_set()
     all_users_dict = dict(
         sorted(all_users_dict.items(), key=lambda kv: (kv[0].lower() in _inactive_lc, kv[0].lower()))
     )
     worker_names_list = list(all_users_dict.keys())
-
-    # --- ADD NEW CASE WORKER ---
-    with st.container(border=True):
-        st.markdown("#### ➕ Add New Case Worker")
-        st.caption("Kotha worker ni ikkada add cheste, Case Worker dropdowns lo kanipistaru. Ee password tho login avvachu.")
-        nw_c1, nw_c2, nw_c3 = st.columns([1.6, 1.6, 1.2], gap="small")
-        with nw_c1:
-            new_worker_name = st.text_input("Worker Name", key="perm_new_worker_name", placeholder="e.g. Ravi")
-        with nw_c2:
-            new_worker_pwd = st.text_input("Password", key="perm_new_worker_pwd", placeholder="Set password")
-        with nw_c3:
-            st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
-            if st.button("➕ Add Worker", key="perm_add_worker_btn", type="primary", use_container_width=True):
-                nm = new_worker_name.strip()
-                pw = new_worker_pwd.strip()
-                if not nm or not pw:
-                    st.warning("⚠️ Worker Name and Password renDu enter cheyandi.")
-                elif nm.lower() in ["admin", "not assigned", "all workers"]:
-                    st.warning("⚠️ Ee peru vaadaledu. Vere peru pettandi.")
-                else:
-                    existing_key = next((k for k in all_users_dict if k.lower() == nm.lower()), None)
-                    if existing_key and existing_key.lower() not in _inactive_lc:
-                        st.warning(f"⚠️ '{existing_key}' already unnaru.")
-                    else:
-                        key_use = existing_key or nm
-                        p_new = dict(current_perms.get(key_use, {}))
-                        p_new.update({
-                            "can_update": True, "can_add": True, "can_search": True,
-                            "can_download": False, "can_sync": False, "block_login": False,
-                            "is_active": True,
-                        })
-                        if key_use.lower() in perms_only_workers or not existing_key:
-                            p_new["password"] = pw
-                        current_perms[key_use] = p_new
-                        save_permissions(current_perms)
-                        st.success(f"✅ '{key_use}' add ayyaru.")
-                        st.rerun()
 
     # --- BULK / MULTIPLE PERMISSIONS SECTION ---
     if worker_names_list:
@@ -10269,18 +10231,6 @@ if not st.session_state["logged_in"]:
                                                 break
                                 if logged_in_success:
                                     break
-
-                            if not logged_in_success:
-                                for _pk, _pv in load_permissions().items():
-                                    if (
-                                        str(_pk).strip().lower() == u_low
-                                        and str(_pv.get("password", "")).strip()
-                                        and str(_pv.get("password", "")).strip() == p_in
-                                        and _pv.get("is_active", True)
-                                    ):
-                                        logged_in_success = True
-                                        actual_matched_username = str(_pk).strip()
-                                        break
 
                             if logged_in_success:
                                 st.session_state["logged_in"] = True
