@@ -800,6 +800,9 @@ def load_permissions():
                 in ["true", "1", "yes"],
                 "block_login": str(r.get("block_login", "False")).strip().lower()
                 in ["true", "1", "yes"],
+                "is_active": str(r.get("is_active", "True")).strip().lower()
+                not in ["false", "0", "no"],
+                "password": str(r.get("password", "")).strip(),
             }
     meta["perms"] = perms
     return perms
@@ -816,7 +819,7 @@ def save_permissions(perms_dict):
     cols = [
         "Worker", "can_edit", "can_delete_req", "can_reschedule", "can_add",
         "can_update", "can_search", "can_download", "can_sync", "block_login",
-        "can_update", "can_search", "can_download", "can_sync", "block_login", "can_attendance",
+        "can_attendance", "is_active", "password",
     ]
     records = []
     for w, p in (perms_dict or {}).items():
@@ -833,6 +836,8 @@ def save_permissions(perms_dict):
                 "can_sync": str(p.get("can_sync", False)),
                 "block_login": str(p.get("block_login", False)),
                 "can_attendance": str(p.get("can_attendance", False)),
+                "is_active": str(p.get("is_active", True)),
+                "password": str(p.get("password", "") or ""),
             })
     _write_sheet_records("App_Permissions", cols, records)
 
@@ -3452,7 +3457,19 @@ def find_visa_type_column(df):
     return None
 
 
-def get_all_workers_list():
+def get_inactive_workers_set():
+    """Admin 'Left / Remove from dropdown' chesina workers (lowercase)."""
+    return {
+        str(k).strip().lower()
+        for k, v in load_permissions().items()
+        if not v.get("is_active", True)
+    }
+
+
+def get_all_workers_list(include_inactive=False):
+    if not include_inactive:
+        _inactive = get_inactive_workers_set()
+        return [w for w in get_all_workers_list(include_inactive=True) if w.strip().lower() not in _inactive]
     meta = _get_runtime_meta()
     if meta["workers_list"] is not None:
         return meta["workers_list"]
@@ -5524,6 +5541,9 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 all_workers_list = ["Not Assigned"]
             elif "Not Assigned" not in all_workers_list:
                 all_workers_list.insert(0, "Not Assigned")
+            _cur_owner_keep = str(row_data.get(login_c, "")).strip()
+            if _cur_owner_keep and _cur_owner_keep not in all_workers_list:
+                all_workers_list.append(_cur_owner_keep)  # left worker: case owner silently marakunda
 
             cols_to_show = (
                 [c for c in df_full.columns if c != "Issue_Remark"]
@@ -7986,7 +8006,56 @@ def permissions_dialog():
                             all_users_dict[u_name] = pwd
 
     current_perms = load_permissions()
+    perms_only_workers = set()
+    for _pk, _pv in current_perms.items():
+        _pk_clean = str(_pk).strip()
+        if _pk_clean and _pk_clean.lower() not in ["admin", "not assigned"]:
+            if not any(_pk_clean.lower() == _u.lower() for _u in all_users_dict):
+                all_users_dict[_pk_clean] = str(_pv.get("password", "") or "")
+                perms_only_workers.add(_pk_clean.lower())
+    # Active workers mundu, Left/Removed workers kinda
+    _inactive_lc = get_inactive_workers_set()
+    all_users_dict = dict(
+        sorted(all_users_dict.items(), key=lambda kv: (kv[0].lower() in _inactive_lc, kv[0].lower()))
+    )
     worker_names_list = list(all_users_dict.keys())
+
+    # --- ADD NEW CASE WORKER ---
+    with st.container(border=True):
+        st.markdown("#### ➕ Add New Case Worker")
+        st.caption("Kotha worker ni ikkada add cheste, Case Worker dropdowns lo kanipistaru. Ee password tho login avvachu.")
+        nw_c1, nw_c2, nw_c3 = st.columns([1.6, 1.6, 1.2], gap="small")
+        with nw_c1:
+            new_worker_name = st.text_input("Worker Name", key="perm_new_worker_name", placeholder="e.g. Ravi")
+        with nw_c2:
+            new_worker_pwd = st.text_input("Password", key="perm_new_worker_pwd", placeholder="Set password")
+        with nw_c3:
+            st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
+            if st.button("➕ Add Worker", key="perm_add_worker_btn", type="primary", use_container_width=True):
+                nm = new_worker_name.strip()
+                pw = new_worker_pwd.strip()
+                if not nm or not pw:
+                    st.warning("⚠️ Worker Name and Password renDu enter cheyandi.")
+                elif nm.lower() in ["admin", "not assigned", "all workers"]:
+                    st.warning("⚠️ Ee peru vaadaledu. Vere peru pettandi.")
+                else:
+                    existing_key = next((k for k in all_users_dict if k.lower() == nm.lower()), None)
+                    if existing_key and existing_key.lower() not in _inactive_lc:
+                        st.warning(f"⚠️ '{existing_key}' already unnaru.")
+                    else:
+                        key_use = existing_key or nm
+                        p_new = dict(current_perms.get(key_use, {}))
+                        p_new.update({
+                            "can_update": True, "can_add": True, "can_search": True,
+                            "can_download": False, "can_sync": False, "block_login": False,
+                            "is_active": True,
+                        })
+                        if key_use.lower() in perms_only_workers or not existing_key:
+                            p_new["password"] = pw
+                        current_perms[key_use] = p_new
+                        save_permissions(current_perms)
+                        st.success(f"✅ '{key_use}' add ayyaru.")
+                        st.rerun()
 
     # --- BULK / MULTIPLE PERMISSIONS SECTION ---
     if worker_names_list:
@@ -8127,12 +8196,30 @@ def permissions_dialog():
             },
         )
         is_blocked = w_perm.get("block_login", False)
+        is_listed = w_perm.get("is_active", True)
 
         with st.container(border=True):
-            hdr_c1, hdr_c2 = st.columns([2.5, 1.5], gap="small")
+            hdr_c1, hdr_c2, hdr_c3 = st.columns([2.2, 1.4, 1.6], gap="small")
             with hdr_c1:
                 status_badge = "🔴 BLOCKED" if is_blocked else "🟢 ACTIVE"
-                st.markdown(f"**👤 {u_name} | Status: {status_badge}**")
+                list_badge = "📋 In Dropdown" if is_listed else "🚪 LEFT (hidden in dropdowns)"
+                st.markdown(f"**👤 {u_name} | Status: {status_badge} | {list_badge}**")
+            with hdr_c3:
+                if is_listed:
+                    if st.button("🚪 Left / Remove from Dropdown", key=f"dlg_toggle_listed_{idx}", use_container_width=True):
+                        w_perm["is_active"] = False
+                        w_perm["block_login"] = True
+                        current_perms[matched_key] = w_perm
+                        save_permissions(current_perms)
+                        record_worker_logout(u_name)
+                        st.rerun()
+                else:
+                    if st.button("✅ Add Back to Dropdown", key=f"dlg_toggle_listed_{idx}", use_container_width=True):
+                        w_perm["is_active"] = True
+                        w_perm["block_login"] = False
+                        current_perms[matched_key] = w_perm
+                        save_permissions(current_perms)
+                        st.rerun()
             with hdr_c2:
                 if is_blocked:
                     if st.button(
@@ -8242,14 +8329,19 @@ def permissions_dialog():
                                 first_key, all_sheets_data[first_key], all_sheets_data
                             )
 
-                        current_perms[matched_key] = {
+                        _merged_perm = dict(w_perm)
+                        _merged_perm.update({
                             "can_update": new_upd_val,
                             "can_add": new_add_val,
                             "can_search": new_sch_val,
                             "can_download": new_dl_val,
                             "can_sync": new_sync_val,
+                            "can_attendance": new_att_val,
                             "block_login": is_blocked,
-                        }
+                        })
+                        if u_name.lower() in perms_only_workers or _merged_perm.get("password"):
+                            _merged_perm["password"] = new_pwd_val.strip()
+                        current_perms[matched_key] = _merged_perm
                         save_permissions(current_perms)
                         st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
                         _drop_sheets_cache()
@@ -10161,6 +10253,18 @@ if not st.session_state["logged_in"]:
                                                 break
                                 if logged_in_success:
                                     break
+
+                            if not logged_in_success:
+                                for _pk, _pv in load_permissions().items():
+                                    if (
+                                        str(_pk).strip().lower() == u_low
+                                        and str(_pv.get("password", "")).strip()
+                                        and str(_pv.get("password", "")).strip() == p_in
+                                        and _pv.get("is_active", True)
+                                    ):
+                                        logged_in_success = True
+                                        actual_matched_username = str(_pk).strip()
+                                        break
 
                             if logged_in_success:
                                 st.session_state["logged_in"] = True
