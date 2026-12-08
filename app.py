@@ -3245,6 +3245,71 @@ def get_worker_export_bytes(file_mtime, current_user, current_sheet):
     return worker_buffer.getvalue()
 
 
+def _is_core_download_sheet(sheet_name, default_active=None):
+    """Case worker 'Total File' download lo ivvalsina sheets matrame:
+    Active Cases, Booked Cases, Issues Cases, DS160 2026-27."""
+    nm = str(sheet_name).strip()
+    low = nm.lower()
+    if nm in SYSTEM_SHEETS:
+        return False
+    norm = re.sub(r"[^a-z0-9]", "", low)
+    if "booked" in low or "issue" in low or "ds160" in norm or "active" in low:
+        return True
+    return default_active is not None and nm == str(default_active).strip()
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def get_worker_total_core_export_bytes(file_mtime):
+    """Anni cases (anni workers) - kani Active / Booked / Issues / DS160 2026-27 sheets matrame."""
+    all_sheets = load_all_sheets_cached(file_mtime)
+    default_active = get_default_active_sheet([s for s in all_sheets.keys() if str(s).strip() not in SYSTEM_SHEETS])
+    buf = io.BytesIO()
+    with pd.ExcelWriter(buf, engine="openpyxl") as writer:
+        has_data = False
+        for s_name, df_s in all_sheets.items():
+            if not _is_core_download_sheet(s_name, default_active):
+                continue
+            if df_s is None:
+                continue
+            df_clean = reorder_dataframe_columns(df_s.copy())
+            df_clean.to_excel(writer, sheet_name=str(s_name)[:31], index=False)
+            has_data = True
+        if not has_data:
+            pd.DataFrame().to_excel(writer, sheet_name="Sheet1", index=False)
+    return buf.getvalue()
+
+
+def get_worker_today_new_cases(worker_name):
+    """Ee roju add chesina New Cases (worker add chesinavi leda worker ki assign ayinavi) - sheet wise."""
+    today_str = get_ist_now().strftime("%Y-%m-%d")
+    w_low = str(worker_name).strip().lower()
+    result = {}
+    all_sheets = load_all_sheets_cached(_get_file_mtime())
+    for s_name, df_s in all_sheets.items():
+        if str(s_name).strip() in SYSTEM_SHEETS or df_s is None or df_s.empty:
+            continue
+        if "Action_Type" not in df_s.columns or "Updated_At" not in df_s.columns:
+            continue
+        mask = (
+            (df_s["Action_Type"].astype(str).str.strip().str.lower() == "new case")
+            & df_s["Updated_At"].astype(str).str.contains(today_str, na=False, regex=False)
+        )
+        by_me = (
+            df_s["Updated_By"].astype(str).str.strip().str.lower() == w_low
+            if "Updated_By" in df_s.columns
+            else pd.Series(False, index=df_s.index)
+        )
+        try:
+            lc = find_login_user_column(df_s)
+            to_me = df_s[lc].astype(str).str.strip().str.lower() == w_low
+        except Exception:
+            to_me = pd.Series(False, index=df_s.index)
+        matched = df_s[mask & (by_me | to_me)]
+        if not matched.empty:
+            result[str(s_name)] = matched.copy()
+    return result
+
+
 def load_data(sheet_name=0):
     all_sheets = load_all_sheets_cached(_get_file_mtime())
     if not all_sheets:
@@ -8535,6 +8600,31 @@ def worker_password_dialog(worker_name):
                     st.error(f"❌ Error: {e}")
 
 
+@st.dialog("🆕 Today's New Cases", width="large")
+def worker_today_new_cases_dialog(worker_name, can_update=True):
+    today_str = get_ist_now().strftime("%Y-%m-%d")
+    per_sheet = get_worker_today_new_cases(worker_name)
+    total_new = sum(len(d) for d in per_sheet.values())
+    if total_new == 0:
+        st.info(f"Ee roju ({today_str}) kotha cases em add avvaledu.")
+        return
+    st.success(f"🆕 Today New Cases ({today_str}): **{total_new}**")
+    for s_name, df_new in per_sheet.items():
+        df_new = reorder_dataframe_columns(df_new)
+        st.markdown(
+            f"<div class='section-banner'>📂 {s_name} ({len(df_new)})</div>",
+            unsafe_allow_html=True,
+        )
+        render_clickable_table(
+            df_new,
+            find_display_username_column(df_new),
+            find_password_column(df_new),
+            table_key=f"worker_today_new_{re.sub(r'[^a-zA-Z0-9]', '_', s_name)}",
+            sheet_for_link=s_name,
+            allow_edit=can_update,
+        )
+
+
 @st.dialog("➕ Add New Case", width="large")
 def add_case_dialog(worker_name, is_admin=False):
     all_visible_sheets = get_sheet_names()
@@ -11292,12 +11382,24 @@ else:
                 _get_file_mtime(), current_user, current_sheet
             )
             st.download_button(
-                label="📥 Download Excel",
+                label="📥 My Cases Excel",
                 data=w_dl_bytes_bar,
                 file_name=f"{current_user}_Cases.xlsx",
                 mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
                 use_container_width=True,
                 key="worker_bar_excel_dl",
+            )
+            st.markdown(
+                '<span class="admin-btn-2" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            st.download_button(
+                label="📦 Total File (Active/Booked/Issues/DS160)",
+                data=get_worker_total_core_export_bytes(_get_file_mtime()),
+                file_name="Total_Cases_Active_Booked_Issues_DS160.xlsx",
+                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                use_container_width=True,
+                key="worker_bar_total_excel_dl",
             )
         else:
             st.button(
@@ -11560,10 +11662,22 @@ else:
             unsafe_allow_html=True,
         )
     with wk2:
+        _today_new_map_w = get_worker_today_new_cases(current_user)
+        _today_new_cnt_w = sum(len(_d) for _d in _today_new_map_w.values())
         st.markdown(
-            f"<div class='kpi-card green'><div class='kpi-title'>Today's Cases</div><div class='kpi-value'>{today_w_cases}</div></div>",
+            f"<div class='kpi-card green'><div class='kpi-title'>Today's New Cases</div><div class='kpi-value'>{_today_new_cnt_w}</div></div>",
             unsafe_allow_html=True,
         )
+        st.markdown(
+            '<span class="admin-btn-1" style="display:none;"></span>',
+            unsafe_allow_html=True,
+        )
+        if st.button(
+            f"👁️ View Today's New Cases ({_today_new_cnt_w})",
+            key="w_btn_today_new_cases",
+            use_container_width=True,
+        ):
+            worker_today_new_cases_dialog(current_user, can_update=can_update)
     with wk3:
         st.markdown(
             f"<div class='kpi-card gold'><div class='kpi-title'>Booked / Rescheduled</div><div class='kpi-value'>{booked_resched_w}</div></div>",
