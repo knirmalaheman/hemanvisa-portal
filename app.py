@@ -303,15 +303,15 @@ def render_copy_message_button(msg_text, btn_key="copy_cgi_msg_btn"):
         f"""
         <div style="margin: 6px 0 10px 0;">
             <button id="{btn_key}" type="button" style="
-                background: linear-gradient(135deg, #059669 0%, #047857 100%);
-                color: #ffffff;
-                border: none;
-                border-radius: 8px;
-                padding: 8px 16px;
+                background: #ffffff;
+                color: #1e293b;
+                border: 1px solid #e2e8f0;
+                border-radius: 10px;
+                padding: 9px 18px;
                 font-size: 13px;
-                font-weight: 700;
+                font-weight: 600;
                 cursor: pointer;
-                box-shadow: 0 3px 8px rgba(4, 120, 87, 0.25);
+                box-shadow: 0 2px 6px rgba(15, 23, 42, 0.08);
             ">📋 Copy Message</button>
             <span id="{btn_key}_status" style="margin-left: 10px; font-size: 12.5px; font-weight: 700; color: #047857;"></span>
         </div>
@@ -5439,16 +5439,23 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 if col not in [p_col, "Appointment_PDF"]:
                     st.text(f"{col}: {row_data[col]}")
         if True:
-            st.markdown("### 📅 Booking / Reschedule Details")
             _bk_txt = build_booking_search_message(row_data)
-            st.text_area(
-                "Booking Details",
-                value=_bk_txt,
-                height=300,
-                label_visibility="collapsed",
-                key=f"booking_search_msg_{sheet_name}_{row_idx}",
-            )
-            render_copy_message_button(_bk_txt, btn_key=f"copy_booking_search_{sheet_name}_{row_idx}")
+            with st.container(border=True):
+                st.markdown(
+                    "<div style='background:linear-gradient(90deg,#eef2f7,#f8fafc);"
+                    "border-left:4px solid #334155;border-radius:8px;padding:9px 14px;"
+                    "font-weight:700;font-size:15px;color:#0f172a;margin-bottom:8px;'>"
+                    "📅 Booking / Reschedule Details</div>",
+                    unsafe_allow_html=True,
+                )
+                st.text_area(
+                    "Booking Details",
+                    value=_bk_txt,
+                    height=300,
+                    label_visibility="collapsed",
+                    key=f"booking_search_msg_{sheet_name}_{row_idx}",
+                )
+                render_copy_message_button(_bk_txt, btn_key=f"copy_booking_search_{sheet_name}_{row_idx}")
 
         curr_b_status = str(row_data.get("Booking_Status", "Active")).strip()
         st.markdown(f"📌 **Status:** `{curr_b_status}`")
