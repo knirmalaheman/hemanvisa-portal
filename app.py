@@ -10920,12 +10920,7 @@ elif st.session_state["role"] == "admin":
             ):
                 admin_active_worker_cases_dialog()
         with q_r4_4:
-            st.markdown(
-                '<span class="qa-tile qa-emerald" style="display:none;"></span>',
-                unsafe_allow_html=True,
-            )
-            if st.button("➕  Add New Case", key="q_btn_admin_add_case", use_container_width=True):
-                add_case_dialog("admin", is_admin=True)
+            st.empty()
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
