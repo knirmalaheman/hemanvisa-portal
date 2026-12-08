@@ -8536,7 +8536,7 @@ def worker_password_dialog(worker_name):
 
 
 @st.dialog("➕ Add New Case", width="large")
-def add_case_dialog(worker_name):
+def add_case_dialog(worker_name, is_admin=False):
     all_visible_sheets = get_sheet_names()
     sheets = [s for s in all_visible_sheets if "booked" not in str(s).strip().lower()]
     if not sheets:
@@ -8560,13 +8560,18 @@ def add_case_dialog(worker_name):
     t_pass_col = find_password_column(target_df)
     preview_next_id = generate_next_case_id()
 
-    available_usernames = sorted(
-        list(set(target_df[t_login_col].astype(str).str.strip().tolist()))
-    )
-    available_usernames = [u for u in available_usernames if u != ""]
-    available_usernames.insert(0, "Not Assigned")
-    if worker_name not in available_usernames and worker_name != "":
-        available_usernames.insert(1, worker_name)
+    if is_admin:
+        available_usernames = ["Not Assigned"] + [
+            w for w in get_all_workers_list() if w.lower() != "not assigned"
+        ]
+    else:
+        available_usernames = sorted(
+            list(set(target_df[t_login_col].astype(str).str.strip().tolist()))
+        )
+        available_usernames = [u for u in available_usernames if u != ""]
+        available_usernames.insert(0, "Not Assigned")
+        if worker_name not in available_usernames and worker_name != "":
+            available_usernames.insert(1, worker_name)
 
     # All sheets nundi unna anni Visa Types collect cheyadam
     all_sheets_data = load_all_sheets_cached(_get_file_mtime())
@@ -8698,6 +8703,11 @@ def add_case_dialog(worker_name):
                         matched_pass_rows.iloc[0][t_pass_col]
                     ).strip()
 
+                if matched_pass_rows.empty and final_assigned_user != "":
+                    for _pk, _pv in load_permissions().items():
+                        if str(_pk).strip().lower() == final_assigned_user.lower() and str(_pv.get("password", "")).strip():
+                            current_pass = str(_pv.get("password", "")).strip()
+                            break
                 new_row[t_pass_col] = (
                     current_pass if final_assigned_user != "" else "admin123"
                 )
@@ -10069,7 +10079,10 @@ dialog_map = {
     "worker_password": lambda: worker_password_dialog(
         st.session_state.get("username", "")
     ),
-    "add_case": lambda: add_case_dialog(st.session_state.get("username", "")),
+    "add_case": lambda: add_case_dialog(
+        st.session_state.get("username", ""),
+        is_admin=(st.session_state.get("role") == "admin"),
+    ),
     "search_data": lambda: search_data_dialog(
         current_user=st.session_state.get("username", ""),
         allow_edit=load_permissions()
@@ -10907,7 +10920,12 @@ elif st.session_state["role"] == "admin":
             ):
                 admin_active_worker_cases_dialog()
         with q_r4_4:
-            st.empty()
+            st.markdown(
+                '<span class="qa-tile qa-emerald" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button("➕  Add New Case", key="q_btn_admin_add_case", use_container_width=True):
+                add_case_dialog("admin", is_admin=True)
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
@@ -10956,6 +10974,14 @@ elif st.session_state["role"] == "admin":
             "<div class='section-banner'>📂 Case Records & Visa Type Management Hub</div>",
             unsafe_allow_html=True,
         )
+        _add_c1, _add_c2 = st.columns([1.4, 4.6], gap="small")
+        with _add_c1:
+            st.markdown(
+                '<span class="qa-tile qa-emerald" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button("➕  Add New Case", key="admin_rec_add_case", use_container_width=True):
+                add_case_dialog("admin", is_admin=True)
 
         st.markdown(
             "<div class='action-group-title'>👥 FILTER BY LEAD NAME:</div>",
