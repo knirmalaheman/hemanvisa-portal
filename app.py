@@ -218,6 +218,35 @@ def build_cgi_search_message(row_data):
     )
 
 
+def build_booking_search_message(row_data):
+    u_name = _get_case_field_ci(row_data, ["USERNAME", "Username", "Case Username", "user"])
+    p_word = _get_case_field_ci(
+        row_data,
+        ["Password.1", "PASSWORD.1", "password.1", "Password1", "PASSWORD1",
+         "Case Password", "PASSWORD", "Password", "pass"],
+    )
+    defaults = ["car", "Food", "Hero"]
+    sq_lines = []
+    for n in (1, 2, 3):
+        q = _get_case_field_ci(row_data, [f"SQ{n}", f"Security Question {n}", f"SQ {n}"]) or defaults[n - 1]
+        cands = [f"SQA{n}", f"Security Answer {n}", f"SQA {n}"] + (["SQA"] if n == 1 else [])
+        sq_lines.append(f"SQA{n}: {q} - {_get_case_field_ci(row_data, cands)}")
+    loc = _get_case_field_norm(row_data, ["Preferred Location", "Preferred_Location"])
+    dates = _get_case_field_norm(row_data, ["Preferred Dates", "Preferred_Dates"])
+    notice = _get_case_field_norm(row_data, ["Prior Notice", "Prior_Notice"])
+    visa = _get_case_field_norm(row_data, ["Visa Type", "Visa_Type", "VisaType", "Visa"])
+    remarks = _get_case_field_norm(row_data, ["Remarks", "Remark", "Issue Remark", "Issue_Remark"])
+    return (
+        f"Username: {u_name}\n"
+        f"Password: {p_word}\n" + "\n".join(sq_lines) + "\n"
+        f"Preferred Location: {loc}\n"
+        f"Preferred Dates: {dates}\n"
+        f"Prior Notice: {notice}\n"
+        f"Visa Type: {visa}\n"
+        f"Remarks: {remarks}"
+    )
+
+
 def build_ds160_search_message(row_data):
     applicant = _get_case_field_norm(
         row_data, ["Applicant Name", "Applicant_Name", "Applicant", "Case Name", "Name"]
@@ -5411,6 +5440,16 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 key=f"ds160_search_msg_{sheet_name}_{row_idx}",
             )
             render_copy_message_button(_ds_txt, btn_key=f"copy_ds160_search_{sheet_name}_{row_idx}")
+            st.markdown("### 📅 Booking / Reschedule Details")
+            _bk_txt = build_booking_search_message(row_data)
+            st.text_area(
+                "Booking Details",
+                value=_bk_txt,
+                height=260,
+                label_visibility="collapsed",
+                key=f"booking_search_msg_{sheet_name}_{row_idx}",
+            )
+            render_copy_message_button(_bk_txt, btn_key=f"copy_booking_search_{sheet_name}_{row_idx}")
 
         curr_b_status = str(row_data.get("Booking_Status", "Active")).strip()
         st.markdown(f"📌 **Status:** `{curr_b_status}`")
