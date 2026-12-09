@@ -1623,6 +1623,39 @@ def load_attendance():
                 "_duration_sec": net_work_sec,
                 "_lunch_sec": lunch_sec,
             })
+    # --- SELF-HEAL: App_Logins lo "Logged In" ani unna worker ki, ee roju attendance row lekapote
+    # (stale cache / parallel login valla row overwrite ayite) last_login nundi row create chestundi.
+    try:
+        _today_s = get_ist_now().strftime("%Y-%m-%d")
+        _have_today = {
+            str(c.get("Worker", "")).strip().lower()
+            for c in cleaned
+            if c.get("Date") == _today_s
+        }
+        for _wk, _info in (load_login_tracking() or {}).items():
+            _wk_c = str(_wk).strip()
+            if not _wk_c or _wk_c.lower() in _have_today:
+                continue
+            if str(_info.get("status", "")).strip() != "Logged In":
+                continue
+            _ll = str(_info.get("last_login", "-")).strip()
+            if not _ll or _ll == "-" or _normalize_date_ist(_ll) != _today_s:
+                continue
+            _l_t = _normalize_time_ist(_ll)
+            if _l_t == "-":
+                continue
+            _sec = _compute_duration_seconds(_today_s, _l_t, "-", is_active=True)
+            cleaned.append({
+                "Worker": _wk_c, "Date": _today_s, "Login_Time": _l_t,
+                "Lunch_Out": "-", "Lunch_In": "-", "Lunch_Duration": "-",
+                "Logout_Time": "-", "Expected_Login": "-", "Expected_Logout": "-",
+                "Duration": _format_seconds_hhmm(_sec), "Status": "Active",
+                "Login_Remark": "-", "Lunch_Remark": "-", "Logout_Remark": "-",
+                "Variance_Status": "On Time",
+                "_duration_sec": _sec, "_lunch_sec": 0,
+            })
+    except Exception:
+        pass
     meta["attendance"] = cleaned
     return cleaned
 
@@ -1702,6 +1735,48 @@ def _build_attendance_df(att_list):
     return _build_records_df(ATTENDANCE_COLS, records)
 
 
+_LOGIN_ATT_LOCK = threading.RLock()
+
+
+def _refresh_login_attendance_fresh():
+    """Login/logout/lunch save cheyyadaniki mundu Google Sheet nundi LATEST App_Logins + App_Attendance
+    teesukuntundi. (Lekapote stale cache tho motham sheet overwrite ayyi vere workers rows pothayi.)"""
+    try:
+        if not get_webapp_url():
+            return
+        _wait_for_pending_pushes(timeout=45)
+        remote = _fetch_sheets_from_webapp()
+        if not remote:
+            return
+        upd = {}
+        for nm in ("App_Logins", "App_Attendance"):
+            df_r = remote.get(nm)
+            if df_r is not None:
+                d = df_r.copy()
+                d.columns = d.columns.str.strip()
+                upd[nm] = d.fillna("").astype(str)
+        if not upd:
+            return
+        if not isinstance(st.session_state.get("_mem_sheets_cache"), dict):
+            load_all_sheets_cached(_get_file_mtime())
+        _update_session_sheets_cache(upd)
+        st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
+        st.session_state.pop("_parsed_meta_cache", None)
+    except Exception:
+        pass
+
+
+def _serialized_login_att(fn):
+    import functools
+
+    @functools.wraps(fn)
+    def _wrapper(*a, **kw):
+        with _LOGIN_ATT_LOCK:
+            _refresh_login_attendance_fresh()
+            return fn(*a, **kw)
+    return _wrapper
+
+
 def get_today_worker_attendance_state(worker_name):
     if not worker_name:
         return "not_logged_in", None
@@ -1726,6 +1801,7 @@ def get_today_worker_attendance_state(worker_name):
     return "not_logged_in", None
 
 
+@_serialized_login_att
 def record_worker_login(worker_name, login_remark="", manual_click=False):
     if not worker_name:
         return
@@ -1789,6 +1865,7 @@ def record_worker_login(worker_name, login_remark="", manual_click=False):
     _clear_sheet_runtime_caches(keep_data=True)
 
 
+@_serialized_login_att
 def record_worker_lunch_break(worker_name, action="start", lunch_remark=""):
     if not worker_name:
         return
@@ -1838,6 +1915,7 @@ def record_worker_lunch_break(worker_name, action="start", lunch_remark=""):
             st.session_state.get("_gsheet_sync_version", 0) + 1
         )
         _clear_sheet_runtime_caches(keep_data=True)
+@_serialized_login_att
 def record_worker_today_leave(worker_name, leave_reason="", leave_type="Full Day Leave", perm_hours=""):
     if not worker_name:
         return
@@ -1949,6 +2027,7 @@ def record_worker_today_leave(worker_name, leave_reason="", leave_type="Full Day
     _clear_sheet_runtime_caches(keep_data=True)
     return status_label
 
+@_serialized_login_att
 def record_worker_logout(worker_name, logout_remark=""):
     if not worker_name:
         return
