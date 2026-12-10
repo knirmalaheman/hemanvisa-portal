@@ -33,6 +33,7 @@ WORKER_FILES_DIR = "worker_admin_files"
 LOGO_FILES = ["logo.jpg", "logo.png", "logo.jpeg", "pngTShirtPrintCricket.jpg"]
 WORKER_SESSION_MAX_HOURS = 10
 WORKER_SESSION_MAX_SECONDS = WORKER_SESSION_MAX_HOURS * 3600
+WORKER_AUTO_LOGOUT_HOUR = 19  # Case workers auto logout at 7:00 PM IST
 AUTO_REFRESH_SECONDS = 300  # 5 minutes
 
 
@@ -2150,7 +2151,13 @@ def is_worker_session_expired(worker_name, login_dt=None):
     if dt_in.date() != now_ist.date():
         return True
     elapsed_sec = (now_ist - dt_in).total_seconds()
-    return elapsed_sec >= WORKER_SESSION_MAX_SECONDS
+    if elapsed_sec >= WORKER_SESSION_MAX_SECONDS:
+        return True
+    # 7:00 PM auto logout (7PM kanna mundu login ayina vallaki matrame; 7PM tarvata login ayite 10h / next day varaku)
+    cutoff_dt = now_ist.replace(hour=WORKER_AUTO_LOGOUT_HOUR, minute=0, second=0, microsecond=0)
+    if dt_in < cutoff_dt and now_ist >= cutoff_dt:
+        return True
+    return False
 def _is_worker_currently_logged_in(worker_name, login_records=None):
     w_clean = str(worker_name or "").strip()
     if not w_clean:
@@ -2227,7 +2234,8 @@ def build_attendance_summary_tables(attendance_data):
                 "Current_Status": st,
             }
         wo = worker_overall_map[w]
-        if d and d != "Unknown":
+        _is_leave_row = (l_t == "-") and any(k in st.lower() for k in ("leave", "permission"))
+        if d and d != "Unknown" and not _is_leave_row:
             wo["Active_Days"].add(d)
         wo["Total_Sessions"] += 1
         if l_t != "-":
@@ -3961,10 +3969,10 @@ if not st.session_state["logged_in"] and qp.get("logged_in") == "true":
         qp.clear()
         st.session_state["force_logged_out_msg"] = True
     elif qp_role == "worker" and is_worker_session_expired(qp_user):
-        record_worker_logout(qp_user)
+        record_worker_logout(qp_user, logout_remark="Auto Logout (7:00 PM / session expired)")
         qp.clear()
         st.session_state["session_expired_msg"] = (
-            "⏰ Mee 10-hour login session mugisindi (or marusari roju start ayyindi). Dayachesi malli fresh ga login avvandi."
+            "⏰ Rathri 7:00 PM ayyindi — auto logout ayyaru (leda 10-hour session / marusari roju start ayyindi). Dayachesi malli fresh ga login avvandi."
         )
     else:
         st.session_state["logged_in"] = True
@@ -3988,7 +3996,7 @@ if st.session_state.get("logged_in") and st.session_state.get("role") == "worker
         st.session_state["force_logged_out_msg"] = True
         st.rerun()
     elif is_worker_session_expired(curr_w):
-        record_worker_logout(curr_w)
+        record_worker_logout(curr_w, logout_remark="Auto Logout (7:00 PM / session expired)")
         st.query_params.clear()
         st.session_state["logged_in"] = False
         st.session_state["username"] = ""
@@ -3996,7 +4004,7 @@ if st.session_state.get("logged_in") and st.session_state.get("role") == "worker
         st.session_state["attendance_recorded"] = False
         close_case_popup_state()
         st.session_state["session_expired_msg"] = (
-            "⏰ Mee 10-hour login session mugisindi (or marusari roju start ayyindi). Dayachesi malli fresh ga login avvandi."
+            "⏰ Rathri 7:00 PM ayyindi — auto logout ayyaru (leda 10-hour session / marusari roju start ayyindi). Dayachesi malli fresh ga login avvandi."
         )
         st.rerun()
 
@@ -5201,6 +5209,7 @@ def render_clickable_table(
     allow_edit=True,
     restrict_edit_to_user=None,
     from_search=False,
+    show_case_password=False,
 ):
     if df.empty:
         st.info("No cases found.")
@@ -5275,6 +5284,16 @@ def render_clickable_table(
     ]
     cols_to_hide = list(dict.fromkeys([p_col, "Appointment_PDF", "__orig_idx__"] + pw_like_cols))
     display_cols = [c for c in page_df.columns if c not in cols_to_hide]
+    if show_case_password:
+        # Emp password (p_col) hide ga ne untundi; Case Password (Password.1 etc.) USERNAME pakkana chupistundi
+        case_pw_cols = [
+            c for c in pw_like_cols
+            if c != p_col and str(c).strip().lower() != "emp_password"
+        ]
+        if case_pw_cols:
+            _anchor = display_c if display_c in display_cols else None
+            _ins_at = (display_cols.index(_anchor) + 1) if _anchor else len(display_cols)
+            display_cols = display_cols[:_ins_at] + case_pw_cols + display_cols[_ins_at:]
 
     if "Sheet_Name" in display_cols:
         display_cols = ["Sheet_Name"] + [
@@ -5301,6 +5320,8 @@ def render_clickable_table(
     ]
     for col in display_cols:
         hdr_label = _display_col_header_label(col, login_c_tbl, p_col_tbl)
+        if show_case_password and col != p_col_tbl and "password" in str(col).strip().lower():
+            hdr_label = "Case_Password"
         html_parts.append(
             f'<th style="padding: 11px 10px; border: 1px solid #334155; text-align: left; white-space: nowrap;">{hdr_label}</th>'
         )
@@ -6804,6 +6825,58 @@ def worker_logout_reason_dialog(worker_name, var_label, exp_start_str, exp_end_s
                 st.rerun()
         if can_out:
             st.rerun()
+@st.dialog("🏖️ Apply Leave / Permission", width="medium")
+def worker_leave_dialog(worker_name):
+    st.info(
+        "Ee roju Leave / Permission ikkada select cheste, adi **Attendance Report** lo Status & Reason tho kanipistundi."
+    )
+    with st.form("worker_leave_form"):
+        leave_type_sel = st.selectbox(
+            "Leave Type:",
+            ["Full Day Leave", "Half Day Leave", "Hour-Wise Permission"],
+            key="worker_leave_type_sel",
+        )
+        perm_hours_in = st.text_input(
+            "Permission Hours (Hour-Wise Permission ayite matrame, e.g. 2 hrs):",
+            key="worker_leave_perm_hours",
+        )
+        leave_reason_in = st.text_area(
+            "✍️ Reason (Mandatory):",
+            placeholder="e.g., Fever, Personal work, Family function...",
+            height=100,
+            key="worker_leave_reason_txt",
+        )
+        c_sub, c_can = st.columns(2)
+        with c_sub:
+            sub_leave = st.form_submit_button("✅ Submit Leave", type="primary", use_container_width=True)
+        with c_can:
+            can_leave = st.form_submit_button("↩️ Cancel", use_container_width=True)
+
+    if can_leave:
+        st.rerun()
+    if sub_leave:
+        if not leave_reason_in.strip():
+            st.error("⚠️ Reason tappakunda rayali!")
+        elif leave_type_sel == "Hour-Wise Permission" and not perm_hours_in.strip():
+            st.error("⚠️ Permission hours rayandi (e.g. 2 hrs)!")
+        else:
+            record_worker_today_leave(
+                worker_name,
+                leave_reason=leave_reason_in.strip(),
+                leave_type=leave_type_sel,
+                perm_hours=perm_hours_in.strip(),
+            )
+            if leave_type_sel == "Full Day Leave":
+                # Full day leave ayite session close chesi login screen ki pampali
+                st.query_params.clear()
+                st.session_state["logged_in"] = False
+                st.session_state["username"] = ""
+                st.session_state["role"] = ""
+                st.session_state["attendance_recorded"] = False
+                close_case_popup_state()
+            st.rerun()
+
+
 @st.dialog("📊 My Attendance, Timings & Reasons Report", width="large")
 def worker_attendance_report_dialog(worker_name):
     w_clean = str(worker_name or "").strip()
@@ -11513,7 +11586,7 @@ else:
         st.session_state["worker_selected_lead"] = "All"
 
     st.markdown('<div class="sticky-control-panel">', unsafe_allow_html=True)
-    w_top1, w_top2, w_top3 = st.columns([6.6, 1.2, 1.2], gap="small")
+    w_top1, w_top2, w_top_leave, w_top3 = st.columns([5.4, 1.2, 1.2, 1.2], gap="small")
     with w_top1:
         st.markdown(
             f"<div class='worker-hero-banner'><span class='worker-hero-title'>👷 Case Worker: {current_user}</span><div class='worker-pill-group'><span class='worker-pill-gold'>📂 {current_sheet}</span><span class='worker-pill-cyan'>🎯 Lead: {st.session_state['worker_selected_lead']}</span></div></div>",
@@ -11534,6 +11607,10 @@ else:
             close_case_popup_state()
             st.query_params["active_sheet"] = act_s
             st.rerun()
+    with w_top_leave:
+        st.markdown('<span class="ctrl-btn-refresh" style="display:none;"></span>', unsafe_allow_html=True)
+        if st.button("🏖️ Leave", key="worker_leave_btn", use_container_width=True):
+            worker_leave_dialog(current_user)
     with w_top3:
         st.markdown('<span class="ctrl-btn-logout" style="display:none;"></span>', unsafe_allow_html=True)
         if st.button("🚪 Logout", key="worker_logout"):
@@ -11550,6 +11627,17 @@ else:
             close_case_popup_state()
             st.rerun()
     st.markdown("</div>", unsafe_allow_html=True)
+
+    # 7:00 PM auto logout — page idle unna kuda every 60s check chesi logout chestundi
+    if hasattr(st, "fragment"):
+        @st.fragment(run_every=60)
+        def _worker_auto_logout_watcher(_wk_name):
+            if is_worker_session_expired(_wk_name):
+                st.rerun()
+        try:
+            _worker_auto_logout_watcher(current_user)
+        except Exception:
+            pass
     att_state, att_rec = get_today_worker_attendance_state(current_user)
     in_t_disp = att_rec.get("Login_Time", "-") if att_rec else "-"
     lunch_out_disp = att_rec.get("Lunch_Out", "-") if att_rec else "-"
@@ -12004,5 +12092,6 @@ else:
         table_key=f"worker_{current_sheet}",
         sheet_for_link=current_sheet,
         allow_edit=can_update,
+        show_case_password=True,
     )
                         
