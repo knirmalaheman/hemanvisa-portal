@@ -1836,23 +1836,50 @@ def record_worker_login(worker_name, login_remark="", manual_click=False):
             entry["Logout_Time"] = time_str
             entry["Status"] = "Logged Out"
 
-    attendance.append({
-        "Worker": matched_k,
-        "Date": today_str,
-        "Login_Time": time_str,
-        "Lunch_Out": "-",
-        "Lunch_In": "-",
-        "Lunch_Duration": "-",
-        "Logout_Time": "-",
-        "Expected_Login": exp_in_disp,
-        "Expected_Logout": exp_out_disp,
-        "Duration": "0h 0m",
-        "Status": "Active",
-        "Login_Remark": clean_remark,
-        "Lunch_Remark": "-",
-        "Logout_Remark": "-",
-        "Variance_Status": var_label,
-    })
+    # Ee roju already Leave row unte (Login_Time "-"), kotha row add cheyyakunda ade row ni
+    # "work join" row ga marustham -> leave tag + rejoin time rendu report lo kanipistayi.
+    _leave_row = None
+    for _e in reversed(attendance):
+        if (
+            _e.get("Worker", "").strip().lower() == w_clean.lower()
+            and _normalize_date_ist(_e.get("Date", "")) == today_str
+            and _normalize_time_ist(_e.get("Login_Time", "-")) == "-"
+            and _normalize_time_ist(_e.get("Logout_Time", "-")) == "-"
+            and any(k in str(_e.get("Status", "")).lower() for k in ("leave", "permission"))
+        ):
+            _leave_row = _e
+            break
+
+    if _leave_row is not None:
+        _prev_rem = str(_leave_row.get("Login_Remark", "")).strip()
+        _rejoin_note = f"Rejoined at {time_str}" + (f" - {clean_remark}" if clean_remark != "-" else "")
+        _leave_row["Login_Time"] = time_str
+        _leave_row["Status"] = "Active"
+        _leave_row["Duration"] = "0h 0m"
+        _leave_row["Login_Remark"] = f"{_prev_rem} | {_rejoin_note}" if _prev_rem and _prev_rem != "-" else _rejoin_note
+        _leave_row["Variance_Status"] = "Rejoined after Leave"
+        if not _leave_row.get("Expected_Login") or _leave_row.get("Expected_Login") == "-":
+            _leave_row["Expected_Login"] = exp_in_disp
+        if not _leave_row.get("Expected_Logout") or _leave_row.get("Expected_Logout") == "-":
+            _leave_row["Expected_Logout"] = exp_out_disp
+    else:
+        attendance.append({
+            "Worker": matched_k,
+            "Date": today_str,
+            "Login_Time": time_str,
+            "Lunch_Out": "-",
+            "Lunch_In": "-",
+            "Lunch_Duration": "-",
+            "Logout_Time": "-",
+            "Expected_Login": exp_in_disp,
+            "Expected_Logout": exp_out_disp,
+            "Duration": "0h 0m",
+            "Status": "Active",
+            "Login_Remark": clean_remark,
+            "Lunch_Remark": "-",
+            "Logout_Remark": "-",
+            "Variance_Status": var_label,
+        })
     df_att = _build_attendance_df(attendance)
 
     _update_session_sheets_cache({"App_Logins": df_logins, "App_Attendance": df_att})
@@ -2201,6 +2228,14 @@ def build_attendance_summary_tables(attendance_data):
         gross_sec = _compute_duration_seconds(d, l_t, lo_t, is_active=is_act)
         sec = max(0, gross_sec - lunch_sec) if l_t != "-" else int(row.get("_duration_sec", 0) or 0)
 
+        _m_leave = re.search(
+            r"\[(Full Day Leave|Half Day Leave|Permission \([^)]*\))\]",
+            str(row.get("Login_Remark", "")),
+        )
+        _leave_tag = _m_leave.group(1) if _m_leave else ""
+        if not _leave_tag and l_t == "-" and any(k in st.lower() for k in ("leave", "permission")):
+            _leave_tag = st
+
         effective_out_disp = lo_t if lo_t != "-" else (f"Till {now_ist_str} (IST)" if is_act else "-")
 
         wd_key = (w, d)
@@ -2213,8 +2248,11 @@ def build_attendance_summary_tables(attendance_data):
                 "Last_Logout": effective_out_disp if effective_out_disp != "-" else None,
                 "Total_Seconds": 0,
                 "Current_Status": st,
+                "Leave_Tag": "",
             }
         wd = worker_date_map[wd_key]
+        if _leave_tag:
+            wd["Leave_Tag"] = _leave_tag
         wd["Sessions"] += 1
         if l_t != "-" and wd["First_Login"] is None:
             wd["First_Login"] = l_t
@@ -2248,6 +2286,13 @@ def build_attendance_summary_tables(attendance_data):
     day_rows = []
     for _, wd in worker_date_map.items():
         tot_sec = wd["Total_Seconds"]
+        _disp_status = wd["Current_Status"]
+        _tag = wd.get("Leave_Tag", "")
+        if _tag and _tag.lower() not in _disp_status.lower():
+            # Leave teesukuni malli join ayyaru -> status + leave + entha work chesaro
+            _disp_status = f"{_disp_status} • {_tag}"
+            if tot_sec > 0:
+                _disp_status += f" (worked {_format_seconds_hhmm(tot_sec)})"
         day_rows.append({
             "Worker": wd["Worker"],
             "Date": wd["Date"],
@@ -2256,7 +2301,7 @@ def build_attendance_summary_tables(attendance_data):
             "Last_Logout": wd["Last_Logout"] or "-",
             "Total_Hours": round(tot_sec / 3600.0, 2),
             "Total_Duration": _format_seconds_hhmm(tot_sec),
-            "Status": wd["Current_Status"],
+            "Status": _disp_status,
         })
 
     overall_rows = []
