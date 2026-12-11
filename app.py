@@ -1983,6 +1983,23 @@ def record_worker_today_leave(worker_name, leave_reason="", leave_type="Full Day
                 entry.get("Worker", "").strip().lower() == w_clean.lower()
                 and _normalize_date_ist(entry.get("Date", "")) == today_str
             ):
+                # Already ee roju work chesi (login ayi) unte aa hours pogottakunda session close chesi leave tag matrame add
+                if _normalize_time_ist(entry.get("Login_Time", "-")) != "-":
+                    _now_t = now_dt.strftime("%I:%M:%S %p")
+                    if (
+                        _normalize_time_ist(entry.get("Lunch_Out", "-")) != "-"
+                        and _normalize_time_ist(entry.get("Lunch_In", "-")) == "-"
+                    ):
+                        entry["Lunch_In"] = _now_t
+                    if _normalize_time_ist(entry.get("Logout_Time", "-")) == "-":
+                        entry["Logout_Time"] = _now_t
+                        entry["Logout_Remark"] = f"Leave applied - {reason_txt}" if reason_txt else "Leave applied"
+                    entry["Status"] = "Logged Out"
+                    _prev_r = str(entry.get("Login_Remark", "")).strip()
+                    if status_label not in _prev_r:
+                        entry["Login_Remark"] = f"{_prev_r} | {final_remark}" if _prev_r and _prev_r != "-" else final_remark
+                    replaced_today = True
+                    break
                 entry["Login_Time"] = "-"
                 entry["Lunch_Out"] = "-"
                 entry["Lunch_In"] = "-"
@@ -2200,6 +2217,24 @@ def _is_worker_currently_logged_in(worker_name, login_records=None):
     if att_state == "logged_out":
         return False
     return True
+def _extract_leave_tag(row):
+    """Login_Remark lo [Full Day Leave] / [Half Day Leave] / [Permission (..)] tag unte return chestundi."""
+    m = re.search(
+        r"\[(Full Day Leave|Half Day Leave|Permission \([^)]*\))\]",
+        str(row.get("Login_Remark", "")),
+    )
+    return m.group(1) if m else ""
+
+
+def _status_with_leave_tag(row, status_text=None):
+    """Leave tisukuni malli join ayina roju kuda Status lo Leave kanipinchali."""
+    st_txt = str(status_text if status_text is not None else row.get("Status", "")).strip()
+    tag = _extract_leave_tag(row)
+    if tag and tag.lower() not in st_txt.lower():
+        return f"{st_txt} • {tag}" if st_txt else tag
+    return st_txt
+
+
 def build_attendance_summary_tables(attendance_data):
     if not attendance_data:
         return pd.DataFrame(), pd.DataFrame()
@@ -2543,8 +2578,11 @@ def build_all_days_login_logout_df(attendance_data):
 
         g = groups.setdefault(
             (w.lower(), d),
-            {"worker": w, "date": d, "sessions": [], "sec": 0},
+            {"worker": w, "date": d, "sessions": [], "sec": 0, "leave_tag": ""},
         )
+        _lt = _extract_leave_tag(row)
+        if _lt:
+            g["leave_tag"] = _lt
         g["sessions"].append({
             "seq": seq,
             "login": l_t,
@@ -2583,7 +2621,11 @@ def build_all_days_login_logout_df(attendance_data):
             "Last Login Time": last_login,
             "Last Logout Time": last_out,
             "Duration": _format_seconds_hhmm(g["sec"]),
-            "Status": last_s["status"],
+            "Status": (
+                f"{last_s['status']} • {g['leave_tag']}" + (f" (worked {_format_seconds_hhmm(g['sec'])})" if g["sec"] > 0 else "")
+                if g["leave_tag"] and g["leave_tag"].lower() not in str(last_s["status"]).lower()
+                else last_s["status"]
+            ),
         })
 
     recs.sort(key=lambda r: r["Worker"].lower())
@@ -3404,6 +3446,48 @@ def find_existing_case_id_in_core_sheets(case_username_val):
                 return row_cid
 
     return ""
+def find_duplicate_case_everywhere(case_username_val, target_sheet_name=""):
+    """Case username already ye sheet lo ayina unda ani check chestundi.
+    Return: list of {"sheet", "case_id", "worker"} (empty = duplicate ledu).
+    DS160 sheet ki add chestunte, Active/Booked/Issues lo unna same username ni
+    duplicate ga teesukoru (aa flow lo same Case_ID tho link avvadam normal);
+    kani DS160 sheets lo ade username already unte duplicate."""
+    u_clean = str(case_username_val or "").strip()
+    if not _is_valid_case_username(u_clean):
+        return []
+    u_key = u_clean.lower()
+    all_sheets = load_all_sheets_cached(_get_file_mtime())
+    if not all_sheets:
+        return []
+
+    def _is_ds160(nm):
+        return "ds160" in re.sub(r"[^a-z0-9]", "", str(nm).lower())
+
+    target_is_ds160 = _is_ds160(target_sheet_name)
+    found = []
+    for s_name, df_s in all_sheets.items():
+        if str(s_name).strip() in SYSTEM_SHEETS or df_s is None or df_s.empty:
+            continue
+        if target_is_ds160 and not _is_ds160(s_name):
+            continue
+        disp_col = _detect_case_username_col(df_s)
+        if not disp_col or disp_col not in df_s.columns:
+            continue
+        login_col = find_login_user_column(df_s)
+        for idx in df_s.index:
+            b_stat = str(df_s.at[idx, "Booking_Status"]).strip().lower() if "Booking_Status" in df_s.columns else ""
+            act_t = str(df_s.at[idx, "Action_Type"]).strip().lower() if "Action_Type" in df_s.columns else ""
+            if b_stat == "rescheduled" or act_t == "rescheduled case":
+                continue
+            if str(df_s.at[idx, disp_col]).strip().lower() == u_key:
+                found.append({
+                    "sheet": str(s_name),
+                    "case_id": str(df_s.at[idx, "Case_ID"]).strip() if "Case_ID" in df_s.columns else "-",
+                    "worker": str(df_s.at[idx, login_col]).strip() if login_col and login_col in df_s.columns else "-",
+                })
+    return found
+
+
 def append_rescheduled_to_active_sheet(
     source_row,
     pref_loc,
@@ -6974,7 +7058,7 @@ def worker_attendance_report_dialog(worker_name):
         "Variance_Status",
     ]
     df_my_all_days = pd.DataFrame([
-        {col: r.get(col, "-") for col in display_cols}
+        {col: (_status_with_leave_tag(r) if col == "Status" else r.get(col, "-")) for col in display_cols}
         for r in reversed(my_att)
     ])
     df_my_all_days.index = range(1, len(df_my_all_days) + 1)
@@ -7055,6 +7139,7 @@ def admin_attendance_dialog():
             rc["Lunch_In"] = format_unified_time(rc.get("Lunch_In", "-"))
             lo_val = format_unified_time(rc.get("Logout_Time", "-"))
             st_val = str(rc.get("Status", "")).strip()
+            rc["Status"] = _status_with_leave_tag(rc)
             if lo_val == "-" and st_val.lower() in ["active", "logged in", "online", "on lunch break"]:
                 rc["Logout_Time"] = f"Till {now_t_lbl} (IST)"
             else:
@@ -9147,6 +9232,22 @@ def add_case_dialog(worker_name, is_admin=False):
                     st.error("❌ Google Sheet nundi latest data raaledu, anduke case save cheyaledu (data safe ga undi). Malli Submit cheyandi.")
                     st.stop()
                 target_df = _fresh_df
+
+                # ---- DUPLICATE CHECK: ee case already (ye sheet lo ayina) unte submit avvakudadu ----
+                _dup_col = _detect_case_username_col(target_df)
+                _dup_name = str(form_data.get(_dup_col, "")).strip() if _dup_col else ""
+                _dups = find_duplicate_case_everywhere(_dup_name, selected_target_sheet)
+                if _dups:
+                    _lines = "\n".join(
+                        f"- **{d['sheet']}** → Case ID `{d['case_id']}` (Worker: {d['worker'] or '-'})"
+                        for d in _dups[:8]
+                    )
+                    st.error(
+                        f"🚫 **DUPLICATE CASE!** `{_dup_name}` already add ayyindi. "
+                        f"Malli add cheyyadam kudaradu.\n\n{_lines}"
+                    )
+                    st.stop()
+
                 final_new_case_id = generate_next_case_id()
                 new_row = {col: "" for col in target_df.columns}
                 new_row["Case_ID"] = final_new_case_id
@@ -9404,6 +9505,130 @@ def worker_leads_wise_cases_dialog(worker_name=None):
     )
 
 
+def build_worker_visa_table_png(worker_rows, visa_cols, grand_total, visa_totals, sheet_name="", stamp=""):
+    """Case worker x Visa type count table -> PNG (2x crisp)."""
+    S = 2
+    _fake_bold_ids = set()
+
+    def _font(bold, size):
+        names = (
+            ["DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+             "LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "arialbd.ttf"]
+            if bold else
+            ["DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+             "LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf", "arial.ttf"]
+        )
+        for n in names:
+            try:
+                return ImageFont.truetype(n, int(size * S))
+            except Exception:
+                continue
+        try:
+            _fb = ImageFont.load_default(size=int(size * S))
+        except Exception:
+            _fb = ImageFont.load_default()
+        if bold:
+            _fake_bold_ids.add(id(_fb))
+        return _fb
+
+    f_title, f_sub = _font(True, 22), _font(False, 12.5)
+    f_th, f_td, f_bold, f_foot = _font(True, 13.5), _font(False, 13.5), _font(True, 13.5), _font(False, 11)
+    scratch = ImageDraw.Draw(Image.new("RGB", (4, 4), "#ffffff"))
+
+    def _tw(txt, fnt):
+        try:
+            b = scratch.textbbox((0, 0), str(txt), font=fnt)
+            return float(b[2] - b[0])
+        except Exception:
+            return float(len(str(txt)) * 8 * S)
+
+    headers = ["S.No", "Case worker", "Total"] + list(visa_cols)
+    cell_rows = []
+    for i, (w_name, tot, v_map) in enumerate(worker_rows, start=1):
+        cell_rows.append([str(i), str(w_name), str(tot)] + [str(v_map.get(v, 0)) for v in visa_cols])
+    cell_rows.append(["", "Total", str(grand_total)] + [str(visa_totals.get(v, 0)) for v in visa_cols])
+
+    pad = 16 * S
+    col_w = []
+    for ci, h in enumerate(headers):
+        w_max = max([_tw(h, f_th)] + [_tw(r[ci], f_bold) for r in cell_rows])
+        base_min = {0: 60, 1: 190, 2: 80}.get(ci, 78) * S
+        col_w.append(int(max(base_min, w_max + 2 * pad)))
+
+    margin, banner_h, gap, hdr_h, row_h, foot_h = 22 * S, 78 * S, 18 * S, 44 * S, 38 * S, 34 * S
+    table_w = sum(col_w)
+    img_w = max(table_w + 2 * margin, 920 * S)
+    img_h = margin + banner_h + gap + hdr_h + row_h * len(cell_rows) + foot_h + margin
+    img = Image.new("RGB", (img_w, img_h), "#ffffff")
+    d = ImageDraw.Draw(img)
+    if _fake_bold_ids:
+        _orig_text = d.text
+
+        def _bold_text(xy, text, fill=None, font=None, **kw):
+            if font is not None and id(font) in _fake_bold_ids:
+                try:
+                    return _orig_text(xy, text, fill=fill, font=font, stroke_width=1, stroke_fill=fill, **kw)
+                except Exception:
+                    pass
+            return _orig_text(xy, text, fill=fill, font=font, **kw)
+        d.text = _bold_text
+
+    d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=12 * S, fill="#0c1526")
+    d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
+    d.text((margin + 24 * S, margin + 14 * S), "HEMANVISA  |  All Worker Cases", fill="#ffffff", font=f_title)
+    sub = [f"Sheet: {sheet_name}" if sheet_name else "Active Cases", f"Workers: {len(worker_rows)}", f"Total: {grand_total}"]
+    if stamp:
+        sub.append(str(stamp))
+    d.text((margin + 24 * S, margin + 47 * S), "   |   ".join(sub), fill="#e2e8f0", font=f_sub)
+
+    x0 = margin + (img_w - 2 * margin - table_w) // 2
+    y = margin + banner_h + gap
+    top_y = y
+    d.rectangle([x0, y, x0 + table_w, y + hdr_h], fill="#1d4ed8")
+    d.rectangle([x0, y + hdr_h - 4 * S, x0 + table_w, y + hdr_h], fill="#fbbf24")
+    cx = x0
+    for ci, h in enumerate(headers):
+        tx = cx + pad if ci == 1 else cx + (col_w[ci] - _tw(h, f_th)) / 2
+        d.text((tx, y + 11 * S), h, fill="#ffffff", font=f_th)
+        cx += col_w[ci]
+    y += hdr_h
+
+    last = len(cell_rows) - 1
+    for ri, cr in enumerate(cell_rows):
+        is_tot = ri == last
+        bg = "#dbeafe" if is_tot else ("#ffffff" if ri % 2 == 0 else "#f4f7fb")
+        d.rectangle([x0, y, x0 + table_w, y + row_h], fill=bg)
+        cx = x0
+        for ci, val in enumerate(cr):
+            if ci == 2 and not is_tot:
+                d.rectangle([cx, y, cx + col_w[ci], y + row_h], fill="#eff6ff")
+            if ci == 1:
+                fnt, colr = f_bold, "#0f172a"
+            elif is_tot or ci == 2:
+                fnt, colr = f_bold, "#1d4ed8"
+            elif val == "0":
+                fnt, colr = f_td, "#94a3b8"
+            else:
+                fnt, colr = f_bold, "#0f172a"
+            tx = cx + pad if ci == 1 else cx + (col_w[ci] - _tw(val, fnt)) / 2
+            d.text((tx, y + 10 * S), val, fill=colr, font=fnt)
+            cx += col_w[ci]
+        d.line([x0, y + row_h, x0 + table_w, y + row_h], fill="#93c5fd" if is_tot else "#e2e8f0", width=S)
+        y += row_h
+
+    cx = x0
+    for ci in range(len(col_w) - 1):
+        cx += col_w[ci]
+        d.line([cx, top_y + hdr_h, cx, y], fill="#e2e8f0", width=S)
+    d.rectangle([x0, top_y, x0 + table_w, y], outline="#94a3b8", width=S)
+    d.line([x0, y - row_h, x0 + table_w, y - row_h], fill="#1d4ed8", width=2 * S)
+    d.text((x0, y + 10 * S), "HemanVisa Portal   |   All Worker Cases", fill="#64748b", font=f_foot)
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
 @st.dialog("📊 Active Cases — Worker & Visa Type Table", width="large")
 def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None, visa_col_name=None):
     sheets_all = get_sheet_names()
@@ -9576,6 +9801,32 @@ def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None
             height=150,
             key="worker_visa_table_copy_area",
         )
+
+    try:
+        _wv_png = build_worker_visa_table_png(
+            worker_rows_data, visa_cols_order, grand_total_cases, visa_grand_totals,
+            sheet_name=active_s_name,
+            stamp=get_ist_now().strftime("%d-%b-%Y %I:%M %p IST"),
+        )
+        _wv_dl = dict(
+            label="🖼️ Download Table as Image (PNG)",
+            data=_wv_png,
+            file_name=f"All_Worker_Cases_{get_ist_now().strftime('%Y-%m-%d')}.png",
+            mime="image/png",
+            use_container_width=True,
+            key="worker_visa_png_dl",
+        )
+        _inspect_wv = __import__("inspect")
+        try:
+            _ignore_ok = _inspect_wv.signature(st.download_button).parameters["on_click"].default == "rerun"
+        except Exception:
+            _ignore_ok = False
+        if _ignore_ok:
+            st.download_button(on_click="ignore", **_wv_dl)  # popup close avvakunda
+        else:
+            st.download_button(**_wv_dl)
+    except Exception as _wv_err:
+        st.warning(f"Image generate cheyyadam kudaledu: {_wv_err}")
 WORKER_FILES_DIR = "worker_admin_files"
 if not os.path.exists(WORKER_FILES_DIR):
     os.makedirs(WORKER_FILES_DIR)
@@ -11386,7 +11637,16 @@ elif st.session_state["role"] == "admin":
             ):
                 admin_active_worker_cases_dialog()
         with q_r4_4:
-            st.empty()
+            st.markdown(
+                '<span class="qa-tile qa-emerald" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            if st.button(
+                "📋  All Worker Cases",
+                key="q_btn_all_worker_cases",
+                use_container_width=True,
+            ):
+                worker_visa_summary_dialog()
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
