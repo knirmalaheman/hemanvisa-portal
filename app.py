@@ -3698,6 +3698,16 @@ def get_base64_image(image_path):
         return base64.b64encode(img_file.read()).decode()
 
 
+_EXTRA_WORKER_COL_NAMES = {
+    "cases worker", "case worker", "worker", "assigned to", "assigned worker",
+    "emp name", "employee name", "employee", "case handler",
+}
+
+
+def _norm_col_key(col):
+    return re.sub(r"[\s_\-]+", " ", str(col).strip().lower()).strip()
+
+
 def find_login_user_column(df):
     for col in df.columns:
         if col.strip().lower() in ["username", "case worker", "cases_worker", "user"]:
@@ -3705,6 +3715,10 @@ def find_login_user_column(df):
                 return col
     for col in df.columns:
         if col.strip().lower() in ["case worker", "cases_worker", "user"]:
+            return col
+    # Extra spellings (e.g. "Cases Worker", "Worker", "Assigned To", "Emp_Name") - first-column fallback ki mundu
+    for col in df.columns:
+        if _norm_col_key(col) in _EXTRA_WORKER_COL_NAMES:
             return col
     return df.columns[0]
 
@@ -3873,6 +3887,9 @@ def find_worker_column_strict(df):
         if col.strip().lower() in ["username", "case worker", "cases_worker", "user"]:
             if col.strip() != "USERNAME":
                 return col
+    for col in df.columns:
+        if _norm_col_key(col) in _EXTRA_WORKER_COL_NAMES:
+            return col
     return None
 
 
@@ -6020,6 +6037,10 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
         )
 
         st.caption(f"DEBUG opts: {opts} | b_idx: {b_idx}")
+        st.caption(
+            f"🔎 DEBUG worker column used: `{login_c}` | username column: `{display_c}` | "
+            f"all columns: {list(df_full.columns)}"
+        )
         
         booking_status_choice = st.selectbox(
             "📌 Select Status",
@@ -6456,6 +6477,13 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                 st.stop()
 
                         save_data(df_full, sheet_name=sheet_name)
+                        try:
+                            st.toast(
+                                f"✅ Saved. Worker = '{_chosen_worker}' (column '{login_c}', sheet '{sheet_name}')",
+                                icon="✅",
+                            )
+                        except Exception:
+                            pass
 
                         if booking_status_choice == "Rescheduled" and is_booked_sheet:
                             active_worker_pick = str(
