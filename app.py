@@ -380,14 +380,29 @@ def get_webapp_url():
 # ---------- SPEED LAYER ----------
 # Process-wide copy of the sheets: a browser reload (e.g. row-link click) creates a
 # NEW Streamlit session; this lets it start instantly instead of re-downloading from Google.
-_SHARED_SHEETS = {"data": None, "ts": 0.0}
+# IMPORTANT: Streamlit re-runs this whole script on every rerun / new session, so plain module-level
+# globals get RESET each time (that caused edits to be overwritten by stale data).
+# st.cache_resource keeps ONE persistent object for the whole server process.
+@st.cache_resource
+def _get_persistent_state():
+    return {
+        "shared": {"data": None, "ts": 0.0},
+        "executor": ThreadPoolExecutor(max_workers=1, thread_name_prefix="gsheet_push"),
+        "errors": [],
+        "lock": threading.RLock(),
+        "pending": [],
+    }
+
+
+_PERSIST = _get_persistent_state()
+_SHARED_SHEETS = _PERSIST["shared"]
 SHARED_SHEETS_TTL = 120
 
 # One background worker => Google Sheet writes happen in order, never block the UI.
-_BG_EXECUTOR = ThreadPoolExecutor(max_workers=1, thread_name_prefix="gsheet_push")
-_BG_ERRORS = []
-_BG_LOCK = threading.Lock()
-_PENDING_FUTURES = []
+_BG_EXECUTOR = _PERSIST["executor"]
+_BG_ERRORS = _PERSIST["errors"]
+_BG_LOCK = _PERSIST["lock"]
+_PENDING_FUTURES = _PERSIST["pending"]
 SESSION_SHEETS_TTL = 90  # seconds; session copy is re-read from Google after this
 
 
@@ -556,6 +571,7 @@ def _update_session_sheets_cache(updated_sheets_map):
                     mem_cache[s_clean] = _normalize_sheet_df(df_v.copy())
         st.session_state["_mem_sheets_cache"] = mem_cache
         _store_shared_sheets(mem_cache)
+        st.session_state["_mem_sheets_ts"] = _SHARED_SHEETS.get("ts", time.time())
     st.session_state.pop("_parsed_meta_cache", None)
 
 
@@ -3231,6 +3247,16 @@ def _fetch_and_process_all_sheets_cached(base_cache_key):
 
 
 def load_all_sheets_cached(file_mtime):
+    # Another session/user saved something newer? Always start from that latest shared copy,
+    # otherwise we would edit an old copy and overwrite their changes when pushing the whole sheet.
+    _sh = _SHARED_SHEETS.get("data")
+    _sh_ts = float(_SHARED_SHEETS.get("ts", 0.0) or 0.0)
+    _sess_ts = float(st.session_state.get("_mem_sheets_ts", 0.0) or 0.0)
+    if _sh and _sh_ts > _sess_ts and (time.time() - _sh_ts) < SHARED_SHEETS_TTL:
+        _copied = {k: v.copy() for k, v in _sh.items()}
+        st.session_state["_mem_sheets_cache"] = _copied
+        st.session_state["_mem_sheets_ts"] = _sh_ts
+        return _copied
     mem_cache = st.session_state.get("_mem_sheets_cache")
     if isinstance(mem_cache, dict) and len(mem_cache) > 0:
         # session copy epudu stale avvakunda: 90s taruvata Google nundi malli teeskuntundi
@@ -3685,6 +3711,10 @@ def save_data(df_to_save, sheet_name=0, wait=False):
     sheets_data[target_sheet_key] = df_to_save
 
     _update_session_sheets_cache({target_sheet_key: df_to_save})
+    try:
+        _fetch_and_process_all_sheets_cached.clear()  # pata (stale) Google snapshot malli vaadakudadu
+    except Exception:
+        pass
     push_ok = _push_sheet_to_webapp(target_sheet_key, df_to_save, all_sheets_dict=None, wait=wait)
     st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
     st.session_state.pop("_parsed_meta_cache", None)
