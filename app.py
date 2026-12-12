@@ -2663,6 +2663,7 @@ def build_all_days_login_logout_image_bytes(df_days, title_label="All Days Login
     disp_cols = [str(c).replace("_", " ") for c in cols]
 
     def _font(bold, size):
+        bold = False  # bold valla numbers/text blur avutunnayi -> regular weight vaadutunnam
         names = (
             [
                 "DejaVuSans-Bold.ttf",
@@ -2918,12 +2919,12 @@ def build_attendance_report_image_bytes(
     draw = ImageDraw.Draw(img)
 
     try:
-        font_title = ImageFont.truetype("DejaVuSans-Bold.ttf", 20)
+        font_title = ImageFont.truetype("DejaVuSans.ttf", 20)
         font_sub = ImageFont.truetype("DejaVuSans.ttf", 12.5)
-        font_sec = ImageFont.truetype("DejaVuSans-Bold.ttf", 12.5)
-        font_th = ImageFont.truetype("DejaVuSans-Bold.ttf", 12.5)
+        font_sec = ImageFont.truetype("DejaVuSans.ttf", 12.5)
+        font_th = ImageFont.truetype("DejaVuSans.ttf", 12.5)
         font_td = ImageFont.truetype("DejaVuSans.ttf", 12.5)
-        font_td_bold = ImageFont.truetype("DejaVuSans-Bold.ttf", 12.5)
+        font_td_bold = ImageFont.truetype("DejaVuSans.ttf", 12.5)
     except Exception:
         font_title = ImageFont.load_default()
         font_sub = font_title
@@ -4830,6 +4831,13 @@ st.markdown("""
         border-color: #1d4ed8 !important;
     }
     div[data-testid="stElementContainer"]:has(.qa-blue) + div[data-testid="stElementContainer"] button:hover p { color: #ffffff !important; }
+    div[data-testid="stElementContainer"]:has(.qa-blue) + div[data-testid="stElementContainer"] button:focus:not(:hover),
+    div[data-testid="stElementContainer"]:has(.qa-blue) + div[data-testid="stElementContainer"] button:active:not(:hover) {
+        background: linear-gradient(135deg, #eff6ff 0%, #dbeafe 100%) !important;
+        border-color: #93c5fd !important;
+    }
+    div[data-testid="stElementContainer"]:has(.qa-blue) + div[data-testid="stElementContainer"] button:focus:not(:hover) p,
+    div[data-testid="stElementContainer"]:has(.qa-blue) + div[data-testid="stElementContainer"] button:active:not(:hover) p { color: #1e3a8a !important; }
 
     div[data-testid="stElementContainer"]:has(.qa-emerald) + div[data-testid="stElementContainer"] button {
         background: linear-gradient(135deg, #ecfdf5 0%, #d1fae5 100%) !important;
@@ -7631,6 +7639,7 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
     _fake_bold_ids = set()
 
     def _font(bold, size):
+        bold = False  # bold valla numbers/text blur avutunnayi -> regular weight vaadutunnam
         names = (
             [
                 "DejaVuSans-Bold.ttf",
@@ -7835,8 +7844,7 @@ def build_leads_visa_counts_png(lead_rows, visa_cols, title="Leads Wise Visa Typ
     return buf.getvalue()
 
 
-@st.dialog("📋 Active Worker Cases", width="large")
-def admin_active_worker_cases_dialog():
+def _admin_active_worker_cases_body():
     st.info(
         "💡 **Active Cases** sheet nunchi Lead-wise counts mariyu Case Worker-wise Active Cases (Username + Visa Type) chupistundi."
     )
@@ -8316,6 +8324,12 @@ def admin_active_worker_cases_dialog():
         """,
         height=46,
     )
+
+
+@st.dialog("📋 Active Worker Cases", width="large")
+def admin_active_worker_cases_dialog():
+    _admin_active_worker_cases_body()
+
 
 @st.dialog("📋 New / Updated Cases & Calendar", width="large")
 def admin_updated_cases_dialog():
@@ -9589,6 +9603,7 @@ def build_worker_visa_table_png(worker_rows, visa_cols, grand_total, visa_totals
     _fake_bold_ids = set()
 
     def _font(bold, size):
+        bold = False  # bold valla numbers/text blur avutunnayi -> regular weight vaadutunnam
         names = (
             ["DejaVuSans-Bold.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
              "LiberationSans-Bold.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf", "arialbd.ttf"]
@@ -9707,8 +9722,7 @@ def build_worker_visa_table_png(worker_rows, visa_cols, grand_total, visa_totals
     return buf.getvalue()
 
 
-@st.dialog("📊 Active Cases — Worker & Visa Type Table", width="large")
-def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None, visa_col_name=None):
+def _worker_visa_summary_body(worker_name=None, sheet_name=None, worker_df=None, visa_col_name=None):
     sheets_all = get_sheet_names()
     active_s_name = next(
         (s for s in sheets_all if str(s).strip().lower() == "active cases"),
@@ -9905,6 +9919,21 @@ def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None
             st.download_button(**_wv_dl)
     except Exception as _wv_err:
         st.warning(f"Image generate cheyyadam kudaledu: {_wv_err}")
+
+
+@st.dialog("📊 Active Cases — Worker & Visa Type Table", width="large")
+def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None, visa_col_name=None):
+    _worker_visa_summary_body(worker_name, sheet_name, worker_df, visa_col_name)
+
+
+@st.dialog("📋 Worker Cases", width="large")
+def admin_worker_cases_combined_dialog():
+    _tab_active, _tab_all = st.tabs(["📋 Active Worker Cases", "📊 All Worker Cases"])
+    with _tab_active:
+        _admin_active_worker_cases_body()
+    with _tab_all:
+        _worker_visa_summary_body()
+
 WORKER_FILES_DIR = "worker_admin_files"
 if not os.path.exists(WORKER_FILES_DIR):
     os.makedirs(WORKER_FILES_DIR)
@@ -11674,7 +11703,7 @@ elif st.session_state["role"] == "admin":
                 toggle_all_workers_block(not all_blk_d)
                 st.rerun()
 
-        q_r4_1, q_r4_2, q_r4_3, q_r4_4 = st.columns(4, gap="small")
+        q_r4_1, q_r4_2, q_r4_3 = st.columns(3, gap="small")
         with q_r4_1:
             st.markdown(
                 '<span class="qa-tile qa-indigo" style="display:none;"></span>',
@@ -11709,22 +11738,11 @@ elif st.session_state["role"] == "admin":
                 unsafe_allow_html=True,
             )
             if st.button(
-                "📋  Active Worker Cases",
-                key="q_btn_active_worker_cases",
+                "📋  Worker Cases",
+                key="q_btn_worker_cases_combined",
                 use_container_width=True,
             ):
-                admin_active_worker_cases_dialog()
-        with q_r4_4:
-            st.markdown(
-                '<span class="qa-tile qa-emerald" style="display:none;"></span>',
-                unsafe_allow_html=True,
-            )
-            if st.button(
-                "📋  All Worker Cases",
-                key="q_btn_all_worker_cases",
-                use_container_width=True,
-            ):
-                worker_visa_summary_dialog()
+                admin_worker_cases_combined_dialog()
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
