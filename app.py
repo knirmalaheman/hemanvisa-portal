@@ -12402,7 +12402,8 @@ else:
         st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
 
     msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
-    w_c1, w_c2, w_c3, w_c4, w_c8, w_c5, w_c6, w_c7 = st.columns([1.05, 1.05, 1.1, 1.1, 1.05, 1.0, 1.1, 1.1], gap="small")
+    w_c1, w_c2, w_c3, w_c4 = st.columns(4, gap="small")
+    w_c8, w_c5, w_c6, w_c7 = st.columns(4, gap="small")
     with w_c1:
         if can_add:
             st.markdown(
