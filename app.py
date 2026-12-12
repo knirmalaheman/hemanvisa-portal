@@ -9597,7 +9597,7 @@ def worker_leads_wise_cases_dialog(worker_name=None):
     )
 
 
-def build_worker_visa_table_png(worker_rows, visa_cols, grand_total, visa_totals, sheet_name="", stamp=""):
+def build_worker_visa_table_png(worker_rows, visa_cols, grand_total, visa_totals, sheet_name="", stamp="", title="All Worker Cases"):
     """Case worker x Visa type count table -> PNG (2x crisp)."""
     S = 2
     _fake_bold_ids = set()
@@ -9668,7 +9668,7 @@ def build_worker_visa_table_png(worker_rows, visa_cols, grand_total, visa_totals
 
     d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=12 * S, fill="#0c1526")
     d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
-    d.text((margin + 24 * S, margin + 14 * S), "HEMANVISA  |  All Worker Cases", fill="#ffffff", font=f_title)
+    d.text((margin + 24 * S, margin + 14 * S), f"HEMANVISA  |  {title}", fill="#ffffff", font=f_title)
     sub = [f"Sheet: {sheet_name}" if sheet_name else "Active Cases", f"Workers: {len(worker_rows)}", f"Total: {grand_total}"]
     if stamp:
         sub.append(str(stamp))
@@ -9715,7 +9715,7 @@ def build_worker_visa_table_png(worker_rows, visa_cols, grand_total, visa_totals
         d.line([cx, top_y + hdr_h, cx, y], fill="#e2e8f0", width=S)
     d.rectangle([x0, top_y, x0 + table_w, y], outline="#94a3b8", width=S)
     d.line([x0, y - row_h, x0 + table_w, y - row_h], fill="#1d4ed8", width=2 * S)
-    d.text((x0, y + 10 * S), "HemanVisa Portal   |   All Worker Cases", fill="#64748b", font=f_foot)
+    d.text((x0, y + 10 * S), f"HemanVisa Portal   |   {title}", fill="#64748b", font=f_foot)
 
     buf = io.BytesIO()
     img.save(buf, format="PNG", optimize=True)
@@ -9921,6 +9921,214 @@ def _worker_visa_summary_body(worker_name=None, sheet_name=None, worker_df=None,
         st.warning(f"Image generate cheyyadam kudaledu: {_wv_err}")
 
 
+def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col_px=430):
+    """Simple table (S.No, Case worker, Username, Visa type, ...) -> PNG. Regular weight fonts (no bold blur)."""
+    S = 2
+
+    def _font(size):
+        for n in ["DejaVuSans.ttf", "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+                  "LiberationSans-Regular.ttf", "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+                  "arial.ttf"]:
+            try:
+                return ImageFont.truetype(n, int(size * S))
+            except Exception:
+                continue
+        try:
+            return ImageFont.load_default(size=int(size * S))
+        except Exception:
+            return ImageFont.load_default()
+
+    f_title, f_sub, f_th, f_td, f_foot = _font(22), _font(12.5), _font(13.5), _font(13.5), _font(11)
+    scratch = ImageDraw.Draw(Image.new("RGB", (4, 4), "#ffffff"))
+
+    def _tw(txt, fnt):
+        try:
+            b = scratch.textbbox((0, 0), str(txt), font=fnt)
+            return float(b[2] - b[0])
+        except Exception:
+            return float(len(str(txt)) * 8 * S)
+
+    def _fit(txt, fnt, max_w):
+        t = str(txt)
+        if _tw(t, fnt) <= max_w:
+            return t
+        while len(t) > 1 and _tw(t + "...", fnt) > max_w:
+            t = t[:-1]
+        return t + "..."
+
+    pad = 14 * S
+    cap = max_col_px * S
+    col_w = []
+    cells = []
+    for r in rows:
+        cells.append([str(c) for c in r])
+    for ci, h in enumerate(headers):
+        w_max = max([_tw(h, f_th)] + [min(_tw(r[ci], f_td), cap) for r in cells]) if cells else _tw(h, f_th)
+        base_min = 60 * S if ci == 0 else 110 * S
+        col_w.append(int(max(base_min, w_max + 2 * pad)))
+    cells = [[_fit(r[ci], f_td, col_w[ci] - 2 * pad) for ci in range(len(headers))] for r in cells]
+
+    margin, banner_h, gap, hdr_h, row_h, foot_h = 22 * S, 78 * S, 18 * S, 44 * S, 36 * S, 34 * S
+    table_w = sum(col_w)
+    n_rows = max(1, len(cells))
+    img_w = max(table_w + 2 * margin, 900 * S)
+    img_h = margin + banner_h + gap + hdr_h + row_h * n_rows + foot_h + margin
+    img = Image.new("RGB", (img_w, img_h), "#ffffff")
+    d = ImageDraw.Draw(img)
+
+    d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=12 * S, fill="#0c1526")
+    d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
+    d.text((margin + 24 * S, margin + 14 * S), f"HEMANVISA  |  {title}", fill="#ffffff", font=f_title)
+    sub = [f"Sheet: {sheet_name}" if sheet_name else title, f"Total: {len(rows)}"]
+    if stamp:
+        sub.append(str(stamp))
+    d.text((margin + 24 * S, margin + 47 * S), "   |   ".join(sub), fill="#e2e8f0", font=f_sub)
+
+    x0 = margin + (img_w - 2 * margin - table_w) // 2
+    y = margin + banner_h + gap
+    top_y = y
+    d.rectangle([x0, y, x0 + table_w, y + hdr_h], fill="#1d4ed8")
+    d.rectangle([x0, y + hdr_h - 4 * S, x0 + table_w, y + hdr_h], fill="#fbbf24")
+    cx = x0
+    for ci, h in enumerate(headers):
+        d.text((cx + pad, y + 11 * S), h, fill="#ffffff", font=f_th)
+        cx += col_w[ci]
+    y += hdr_h
+    if not cells:
+        d.rectangle([x0, y, x0 + table_w, y + row_h], fill="#ffffff")
+        d.text((x0 + pad, y + 9 * S), "No records found.", fill="#475569", font=f_td)
+        y += row_h
+    for ri, cr in enumerate(cells):
+        d.rectangle([x0, y, x0 + table_w, y + row_h], fill="#ffffff" if ri % 2 == 0 else "#f4f7fb")
+        cx = x0
+        for ci, val in enumerate(cr):
+            d.text((cx + pad, y + 9 * S), val, fill="#0f172a", font=f_td)
+            cx += col_w[ci]
+        d.line([x0, y + row_h, x0 + table_w, y + row_h], fill="#e2e8f0", width=S)
+        y += row_h
+    cx = x0
+    for ci in range(len(col_w) - 1):
+        cx += col_w[ci]
+        d.line([cx, top_y + hdr_h, cx, y], fill="#e2e8f0", width=S)
+    d.rectangle([x0, top_y, x0 + table_w, y], outline="#94a3b8", width=S)
+    d.text((x0, y + 10 * S), f"HemanVisa Portal   |   {title}", fill="#64748b", font=f_foot)
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
+def _png_download_button(label, data, file_name, key):
+    _dl = dict(label=label, data=data, file_name=file_name, mime="image/png", use_container_width=True, key=key)
+    try:
+        _ok = __import__("inspect").signature(st.download_button).parameters["on_click"].default == "rerun"
+    except Exception:
+        _ok = False
+    if _ok:
+        st.download_button(on_click="ignore", **_dl)  # popup close avvakunda
+    else:
+        st.download_button(**_dl)
+
+
+def _issues_cases_summary_body():
+    """Issues Cases: Case worker x Visa type counts + full Issues list, both as PNG download."""
+    st.markdown("### ⚠️ Issues Cases — Case Worker & Visa Type")
+    sheets_all = get_sheet_names()
+    issues_s_name = next((s_ for s_ in sheets_all if "issue" in str(s_).lower()), None)
+    if not issues_s_name:
+        st.info("Issues sheet dorakaledhu.")
+        return
+    df_i = load_data(sheet_name=issues_s_name)
+    if df_i is None or df_i.empty:
+        st.info(f"'{issues_s_name}' sheet lo issues cases levu.")
+        return
+    df_i = df_i.copy()
+    df_i.columns = df_i.columns.str.strip()
+    w_col = find_login_user_column(df_i)
+    u_col = find_display_username_column(df_i)
+    v_col = find_visa_type_column(df_i)
+    remark_col = "Issue_Remark" if "Issue_Remark" in df_i.columns else None
+
+    def _visa_k(raw_v):
+        s_ = "" if raw_v is None else str(raw_v).strip().upper()
+        if not s_ or s_ in {"NAN", "NONE", "NULL", "-"}:
+            return "Unspecified"
+        return re.sub(r"[^A-Z0-9]", "", s_) or s_
+
+    def _clean(v, blank="Not Assigned"):
+        s_ = str(v).strip()
+        return blank if s_.lower() in {"", "nan", "none", "null", "-", "unassigned", "not assigned"} else s_
+
+    recs = []
+    for _, r in df_i.iterrows():
+        recs.append({
+            "worker": _clean(r.get(w_col, "")) if w_col in df_i.columns else "Not Assigned",
+            "user": _clean(r.get(u_col, ""), "(No Username)") if u_col in df_i.columns else "(No Username)",
+            "visa": _visa_k(r.get(v_col, "")) if (v_col and v_col in df_i.columns) else "Unspecified",
+            "remark": str(r.get(remark_col, "")).strip().replace("\n", " ") if remark_col else "",
+            "cid": str(r.get("Case_ID", "")).strip(),
+        })
+
+    pri = ["B1B2", "B1", "B2", "H1B", "B4"]
+    present = {x["visa"] for x in recs}
+    visa_cols = [v for v in pri if v in present]
+    visa_cols += sorted(v for v in present if v not in pri and v != "Unspecified")
+    if "Unspecified" in present:
+        visa_cols.append("Unspecified")
+
+    by_w = {}
+    for x in recs:
+        by_w.setdefault(x["worker"], []).append(x)
+    worker_rows = []
+    visa_totals = {v: 0 for v in visa_cols}
+    for w_nm, lst in by_w.items():
+        vm = {v: 0 for v in visa_cols}
+        for x in lst:
+            vm[x["visa"]] += 1
+            visa_totals[x["visa"]] += 1
+        worker_rows.append((w_nm, len(lst), vm))
+    worker_rows.sort(key=lambda it: (-it[1], it[0].lower()))
+    grand = len(recs)
+
+    st.markdown(
+        f"**📂 Sheet:** `{issues_s_name}` &nbsp;|&nbsp; **👷 Case Workers:** `{len(worker_rows)}` "
+        f"&nbsp;|&nbsp; **⚠️ Total Issues Cases:** `{grand}`"
+    )
+    tbl = []
+    for i, (w_nm, tot, vm) in enumerate(worker_rows, start=1):
+        row_d = {"S.No": i, "Case worker": w_nm, "Total": tot}
+        row_d.update({v: vm[v] for v in visa_cols})
+        tbl.append(row_d)
+    tot_d = {"S.No": "-", "Case worker": "Total", "Total": grand}
+    tot_d.update({v: visa_totals[v] for v in visa_cols})
+    tbl.append(tot_d)
+    st.dataframe(pd.DataFrame(tbl).set_index("S.No"), use_container_width=True)
+
+    stamp = get_ist_now().strftime("%d-%b-%Y %I:%M %p IST")
+    day = get_ist_now().strftime("%Y-%m-%d")
+    try:
+        png1 = build_worker_visa_table_png(
+            worker_rows, visa_cols, grand, visa_totals,
+            sheet_name=issues_s_name, stamp=stamp, title="Issues Cases - Worker & Visa Type",
+        )
+        _png_download_button("🖼️ Download Issues Summary as Image (Case Worker × Visa Type)", png1,
+                             f"Issues_Cases_Summary_{day}.png", "issues_visa_png_dl")
+    except Exception as e1:
+        st.warning(f"Issues summary image generate cheyyadam kudaledu: {e1}")
+
+    list_rows = []
+    for i, x in enumerate(sorted(recs, key=lambda z: (z["worker"].lower(), z["visa"], z["user"].lower())), start=1):
+        list_rows.append([i, x["worker"], x["user"], x["visa"], x["cid"], x["remark"]])
+    try:
+        png2 = build_simple_list_png(
+            "Issues Cases List", ["S.No", "Case worker", "Username", "Visa type", "Case ID", "Issue remark"],
+            list_rows, sheet_name=issues_s_name, stamp=stamp,
+        )
+        _png_download_button("🖼️ Download Issues List as Image (Case Worker + Visa Type)", png2,
+                             f"Issues_Cases_List_{day}.png", "issues_list_png_dl")
+    except Exception as e2:
+        st.warning(f"Issues list image generate cheyyadam kudaledu: {e2}")
+
+
 @st.dialog("📊 Active Cases — Worker & Visa Type Table", width="large")
 def worker_visa_summary_dialog(worker_name=None, sheet_name=None, worker_df=None, visa_col_name=None):
     _worker_visa_summary_body(worker_name, sheet_name, worker_df, visa_col_name)
@@ -9933,6 +10141,8 @@ def admin_worker_cases_combined_dialog():
         _admin_active_worker_cases_body()
     with _tab_all:
         _worker_visa_summary_body()
+        st.markdown("---")
+        _issues_cases_summary_body()
 
 WORKER_FILES_DIR = "worker_admin_files"
 if not os.path.exists(WORKER_FILES_DIR):
@@ -11703,7 +11913,7 @@ elif st.session_state["role"] == "admin":
                 toggle_all_workers_block(not all_blk_d)
                 st.rerun()
 
-        q_r4_1, q_r4_2, q_r4_3 = st.columns(3, gap="small")
+        q_r4_1, q_r4_2, q_r4_3, _q_r4_4_spare = st.columns(4, gap="small")
         with q_r4_1:
             st.markdown(
                 '<span class="qa-tile qa-indigo" style="display:none;"></span>',
