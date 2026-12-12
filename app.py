@@ -6761,6 +6761,7 @@ def admin_kpi_cases_dialog(sheet_name, filter_mode, lead_filter="All"):
             table_key=f"kpi_dlg_{filter_mode}_{sheet_name}",
             sheet_for_link=sheet_name,
             allow_edit=True,
+show_case_password=True,
         )
 
 def upload_appointment_pdf_to_drive(
@@ -8475,6 +8476,7 @@ def admin_updated_cases_dialog():
                     find_display_username_column(new_cases_df),
                     p_col,
                     table_key="dlg_new_cases",
+show_case_password=True,
                 )
 
     with tab_upd:
@@ -8497,6 +8499,7 @@ def admin_updated_cases_dialog():
                     find_display_username_column(updated_cases_df),
                     p_col,
                     table_key="dlg_upd_cases",
+show_case_password=True,
                 )
 
     with tab_cal:
@@ -8544,6 +8547,7 @@ def admin_updated_cases_dialog():
                         pc,
                         table_key="dlg_cal_cases",
                         sheet_for_link=selected_cal_sheet,
+show_case_password=True,
                     )
 
 
@@ -9520,6 +9524,7 @@ def search_data_dialog(current_user=None, allow_edit=True):
                 disp_c,
                 p_col,
                 table_key="dlg_all_sheets_search",
+show_case_password=True,
                 allow_edit=allow_edit,
                 restrict_edit_to_user=None,
                 from_search=True,
@@ -11734,6 +11739,7 @@ elif st.session_state["role"] == "admin":
                     disp_m,
                     p_col_m,
                     table_key="dash_global_search",
+show_case_password=True,
                     allow_edit=True,
                     from_search=True,
                 )
@@ -12274,6 +12280,7 @@ elif st.session_state["role"] == "admin":
             table_key=f"admin_{rec_s_name}",
             sheet_for_link=rec_s_name,
             allow_edit=True,
+show_case_password=True,
         )
 
         gsheet_all_bytes = get_admin_gsheet_export_bytes(_get_file_mtime())
