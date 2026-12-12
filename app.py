@@ -6358,6 +6358,24 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                     return True
                             return False
 
+                        # Admin/worker select chesina Case Worker (move ayye mundu final value)
+                        _chosen_worker = (
+                            str(df_full.at[row_idx, login_c]).strip()
+                            if login_c in df_full.columns
+                            else ""
+                        )
+
+                        def _stamp_worker_cols(row_dict_in):
+                            """Target sheet lo unna anni worker-type columns lo chosen worker ni set chestundi
+                            (sheet ki sheet column name maarina worker marakunda untundi)."""
+                            for _c in list(row_dict_in.keys()):
+                                _cl = str(_c).strip().lower().replace("_", " ")
+                                if _c.strip() == "USERNAME":
+                                    continue
+                                if _cl in ["username", "case worker", "cases worker", "worker", "assigned to", "user"]:
+                                    row_dict_in[_c] = _chosen_worker
+                            return row_dict_in
+
                         def _upsert_row_to_target_sheet(df_target, source_series, cid_val, uname_val):
                             if df_target is None:
                                 df_target = pd.DataFrame(columns=df_full.columns)
@@ -6366,6 +6384,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                 col: str(source_series[col]) if col in source_series.index else ""
                                 for col in df_t.columns
                             }
+                            row_dict = _stamp_worker_cols(row_dict)
                             matched_indices = []
                             if cid_val and "Case_ID" in df_t.columns:
                                 matched_indices.extend(
@@ -6422,6 +6441,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                 col: str(df_full.at[row_idx, col]) if col in df_full.columns else ""
                                 for col in df_target_active.columns
                             }
+                            row_to_transfer = _stamp_worker_cols(row_to_transfer)
                             df_target_active = pd.concat(
                                 [df_target_active, pd.DataFrame([row_to_transfer])],
                                 ignore_index=True,
