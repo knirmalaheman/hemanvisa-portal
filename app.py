@@ -3647,6 +3647,100 @@ def get_worker_total_core_export_bytes(file_mtime):
     return buf.getvalue()
 
 
+def _build_simple_docx_bytes(blocks, doc_title=""):
+    """Dependency-free .docx writer. blocks = list of (heading_text, [lines]). One case after another."""
+    import zipfile
+    from xml.sax.saxutils import escape as _xe
+
+    def _run(text, bold=False, size=22):
+        b = "<w:b/>" if bold else ""
+        return (
+            '<w:r><w:rPr><w:rFonts w:ascii="Calibri" w:hAnsi="Calibri" w:cs="Calibri"/>'
+            f'{b}<w:sz w:val="{size}"/></w:rPr><w:t xml:space="preserve">{_xe(str(text))}</w:t></w:r>'
+        )
+
+    def _para(text="", bold=False, size=22, after=0, before=0, page_break=False):
+        ppr = f'<w:pPr><w:spacing w:before="{before}" w:after="{after}"/></w:pPr>'
+        if page_break:
+            return f'<w:p>{ppr}<w:r><w:br w:type="page"/></w:r></w:p>'
+        if text == "":
+            return f"<w:p>{ppr}</w:p>"
+        return f"<w:p>{ppr}{_run(text, bold, size)}</w:p>"
+
+    body = []
+    if doc_title:
+        body.append(_para(doc_title, bold=True, size=30, after=200))
+    for h_txt, lines in blocks:
+        body.append(_para(h_txt, bold=True, size=24, before=160, after=60))
+        for ln in lines:
+            body.append(_para(ln, after=0))
+        body.append(_para("______________________________", after=120))
+    document_xml = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<w:document xmlns:w="http://schemas.openxmlformats.org/wordprocessingml/2006/main"><w:body>'
+        + "".join(body)
+        + '<w:sectPr><w:pgSz w:w="11906" w:h="16838"/>'
+        '<w:pgMar w:top="1134" w:right="1134" w:bottom="1134" w:left="1134" w:header="708" w:footer="708" w:gutter="0"/>'
+        "</w:sectPr></w:body></w:document>"
+    )
+    content_types = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types">'
+        '<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>'
+        '<Default Extension="xml" ContentType="application/xml"/>'
+        '<Override PartName="/word/document.xml" '
+        'ContentType="application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml"/>'
+        "</Types>"
+    )
+    rels = (
+        '<?xml version="1.0" encoding="UTF-8" standalone="yes"?>'
+        '<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">'
+        '<Relationship Id="rId1" '
+        'Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" '
+        'Target="word/document.xml"/></Relationships>'
+    )
+    buf = io.BytesIO()
+    with zipfile.ZipFile(buf, "w", zipfile.ZIP_DEFLATED) as zf:
+        zf.writestr("[Content_Types].xml", content_types)
+        zf.writestr("_rels/.rels", rels)
+        zf.writestr("word/document.xml", document_xml)
+    return buf.getvalue()
+
+
+def _active_cases_word_blocks(df_act, worker_name=None):
+    blocks = []
+    if df_act is None or df_act.empty:
+        return blocks
+    df_x = df_act.copy()
+    df_x.columns = df_x.columns.str.strip()
+    if worker_name:
+        lc = find_login_user_column(df_x)
+        if lc in df_x.columns:
+            df_x = df_x[df_x[lc].astype(str).str.strip().str.lower() == str(worker_name).strip().lower()]
+    n = 0
+    for _, r in df_x.iterrows():
+        msg = build_booking_search_message(r)
+        lines = msg.split("\n")
+        if not lines or not str(lines[0].split(":", 1)[-1]).strip():
+            continue  # username leni rows skip
+        n += 1
+        blocks.append((f"Case {n}", lines))
+    return blocks
+
+
+@st.cache_data(ttl=300, show_spinner=False)
+def get_active_cases_word_bytes(file_mtime, worker_name=""):
+    """Active Cases sheet (admin: anni, worker: tana cases matrame) -> oke Word file, case-by-case."""
+    all_sheets = load_all_sheets_cached(file_mtime)
+    cand = [s_ for s_ in all_sheets.keys() if str(s_).strip() not in SYSTEM_SHEETS]
+    act_name = get_default_active_sheet(cand)
+    df_act = all_sheets.get(act_name) if act_name else None
+    blocks = _active_cases_word_blocks(df_act, worker_name or None)
+    who = f"{worker_name} - " if worker_name else ""
+    title = f"{who}Active Cases ({len(blocks)}) - {get_ist_now().strftime('%d-%b-%Y %I:%M %p')}"
+    return _build_simple_docx_bytes(blocks, title), len(blocks)
+
+
 def get_worker_today_new_cases(worker_name):
     """Ee roju add chesina New Cases (worker add chesinavi leda worker ki assign ayinavi) - sheet wise."""
     today_str = get_ist_now().strftime("%Y-%m-%d")
@@ -11953,6 +12047,24 @@ elif st.session_state["role"] == "admin":
                 use_container_width=True,
             ):
                 admin_worker_cases_combined_dialog()
+        with _q_r4_4_spare:
+            st.markdown(
+                '<span class="qa-tile qa-emerald" style="display:none;"></span>',
+                unsafe_allow_html=True,
+            )
+            try:
+                _adm_word_bytes, _adm_word_n = get_active_cases_word_bytes(_get_file_mtime(), "")
+                st.download_button(
+                    label=f"📄  Active Cases Word ({_adm_word_n})",
+                    data=_adm_word_bytes,
+                    file_name=f"Active_Cases_{get_ist_now().strftime('%Y-%m-%d')}.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    use_container_width=True,
+                    key="admin_active_cases_word_dl",
+                )
+            except Exception as _aw_err:
+                st.button("📄  Active Cases Word", key="admin_active_cases_word_err", disabled=True,
+                          use_container_width=True, help=str(_aw_err))
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
@@ -12346,6 +12458,18 @@ else:
                 use_container_width=True,
                 key="worker_bar_excel_dl",
             )
+            try:
+                _w_word_bytes, _w_word_n = get_active_cases_word_bytes(_get_file_mtime(), current_user)
+                st.download_button(
+                    label=f"📄 My Active Cases Word ({_w_word_n})",
+                    data=_w_word_bytes,
+                    file_name=f"{current_user}_Active_Cases.docx",
+                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                    use_container_width=True,
+                    key="worker_active_cases_word_dl",
+                )
+            except Exception as _ww_err:
+                st.caption(f"Word file generate kaaledu: {_ww_err}")
         else:
             st.button(
                 "📥 Download Excel",
