@@ -3495,7 +3495,8 @@ def find_duplicate_case_everywhere(case_username_val, target_sheet_name=""):
     for s_name, df_s in all_sheets.items():
         if str(s_name).strip() in SYSTEM_SHEETS or df_s is None or df_s.empty:
             continue
-        if target_is_ds160 and not _is_ds160(s_name):
+        # DS160 target -> DS160 sheets matrame; Active target -> DS160 sheets skip (Active/Booked/Issues matrame)
+        if target_is_ds160 != _is_ds160(s_name):
             continue
         disp_col = _detect_case_username_col(df_s)
         if not disp_col or disp_col not in df_s.columns:
