@@ -11335,6 +11335,67 @@ if st.session_state.get("logged_in"):
     [data-testid="stMain"] [data-testid="stExpander"] details{background:#f8fafc!important;border:1px dashed #cbd5e1!important;border-radius:12px!important;box-shadow:none!important}
     [data-testid="stMain"] [data-testid="stExpander"] summary{padding:8px 14px!important}
     [data-testid="stMain"] [data-testid="stExpander"] summary p{font-size:12.5px!important;font-weight:600!important;color:#64748b!important}
+
+    /* ===== PRO SIDEBAR THEME v2 ===== */
+    section[data-testid="stSidebar"][data-testid="stSidebar"]{background:linear-gradient(180deg,#ffffff 0%,#f8fafc 100%)!important;border-right:1px solid #e2e8f0!important;box-shadow:8px 10px 30px rgba(15,23,42,.16)!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stSidebarUserContent"]{padding:18px 14px 24px!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:.6rem!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] ::-webkit-scrollbar{width:6px}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] ::-webkit-scrollbar-thumb{background:#cbd5e1;border-radius:6px}
+
+    /* base nav / action buttons */
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button{min-height:42px!important;padding:8px 14px!important;border-radius:10px!important;
+        background:#ffffff!important;border:1px solid #e2e8f0!important;
+        box-shadow:0 1px 2px rgba(15,23,42,.05)!important;letter-spacing:.1px;
+        transition:all .18s cubic-bezier(.4,0,.2,1)!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button *{color:#334155!important;font-size:13px!important;font-weight:600!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button:hover{background:#f8fbff!important;border-color:#2563eb!important;
+        box-shadow:0 4px 12px rgba(37,99,235,.14)!important;transform:translateX(2px)!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button:hover *{color:#1d4ed8!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button:active{transform:scale(.98)!important;background:#eff6ff!important}
+
+    /* active main tab (Dashboard / Case Records) */
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has(.sel-on),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button,
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has(.sel-on),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button:hover{
+        background:linear-gradient(135deg,#1e3a8a 0%,#2563eb 100%)!important;border:1px solid #1e40af!important;
+        box-shadow:inset 4px 0 0 #f59e0b,0 6px 16px rgba(37,99,235,.35)!important;transform:none!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has(.sel-on),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button *{color:#ffffff!important}
+
+    /* Refresh + Logout row */
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button,
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button{justify-content:center!important;text-align:center!important;min-height:40px!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button *,
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button *{text-align:center!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button{background:#eff6ff!important;border:1px solid #bfdbfe!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button *{color:#1d4ed8!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button:hover{background:#2563eb!important;border-color:#2563eb!important;transform:translateY(-1px)!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-refresh) + div[data-testid="stElementContainer"] button:hover *{color:#ffffff!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button{background:#fef2f2!important;border:1px solid #fecaca!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button *{color:#b91c1c!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button:hover{background:#dc2626!important;border-color:#dc2626!important;transform:translateY(-1px)!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.ctrl-btn-logout) + div[data-testid="stElementContainer"] button:hover *{color:#ffffff!important}
+
+    /* Download Excel */
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.dl-excel-pill) + div[data-testid="stElementContainer"] button{justify-content:center!important;text-align:center!important;
+        background:linear-gradient(135deg,#059669 0%,#047857 100%)!important;border:1px solid #047857!important;
+        box-shadow:0 4px 12px rgba(5,150,105,.28)!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.dl-excel-pill) + div[data-testid="stElementContainer"] button *{color:#ffffff!important;text-align:center!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:has(.dl-excel-pill) + div[data-testid="stElementContainer"] button:hover{background:linear-gradient(135deg,#10b981 0%,#059669 100%)!important;
+        border-color:#059669!important;transform:translateY(-1px)!important;box-shadow:0 8px 18px rgba(5,150,105,.38)!important}
+
+    /* expander group headers (Filter by Lead, Switch Sheet, Cases & Requests ...) */
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details{background:#ffffff!important;border:1px solid #e2e8f0!important;border-radius:12px!important;
+        box-shadow:0 1px 3px rgba(15,23,42,.06)!important;overflow:hidden;transition:box-shadow .18s,border-color .18s}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details:hover{border-color:#bfdbfe!important;box-shadow:0 4px 14px rgba(37,99,235,.10)!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] summary{padding:12px 14px!important;transition:background .15s}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] summary:hover{background:#f8fafc!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] summary *{color:#0f172a!important;font-weight:700!important;font-size:13.5px!important;letter-spacing:.2px}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] summary svg{color:#2563eb!important;fill:#2563eb!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details[open]{border-color:#93c5fd!important;box-shadow:inset 3px 0 0 #2563eb,0 4px 14px rgba(37,99,235,.10)!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details[open] summary{background:linear-gradient(90deg,#eff6ff 0%,#ffffff 100%)!important;border-bottom:1px solid #e2e8f0}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details > div{padding:10px 12px 12px!important}
+    /* buttons inside expanders: compact */
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] div[data-testid="stElementContainer"] button{min-height:38px!important;background:#f8fafc!important}
     </style>""", unsafe_allow_html=True)
 
     components.html(
@@ -11342,23 +11403,39 @@ if st.session_state.get("logged_in"):
         <script>
         (function() {
             const doc = window.parent.document;
-            if (doc.getElementById("hv-menu-btn")) return;
+            ["hv-menu-btn", "hv-menu-btn-style"].forEach(function(id) {
+                const old = doc.getElementById(id);
+                if (old) old.remove();
+            });
+            if (window.parent.__hvMenuTimer) clearInterval(window.parent.__hvMenuTimer);
             const st = doc.createElement("style");
             st.id = "hv-menu-btn-style";
             st.textContent = `
-              #hv-menu-btn{position:fixed;top:12px;left:16px;width:48px;height:48px;border-radius:50%;
-                z-index:2147483000;cursor:pointer;padding:0;border:3px solid #7dd3fc;
-                background:radial-gradient(circle at 30% 25%,#38bdf8 0%,#1d4ed8 55%,#0b2a6f 100%);
-                box-shadow:0 4px 14px rgba(29,78,216,.55),inset 0 2px 4px rgba(255,255,255,.35);
-                display:flex;align-items:center;justify-content:center;transition:transform .12s}
-              #hv-menu-btn:hover{transform:scale(1.08)}
-              #hv-menu-btn:active{transform:scale(.94)}`;
+              #hv-menu-btn{position:fixed;top:14px;left:16px;width:44px;height:44px;border-radius:13px;
+                z-index:2147483000;cursor:pointer;padding:0;border:1px solid rgba(255,255,255,.28);
+                background:linear-gradient(135deg,#3b82f6 0%,#1d4ed8 55%,#1e3a8a 100%);
+                box-shadow:0 6px 16px rgba(29,78,216,.45),inset 0 1px 0 rgba(255,255,255,.35);
+                display:flex;flex-direction:column;align-items:center;justify-content:center;gap:5px;
+                transition:transform .15s,box-shadow .2s,background .2s;-webkit-tap-highlight-color:transparent}
+              #hv-menu-btn:hover{transform:translateY(-1px);box-shadow:0 10px 22px rgba(29,78,216,.6),inset 0 1px 0 rgba(255,255,255,.4)}
+              #hv-menu-btn:active{transform:scale(.94)}
+              #hv-menu-btn:focus-visible{outline:2px solid #fbbf24;outline-offset:2px}
+              #hv-menu-btn .bar{display:block;width:20px;height:2.5px;border-radius:3px;background:#fff;
+                transition:transform .25s cubic-bezier(.4,0,.2,1),opacity .2s,width .2s}
+              #hv-menu-btn .bar:nth-child(2){width:14px;align-self:flex-start;margin-left:12px}
+              #hv-menu-btn:hover .bar:nth-child(2){width:20px;margin-left:0;align-self:center}
+              #hv-menu-btn.open{background:linear-gradient(135deg,#f59e0b 0%,#d97706 100%);
+                box-shadow:0 6px 16px rgba(217,119,6,.5),inset 0 1px 0 rgba(255,255,255,.35)}
+              #hv-menu-btn.open .bar:nth-child(1){transform:translateY(7.5px) rotate(45deg)}
+              #hv-menu-btn.open .bar:nth-child(2){opacity:0}
+              #hv-menu-btn.open .bar:nth-child(3){transform:translateY(-7.5px) rotate(-45deg)}`;
             doc.head.appendChild(st);
             const b = doc.createElement("button");
             b.id = "hv-menu-btn";
             b.type = "button";
             b.title = "Menu";
-            b.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="white" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>';
+            b.setAttribute("aria-label", "Toggle menu");
+            b.innerHTML = '<span class="bar"></span><span class="bar"></span><span class="bar"></span>';
             b.addEventListener("click", function() {
                 const sel = [
                     '[data-testid="stSidebarCollapseButton"] button',
@@ -11373,6 +11450,14 @@ if st.session_state.get("logged_in"):
                     if (el) { el.click(); return; }
                 }
             });
+            // morph hamburger -> X while the sidebar is open
+            window.parent.__hvMenuTimer = setInterval(function() {
+                const sb = doc.querySelector('section[data-testid="stSidebar"]');
+                const btn = doc.getElementById("hv-menu-btn");
+                if (!btn) return;
+                const open = sb && sb.getAttribute("aria-expanded") === "true";
+                btn.classList.toggle("open", !!open);
+            }, 250);
             doc.body.appendChild(b);
         })();
         </script>
