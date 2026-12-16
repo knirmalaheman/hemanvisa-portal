@@ -11303,6 +11303,38 @@ if st.session_state.get("logged_in"):
     [data-testid="stMain"] [data-testid="stVerticalBlock"]{gap:1.1rem!important}
     [data-testid="stMain"] .workspace-header-bar,[data-testid="stMain"] .section-banner{margin-top:0!important;margin-bottom:0!important}
     [data-testid="stMain"] .kpi-ring{margin:0 0 6px!important}
+    /* ===== DASHBOARD REDESIGN ===== */
+    /* sidebar: remove empty top space */
+    [data-testid="stSidebarHeader"]{height:0!important;min-height:0!important;padding:0!important;margin:0!important;overflow:hidden!important}
+    [data-testid="stSidebarUserContent"]{padding-top:14px!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stSidebarContent"]{padding-top:0!important}
+    /* main: less empty space under the banner */
+    .block-container{padding-top:84px!important;max-width:100%!important}
+    /* modern canvas */
+    .stApp{background-color:#f1f5f9!important;
+        background-image:radial-gradient(at 0% 0%,rgba(99,102,241,.10) 0,transparent 45%),radial-gradient(at 100% 0%,rgba(14,165,233,.09) 0,transparent 45%)!important;background-size:100% 100%!important}
+    /* banners: indigo -> blue gradient */
+    [data-testid="stMain"] .workspace-header-bar{background:linear-gradient(120deg,#1e1b4b 0%,#312e81 45%,#1d4ed8 100%)!important;border:0!important;border-radius:16px!important;box-shadow:0 10px 26px rgba(49,46,129,.28)!important}
+    [data-testid="stMain"] .section-banner{background:linear-gradient(90deg,#eef2ff 0%,#e0f2fe 100%)!important;color:#1e293b!important;border:1px solid #c7d2fe!important;border-left:5px solid #6366f1!important;border-radius:12px!important;box-shadow:none!important;font-size:14px!important}
+    /* KPI cards */
+    [data-testid="stMain"] .kpi-ring{background:linear-gradient(135deg,#ffffff 0%,color-mix(in srgb,var(--kc,#6366f1) 10%,#ffffff) 100%)!important;
+        border:1px solid color-mix(in srgb,var(--kc,#6366f1) 22%,#e2e8f0)!important;border-left:5px solid var(--kc,#6366f1)!important;
+        border-radius:16px!important;padding:13px 16px!important;min-height:112px!important;text-align:left!important;
+        box-shadow:0 6px 18px color-mix(in srgb,var(--kc,#6366f1) 14%,transparent)!important}
+    [data-testid="stMain"] .kpi-ring:hover{transform:translateY(-3px)!important;box-shadow:0 14px 30px color-mix(in srgb,var(--kc,#6366f1) 26%,transparent)!important}
+    [data-testid="stMain"] .kpi-ring-title{display:flex;align-items:center;gap:7px;font-size:11px!important;letter-spacing:.9px!important;color:#475569!important;text-align:left!important}
+    [data-testid="stMain"] .kpi-dot{width:9px;height:9px;border-radius:50%;background:var(--kc,#6366f1);display:inline-block;flex:none}
+    [data-testid="stMain"] .kpi-ring-body{margin-top:8px!important}
+    [data-testid="stMain"] .kpi-ring-val{text-align:left!important;font-size:34px!important;line-height:1.1!important;letter-spacing:-.5px}
+    [data-testid="stMain"] .kpi-ring-chip{margin-top:6px!important}
+    /* search box */
+    [data-testid="stMain"] [data-testid="stTextInput"] label p{font-size:13px!important;font-weight:700!important;color:#334155!important}
+    [data-testid="stMain"] [data-testid="stTextInput"] input{height:46px!important;border-radius:12px!important;border:1.5px solid #cbd5e1!important;background:#ffffff!important;box-shadow:0 2px 8px rgba(15,23,42,.05)!important;padding-left:14px!important;font-size:14px!important}
+    [data-testid="stMain"] [data-testid="stTextInput"] input:focus{border-color:#6366f1!important;box-shadow:0 0 0 3px rgba(99,102,241,.18)!important}
+    /* hidden system sheets: slim, muted */
+    [data-testid="stMain"] [data-testid="stExpander"] details{background:#f8fafc!important;border:1px dashed #cbd5e1!important;border-radius:12px!important;box-shadow:none!important}
+    [data-testid="stMain"] [data-testid="stExpander"] summary{padding:8px 14px!important}
+    [data-testid="stMain"] [data-testid="stExpander"] summary p{font-size:12.5px!important;font-weight:600!important;color:#64748b!important}
     </style>""", unsafe_allow_html=True)
 
     components.html(
@@ -11898,11 +11930,13 @@ show_case_password=True,
             pct = max(0.0, min(100.0, float(pct)))
             circ = 2 * 3.14159 * 18
             return (
-                "<svg width='48' height='48' viewBox='0 0 46 46'>"
-                "<circle cx='23' cy='23' r='18' fill='none' stroke='#e0e7ff' stroke-width='6'/>"
-                f"<circle cx='23' cy='23' r='18' fill='none' stroke='{color}' stroke-width='6' "
+                "<svg width='58' height='58' viewBox='0 0 46 46'>"
+                "<circle cx='23' cy='23' r='18' fill='none' stroke='#e5e7eb' stroke-width='5'/>"
+                f"<circle cx='23' cy='23' r='18' fill='none' stroke='{color}' stroke-width='5' "
                 f"stroke-linecap='round' stroke-dasharray='{circ * pct / 100:.1f} {circ:.1f}' "
-                "transform='rotate(-90 23 23)'/></svg>"
+                "transform='rotate(-90 23 23)'/>"
+                f"<text x='23' y='26.5' text-anchor='middle' font-size='10' font-weight='800' fill='{color}' "
+                f"font-family='Inter, Arial, sans-serif'>{int(round(pct))}%</text></svg>"
             )
 
         def _pct(n, d_):
@@ -11913,8 +11947,8 @@ show_case_password=True,
 
         def _kpi_ring(title, value, chip_txt, chip_cls, pct, color):
             return (
-                "<div class='kpi-ring'>"
-                f"<div class='kpi-ring-title'>{title}</div>"
+                f"<div class='kpi-ring' style='--kc:{color}'>"
+                f"<div class='kpi-ring-title'><span class='kpi-dot'></span>{title}</div>"
                 "<div class='kpi-ring-body'>"
                 f"<div class='kpi-ring-chip'><span class='kpi-chip {chip_cls}'>{chip_txt}</span></div>"
                 f"<div class='kpi-ring-val'>{value}</div>"
