@@ -11309,7 +11309,10 @@ if st.session_state.get("logged_in"):
     [data-testid="stSidebarUserContent"]{padding-top:14px!important}
     section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stSidebarContent"]{padding-top:0!important}
     /* main: less empty space under the banner */
-    .block-container{padding-top:84px!important;max-width:100%!important}
+    .block-container{padding-top:76px!important;max-width:100%!important}
+    /* remove the empty sticky strip (grey line + gap) above the Admin Control Panel banner */
+    .sticky-control-panel{display:none!important}
+    [data-testid="stElementContainer"]:has(.sticky-control-panel){display:none!important}
     /* modern canvas */
     .stApp{background-color:#f1f5f9!important;
         background-image:radial-gradient(at 0% 0%,rgba(99,102,241,.10) 0,transparent 45%),radial-gradient(at 100% 0%,rgba(14,165,233,.09) 0,transparent 45%)!important;background-size:100% 100%!important}
