@@ -11396,6 +11396,14 @@ if st.session_state.get("logged_in"):
     section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details > div{padding:10px 12px 12px!important}
     /* buttons inside expanders: compact */
     section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] div[data-testid="stElementContainer"] button{min-height:38px!important;background:#f8fafc!important}
+
+    /* ===== ACCORDION OPEN ANIMATION ===== */
+    @keyframes hvSlideDown{from{opacity:0;transform:translateY(-8px)}to{opacity:1;transform:translateY(0)}}
+    @keyframes hvPop{0%{transform:scale(.985)}100%{transform:scale(1)}}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details[open] > div{animation:hvSlideDown .18s cubic-bezier(.2,.8,.2,1) both}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details[open]{animation:hvPop .18s ease-out}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] summary svg{transition:transform .18s ease}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details[open] summary svg{transform:rotate(0deg)}
     </style>""", unsafe_allow_html=True)
 
     components.html(
@@ -11458,6 +11466,24 @@ if st.session_state.get("logged_in"):
                 const open = sb && sb.getAttribute("aria-expanded") === "true";
                 btn.classList.toggle("open", !!open);
             }, 250);
+
+            // accordion: opening one sidebar menu auto-closes the others
+            if (!window.parent.__hvAccordion) {
+                window.parent.__hvAccordion = true;
+                doc.addEventListener("click", function(e) {
+                    const sum = e.target.closest && e.target.closest('section[data-testid="stSidebar"] [data-testid="stExpander"] summary');
+                    if (!sum) return;
+                    const me = sum.parentElement;
+                    if (!me || me.open) return;            // only when this one is about to OPEN
+                    setTimeout(function() {
+                        doc.querySelectorAll('section[data-testid="stSidebar"] [data-testid="stExpander"] details[open]').forEach(function(d) {
+                            if (d === me) return;
+                            const sm = d.querySelector("summary");
+                            if (sm) sm.click();             // goes through Streamlit's own toggle
+                        });
+                    }, 0);
+                }, true);
+            }
             doc.body.appendChild(b);
         })();
         </script>
