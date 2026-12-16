@@ -11266,16 +11266,18 @@ if st.session_state.get("logged_in"):
     st.markdown("""<style>
     [data-testid="stHeader"]{display:block!important;background:transparent!important;top:72px;height:0;z-index:100000}
     [data-testid="stToolbarActions"],[data-testid="stMainMenu"],[data-testid="stAppDeployButton"],[data-testid="stDecoration"]{display:none!important}
-    section[data-testid="stSidebar"]{background:#0f172a!important;border-right:1px solid #1e293b;top:72px!important;height:calc(100vh - 72px)!important}
-    section[data-testid="stSidebar"] .action-group-title{color:#94a3b8!important;border-color:#1e293b!important;background:transparent!important;font-size:11px;margin:12px 0 2px}
-    section[data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:.35rem}
-    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button{
-        width:100%!important;min-height:38px!important;height:auto!important;padding:7px 12px!important;justify-content:flex-start!important;
-        text-align:left!important;background:#162036!important;border:1px solid #24304a!important;border-radius:8px!important;box-shadow:none!important;transform:none!important}
-    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button *{color:#e2e8f0!important;font-size:13px!important;font-weight:600!important;text-align:left!important}
-    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button:hover{background:#1e2b47!important;border-color:#3b82f6!important}
-    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has([class^="admin-btn-"]:not(.admin-btn-6)),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button{
-        background:#2563eb!important;border-color:#60a5fa!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"]{background:#ffffff!important;border-right:1px solid #e2e8f0;top:72px!important;height:calc(100vh - 72px)!important;z-index:99980!important}
+    [data-testid="stDialog"],div[data-baseweb="modal"]{z-index:100005!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] .action-group-title{color:#64748b!important;border-color:#e2e8f0!important;background:transparent!important;font-size:11px;margin:14px 0 2px}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:.35rem}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button{width:100%!important;min-height:38px!important;height:auto!important;padding:7px 12px!important;justify-content:flex-start!important;text-align:left!important;
+        background:#f8fafc!important;border:1px solid #e2e8f0!important;border-radius:8px!important;box-shadow:none!important;transform:none!important;transition:background .15s,transform .05s}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button *{color:#1e293b!important;font-size:13px!important;font-weight:600!important;text-align:left!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button:hover{background:#eff6ff!important;border-color:#93c5fd!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button:active{background:#dbeafe!important;border-color:#2563eb!important;transform:scale(.97)!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button:focus-visible{outline:2px solid #2563eb!important;outline-offset:1px}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has(.sel-on),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button,section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has(.sel-on),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button:hover{background:#1d4ed8!important;border-color:#1d4ed8!important;box-shadow:inset 4px 0 0 #f59e0b!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has(.sel-on),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button *{color:#ffffff!important}
     </style>""", unsafe_allow_html=True)
 
 
@@ -11631,7 +11633,7 @@ elif st.session_state["role"] == "admin":
         for l_idx, l_name in enumerate(lead_options):
             with l_btn_cols[l_idx]:
                 is_l_act = st.session_state["admin_selected_lead"] == l_name
-                l_cls = "admin-btn-0" if is_l_act else "admin-btn-6"
+                l_cls = "admin-btn-0 sel-on" if is_l_act else "admin-btn-6"
                 l_lbl = f"✅ {l_name}" if is_l_act else l_name
                 st.markdown(
                     f'<span class="{l_cls}" style="display:none;"></span>',
@@ -11655,7 +11657,7 @@ elif st.session_state["role"] == "admin":
             for idx, s_name in enumerate(visible_dash_sheets):
                 with sw_cols[idx % len(sw_cols)]:
                     is_active = s_name == dash_s_name
-                    color_cls = "admin-btn-1" if is_active else "admin-btn-6"
+                    color_cls = "admin-btn-1 sel-on" if is_active else "admin-btn-6"
                     btn_txt = f"✅ {s_name}" if is_active else f"📄 {s_name}"
                     st.markdown(
                         f'<span class="{color_cls}" style="display:none;"></span>',
@@ -12158,7 +12160,7 @@ show_case_password=True,
         for l_idx_r, l_name_r in enumerate(lead_options_r):
             with r_l_cols[l_idx_r]:
                 is_rl_act = st.session_state["records_selected_lead"] == l_name_r
-                rl_cls = "admin-btn-0" if is_rl_act else "admin-btn-6"
+                rl_cls = "admin-btn-0 sel-on" if is_rl_act else "admin-btn-6"
                 rl_lbl = f"✅ {l_name_r}" if is_rl_act else l_name_r
                 st.markdown(
                     f'<span class="{rl_cls}" style="display:none;"></span>',
@@ -12222,7 +12224,7 @@ show_case_password=True,
             for s_idx, s_name in enumerate(rec_visible_sheets):
                 with sw_cols_r[s_idx % len(sw_cols_r)]:
                     is_act = s_name == rec_s_name
-                    color_c = "admin-btn-1" if is_act else "admin-btn-6"
+                    color_c = "admin-btn-1 sel-on" if is_act else "admin-btn-6"
                     b_txt = f"✅ {s_name}" if is_act else f"📄 {s_name}"
                     st.markdown(
                         f'<span class="{color_c}" style="display:none;"></span>',
@@ -12591,7 +12593,7 @@ else:
         for s_idx_w, s_name_w in enumerate(w_visible_sheets):
             with w_sw_cols[s_idx_w % len(w_sw_cols)]:
                 is_act_w = s_name_w == current_sheet
-                c_cls_w = palette_w[s_idx_w % len(palette_w)] if is_act_w else "admin-btn-6"
+                c_cls_w = palette_w[s_idx_w % len(palette_w)] + " sel-on" if is_act_w else "admin-btn-6"
                 b_txt_w = f"✅ {s_name_w}" if is_act_w else f"📄 {s_name_w}"
                 st.markdown(
                     f'<span class="{c_cls_w}" style="display:none;"></span>',
@@ -12637,7 +12639,7 @@ else:
     for l_idx_w, l_name_w in enumerate(lead_options_w):
         with wl_cols[l_idx_w]:
             is_wl_act = st.session_state["worker_selected_lead"] == l_name_w
-            wl_cls = "admin-btn-0" if is_wl_act else "admin-btn-6"
+            wl_cls = "admin-btn-0 sel-on" if is_wl_act else "admin-btn-6"
             wl_lbl = f"✅ {l_name_w}" if is_wl_act else l_name_w
             st.markdown(
                 f'<span class="{wl_cls}" style="display:none;"></span>',
