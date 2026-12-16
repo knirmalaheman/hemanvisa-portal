@@ -12929,9 +12929,15 @@ else:
         st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
 
     msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
-    wqa_box = st.sidebar.expander("⚡ Quick Actions")
-    w_c1, w_c2, w_c3, w_c4 = [wqa_box] * 4
-    w_c8, w_c5, w_c6, w_c7 = [wqa_box] * 4
+    # Quick Actions ni 4 groups ga divide chesam (sub buttons ekkuva unnayi kabatti)
+    wqa_cases_box = st.sidebar.expander("📝 Case Actions")
+    wqa_reports_box = st.sidebar.expander("📊 My Cases & Reports")
+    wqa_dl_box = st.sidebar.expander("📥 Downloads")
+    wqa_acct_box = st.sidebar.expander("💬 Messages & Account", expanded=(unread_w_cnt > 0))
+    w_c1 = w_c2 = wqa_cases_box              # Add New Case, Search Records
+    w_c6 = w_c7 = wqa_reports_box            # All Worker Cases, My Leads Cases
+    w_c4 = w_c8 = wqa_dl_box                 # My Cases Excel, Word, Total File
+    w_c5 = w_c3 = wqa_acct_box               # Messages, Change Password
     with w_c1:
         if can_add:
             st.markdown(
