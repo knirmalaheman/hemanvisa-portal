@@ -3871,7 +3871,9 @@ def _build_case_notifications(sheet_name, df_old, df_new, actor):
         if cid in old_map:
             continue
         recent[cid] = (now_ts, str(sheet_name))
-        if "booked" in sheet_low:
+        if "delet" in sheet_low:
+            ev, msg = "DELETED", "🗑️ Case deleted (moved to Delete sheet)"
+        elif "booked" in sheet_low:
             ev, msg = "BOOKED", f"📅 Case moved to BOOKED sheet ({sheet_name})"
         elif "issue" in sheet_low:
             ev, msg = "ISSUE", f"⚠️ Case moved to ISSUES sheet ({sheet_name})"
@@ -4015,6 +4017,42 @@ def worker_notifications_dialog(items):
         st.info(f"+ {len(items) - 40} more updates")
     if st.button("✅ OK, Got it", type="primary", use_container_width=True, key="notif_ok_btn"):
         st.rerun()
+
+
+def admin_delete_case_to_delete_sheet(df_full, row_idx, sheet_name):
+    """Admin delete chesina case ni asalu pogottakunda Delete_Cases sheet ki move chestundi."""
+    now_del_str = get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p")
+    admin_actor = st.session_state.get("username", "admin")
+    deleted_row = df_full.loc[row_idx].copy()
+    deleted_row["Deleted_From_Sheet"] = sheet_name
+    deleted_row["Deleted_By"] = admin_actor
+    deleted_row["Deleted_At"] = now_del_str
+    deleted_row["Action_Type"] = "Deleted"
+
+    latest_sheets = load_all_sheets_cached(_get_file_mtime())
+    del_sheet_name = next(
+        (
+            k for k in latest_sheets.keys()
+            if str(k).strip().lower() in ["delete_cases", "deleted cases", "deleted", "delete"]
+        ),
+        "Delete_Cases",
+    )
+    df_deleted = latest_sheets.get(del_sheet_name)
+    if df_deleted is None or not isinstance(df_deleted, pd.DataFrame):
+        df_deleted = pd.DataFrame(columns=list(deleted_row.index))
+    else:
+        df_deleted = df_deleted.copy()
+        for c_col in deleted_row.index:
+            if c_col not in df_deleted.columns:
+                df_deleted[c_col] = ""
+    row_for_del_sheet = {col: str(deleted_row.get(col, "")) for col in df_deleted.columns}
+    df_deleted_new = pd.concat([df_deleted, pd.DataFrame([row_for_del_sheet])], ignore_index=True)
+    df_clean = df_full.drop(row_idx).reset_index(drop=True)
+
+    # mundu Delete sheet lo save, tarvata original sheet nundi remove (data lose avvakunda)
+    save_data(df_deleted_new, sheet_name=del_sheet_name)
+    save_data(df_clean, sheet_name=sheet_name)
+    return del_sheet_name
 
 
 def save_data(df_to_save, sheet_name=0, wait=False):
@@ -6193,8 +6231,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                             key="btn_trigger_delete",
                         ):
                             try:
-                                df_full = df_full.drop(row_idx)
-                                save_data(df_full, sheet_name=sheet_name)
+                                admin_delete_case_to_delete_sheet(df_full, row_idx, sheet_name)
                                 close_case_popup_state()
                                 st.rerun()
                             except Exception as e:
@@ -6228,8 +6265,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                             key="btn_trigger_delete",
                         ):
                             try:
-                                df_full = df_full.drop(row_idx)
-                                save_data(df_full, sheet_name=sheet_name)
+                                admin_delete_case_to_delete_sheet(df_full, row_idx, sheet_name)
                                 close_case_popup_state()
                                 st.rerun()
                             except Exception as e:
