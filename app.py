@@ -4356,6 +4356,19 @@ st.markdown("""
     [data-testid="stDialog"] {
         z-index: 100005 !important;
     }
+    /* ===== BIG POPUPS: all dialogs open almost full-screen ===== */
+    [data-testid="stDialog"] div[role="dialog"] {
+        width: 96vw !important;
+        max-width: 96vw !important;
+        min-height: 88vh !important;
+        max-height: 94vh !important;
+        margin: 2vh auto !important;
+        overflow-y: auto !important;
+    }
+    [data-testid="stDialog"] div[role="dialog"] [data-testid="stDataFrame"],
+    [data-testid="stDialog"] div[role="dialog"] [data-testid="stTable"] {
+        width: 100% !important;
+    }
 
     /* Executive Corporate Top Navbar (Deep Slate-Navy Software Header) */
     .sticky-top-banner {
