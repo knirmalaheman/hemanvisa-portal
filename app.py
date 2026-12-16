@@ -12387,28 +12387,37 @@ show_case_password=True,
         if visa_counts_r:
             pass
             visa_items = list(visa_counts_r.items())
-            w_cols = [st.sidebar.expander("🛂 Visa Type")] * 1
-            for idx, (v_name, v_count) in enumerate(visa_items):
-                with w_cols[idx % len(w_cols)]:
-                    is_v_act = st.session_state["selected_visa_filter"] == v_name
-                    v_cls = f"visa-chip visa-chip-active-{idx % 8}" if is_v_act else f"visa-chip visa-chip-{idx % 8}"
-                    v_lbl = f"✅ {v_name}  •  {v_count}" if is_v_act else f"✈️ {v_name}  •  {v_count}"
-                    st.markdown(
-                        f'<span class="{v_cls}" style="display:none;"></span>',
-                        unsafe_allow_html=True,
-                    )
-                    if st.button(
-                        v_lbl,
-                        key=f"admin_visa_card_btn_{rec_s_name}_{v_name}_{idx}",
-                        use_container_width=True,
-                    ):
-                        st.session_state["selected_visa_filter"] = (
-                            "All"
-                            if st.session_state["selected_visa_filter"] == v_name
-                            else v_name
+            # Visa Type chips now render in the MAIN page (right under the Admin banner), not the sidebar
+            st.markdown(
+                "<div style='font-size:12px;font-weight:800;letter-spacing:.9px;color:#475569;margin:2px 0 -2px;'>🛂 VISA TYPE</div>",
+                unsafe_allow_html=True,
+            )
+            _VISA_PER_ROW = 6
+            for _row_start in range(0, len(visa_items), _VISA_PER_ROW):
+                _row_items = visa_items[_row_start:_row_start + _VISA_PER_ROW]
+                _row_cols = st.columns(_VISA_PER_ROW)
+                for _off, (v_name, v_count) in enumerate(_row_items):
+                    idx = _row_start + _off
+                    with _row_cols[_off]:
+                        is_v_act = st.session_state["selected_visa_filter"] == v_name
+                        v_cls = f"visa-chip visa-chip-active-{idx % 8}" if is_v_act else f"visa-chip visa-chip-{idx % 8}"
+                        v_lbl = f"✅ {v_name}  •  {v_count}" if is_v_act else f"✈️ {v_name}  •  {v_count}"
+                        st.markdown(
+                            f'<span class="{v_cls}" style="display:none;"></span>',
+                            unsafe_allow_html=True,
                         )
-                        st.session_state[f"page_num_admin_{rec_s_name}"] = 1
-                        st.rerun()
+                        if st.button(
+                            v_lbl,
+                            key=f"admin_visa_card_btn_{rec_s_name}_{v_name}_{idx}",
+                            use_container_width=True,
+                        ):
+                            st.session_state["selected_visa_filter"] = (
+                                "All"
+                                if st.session_state["selected_visa_filter"] == v_name
+                                else v_name
+                            )
+                            st.session_state[f"page_num_admin_{rec_s_name}"] = 1
+                            st.rerun()
 
             if st.session_state["selected_visa_filter"] != "All":
                 if st.button(
