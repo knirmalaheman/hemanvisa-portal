@@ -11902,8 +11902,11 @@ show_case_password=True,
                 st.markdown(_kpi_ring(_t, _v, _ct, _cc, _pc, _col), unsafe_allow_html=True)
 
         pass
-        qa_box = st.sidebar.expander("⚡ Quick Actions")
-        q_r1_1, q_r1_2, q_r1_3, q_r1_4 = [qa_box] * 4
+        qa_cases = st.sidebar.expander("📁 Cases & Requests")
+        qa_workers = st.sidebar.expander("👥 Workers & Attendance")
+        qa_comm = st.sidebar.expander("💬 Notices & Messages")
+        qa_tools = st.sidebar.expander("⚙️ Admin Tools")
+        q_r1_1, q_r1_2, q_r1_3, q_r1_4 = qa_workers, qa_workers, qa_cases, qa_cases
         with q_r1_1:
             st.markdown(
                 '<span class="qa-tile qa-blue" style="display:none;"></span>',
@@ -11949,7 +11952,7 @@ show_case_password=True,
             ):
                 admin_delete_requests_dialog()
 
-        q_r2_1, q_r2_2, q_r2_3, q_r2_4 = [qa_box] * 4
+        q_r2_1, q_r2_2, q_r2_3, q_r2_4 = qa_cases, qa_workers, qa_workers, qa_comm
         with q_r2_1:
             st.markdown(
                 '<span class="qa-tile qa-rose" style="display:none;"></span>',
@@ -11995,7 +11998,7 @@ show_case_password=True,
             ):
                 admin_notice_dialog()
 
-        q_r3_1, q_r3_2, q_r3_3, q_r3_4 = [qa_box] * 4
+        q_r3_1, q_r3_2, q_r3_3, q_r3_4 = qa_cases, qa_tools, qa_tools, qa_workers
         with q_r3_1:
             st.markdown(
                 '<span class="qa-tile qa-crimson" style="display:none;"></span>',
@@ -12049,7 +12052,7 @@ show_case_password=True,
                 toggle_all_workers_block(not all_blk_d)
                 st.rerun()
 
-        q_r4_1, q_r4_2, q_r4_3, _q_r4_4_spare = [qa_box] * 4
+        q_r4_1, q_r4_2, q_r4_3, _q_r4_4_spare = qa_cases, qa_comm, qa_cases, qa_cases
         with q_r4_1:
             st.markdown(
                 '<span class="qa-tile qa-indigo" style="display:none;"></span>',
