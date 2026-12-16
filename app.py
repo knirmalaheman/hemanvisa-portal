@@ -89,6 +89,7 @@ SYSTEM_SHEETS = {
     "App_Config",
     "App_Edit_Requests",
     "App_Messages",
+    "App_Notifications",
 }
 
 if not os.path.exists(PDF_BASE_DIR):
@@ -3787,6 +3788,235 @@ def load_data(sheet_name=0):
     return None
 
 
+# =====================================================================
+# 🔔 CASE NOTIFICATIONS (worker ki popup) - New case / Allocate / Delete / Status update
+# Sheet: App_Notifications (auto create avtundi)
+# =====================================================================
+NOTIF_COLS = [
+    "Notif_ID", "Worker", "Event", "Case_ID", "Case_Name",
+    "Sheet", "Message", "Created_By", "Created_At", "Is_Seen",
+]
+# ee columns marpulu notification ivvavu (system / noisy columns)
+_NOTIF_IGNORE_COLS = {
+    "updatedby", "updatedat", "actiontype", "password", "pass", "caseid",
+    "rescheduled", "reschedulecount",
+}
+_NOTIF_MAX_ROWS = 600
+_NOTIF_MAX_EVENTS_PER_SAVE = 100
+
+
+def _notif_actor_label():
+    try:
+        if st.session_state.get("role") == "admin":
+            return "Admin"
+        return str(st.session_state.get("username", "") or "System").strip() or "System"
+    except Exception:
+        return "System"
+
+
+def _notif_cell(v):
+    s = str(v if v is not None else "").strip()
+    return "" if s.lower() == "nan" else s
+
+
+def _notif_df_to_map(df, worker_col, name_col):
+    out = {}
+    if df is None or df.empty or "Case_ID" not in df.columns:
+        return out
+    for rec in df.fillna("").astype(str).to_dict(orient="records"):
+        cid = _notif_cell(rec.get("Case_ID", ""))
+        if cid:
+            out[cid] = rec
+    return out
+
+
+def _build_case_notifications(sheet_name, df_old, df_new, actor):
+    """Old vs new sheet compare chesi, evariki notification ivvalo list return chestundi."""
+    events = []
+    if df_new is None or "Case_ID" not in df_new.columns:
+        return events
+    base_df = df_new if df_new is not None and not df_new.empty else df_old
+    worker_col = find_worker_column_strict(df_new) or find_worker_column_strict(df_old)
+    if not worker_col:
+        return events
+    name_col = _detect_case_username_col(df_new) or _detect_case_username_col(df_old)
+
+    old_map = _notif_df_to_map(df_old, worker_col, name_col)
+    new_map = _notif_df_to_map(df_new, worker_col, name_col)
+    now_ts = time.time()
+    recent = st.session_state.setdefault("_notif_recent_adds", {})
+    for k in [k for k, v in recent.items() if now_ts - v[0] > 180]:
+        recent.pop(k, None)
+    sheet_low = str(sheet_name).lower()
+
+    def _w(rec):
+        v = _notif_cell(rec.get(worker_col, "")) if rec else ""
+        return "" if is_not_assigned_value(v) else v
+
+    def _nm(rec):
+        return _notif_cell(rec.get(name_col, "")) if (rec and name_col) else ""
+
+    def _add(worker, event, cid, rec, msg):
+        if not worker:
+            return
+        if worker.strip().lower() == actor.strip().lower():
+            return  # worker tane chesina pani ki tanaki notification avasaram ledu
+        events.append({
+            "Worker": worker, "Event": event, "Case_ID": cid,
+            "Case_Name": _nm(rec), "Sheet": str(sheet_name), "Message": msg,
+        })
+
+    # ---- NEW cases ----
+    for cid, rec in new_map.items():
+        if cid in old_map:
+            continue
+        recent[cid] = (now_ts, str(sheet_name))
+        if "booked" in sheet_low:
+            ev, msg = "BOOKED", f"📅 Case moved to BOOKED sheet ({sheet_name})"
+        elif "issue" in sheet_low:
+            ev, msg = "ISSUE", f"⚠️ Case moved to ISSUES sheet ({sheet_name})"
+        elif "ds160" in re.sub(r"[^a-z0-9]", "", sheet_low):
+            ev, msg = "DS160", f"📝 Case added to DS160 sheet ({sheet_name})"
+        else:
+            ev, msg = "NEW_CASE", f"🆕 New case allocated to you in '{sheet_name}'"
+        _add(_w(rec), ev, cid, rec, msg)
+
+    # ---- REMOVED cases ----
+    for cid, rec in old_map.items():
+        if cid in new_map:
+            continue
+        rc = recent.get(cid)
+        if rc and rc[1] != str(sheet_name):
+            continue  # vere sheet ki move ayyindi (Booked/Issues/DS160) - delete kaadu
+        _add(_w(rec), "DELETED", cid, rec, f"🗑️ Case deleted / removed from '{sheet_name}'")
+
+    # ---- CHANGED cases ----
+    common_cols = [c for c in df_new.columns if df_old is not None and c in df_old.columns]
+    for cid, new_rec in new_map.items():
+        old_rec = old_map.get(cid)
+        if not old_rec:
+            continue
+        old_w, new_w = _w(old_rec), _w(new_rec)
+        if old_w.lower() != new_w.lower():
+            if new_w:
+                _add(new_w, "ALLOCATED", cid, new_rec, f"👤 Case allocated to you in '{sheet_name}'")
+            if old_w:
+                _add(old_w, "REASSIGNED", cid, old_rec,
+                     f"↪️ Case reassigned from you to {new_w or 'Not Assigned'} in '{sheet_name}'")
+            continue
+        if not new_w:
+            continue
+        status_changes, other_cols = [], []
+        for col in common_cols:
+            ck = re.sub(r"[^a-z0-9]", "", str(col).lower())
+            if ck in _NOTIF_IGNORE_COLS or col == worker_col:
+                continue
+            o, n = _notif_cell(old_rec.get(col, "")), _notif_cell(new_rec.get(col, ""))
+            if o == n:
+                continue
+            if any(t in ck for t in ("status", "ds160", "issue", "booking")):
+                status_changes.append(f"{col}: {o or '-'} → {n or '-'}")
+            else:
+                other_cols.append(str(col))
+        if status_changes:
+            _add(new_w, "STATUS_UPDATE", cid, new_rec,
+                 "🔄 Status updated – " + "; ".join(status_changes[:3]))
+        elif other_cols:
+            _add(new_w, "UPDATED", cid, new_rec,
+                 "✏️ Case updated – " + ", ".join(other_cols[:4]) + (" ..." if len(other_cols) > 4 else ""))
+    return events[:_NOTIF_MAX_EVENTS_PER_SAVE]
+
+
+def _store_notifications(events, actor):
+    if not events:
+        return
+    now = get_ist_now()
+    now_s = now.strftime("%Y-%m-%d %I:%M:%S %p")
+    rows = _read_sheet_rows("App_Notifications")
+    cleaned = []
+    cutoff = now - datetime.timedelta(days=3)
+    for r in rows:
+        rec = {c: str(r.get(c, "")).strip() for c in NOTIF_COLS}
+        if not rec["Worker"]:
+            continue
+        if rec["Is_Seen"].lower() == "yes":
+            try:
+                if datetime.datetime.strptime(rec["Created_At"], "%Y-%m-%d %I:%M:%S %p") < cutoff:
+                    continue  # chadivina paata notifications 3 rojula taruvata teesestam
+            except Exception:
+                pass
+        cleaned.append(rec)
+    base = int(time.time() * 1000)
+    for i, ev in enumerate(events):
+        cleaned.append({
+            "Notif_ID": f"N{base}{i}",
+            "Worker": ev["Worker"], "Event": ev["Event"], "Case_ID": ev["Case_ID"],
+            "Case_Name": ev["Case_Name"], "Sheet": ev["Sheet"], "Message": ev["Message"],
+            "Created_By": actor, "Created_At": now_s, "Is_Seen": "No",
+        })
+    cleaned = cleaned[-_NOTIF_MAX_ROWS:]
+    _write_sheet_records("App_Notifications", NOTIF_COLS, cleaned)
+
+
+def _notify_case_changes(sheet_name, df_old, df_new):
+    """save_data nundi call avtundi. Etuvanti error vachina case save ki ibbandi raadu."""
+    try:
+        if str(sheet_name).strip() in SYSTEM_SHEETS:
+            return
+        if df_old is None:
+            return
+        actor = _notif_actor_label()
+        events = _build_case_notifications(sheet_name, df_old, df_new, actor)
+        _store_notifications(events, actor)
+    except Exception as _ne:
+        st.session_state["_last_notif_error"] = str(_ne)
+
+
+def get_unseen_notifications(worker_name):
+    key = _norm_worker_name(worker_name).lower()
+    if not key:
+        return []
+    out = []
+    for r in _read_sheet_rows("App_Notifications"):
+        if _norm_worker_name(r.get("Worker", "")).lower() != key:
+            continue
+        if str(r.get("Is_Seen", "")).strip().lower() == "yes":
+            continue
+        out.append({c: str(r.get(c, "")).strip() for c in NOTIF_COLS})
+    out.reverse()  # latest mundu
+    return out
+
+
+def mark_notifications_seen(notif_ids):
+    ids = {str(i) for i in (notif_ids or [])}
+    if not ids:
+        return
+    rows = _read_sheet_rows("App_Notifications")
+    recs = []
+    for r in rows:
+        rec = {c: str(r.get(c, "")).strip() for c in NOTIF_COLS}
+        if rec["Notif_ID"] in ids:
+            rec["Is_Seen"] = "Yes"
+        recs.append(rec)
+    _write_sheet_records("App_Notifications", NOTIF_COLS, recs)
+
+
+@st.dialog("🔔 New Notifications", width="large")
+def worker_notifications_dialog(items):
+    st.markdown(f"### You have **{len(items)}** new update(s)")
+    for it in items[:40]:
+        with st.container(border=True):
+            cname = f" – {it['Case_Name']}" if it.get("Case_Name") else ""
+            st.markdown(f"**{it.get('Message', '')}**")
+            st.caption(
+                f"Case ID: {it.get('Case_ID', '')}{cname}  |  By: {it.get('Created_By', '')}  |  {it.get('Created_At', '')}"
+            )
+    if len(items) > 40:
+        st.info(f"+ {len(items) - 40} more updates")
+    if st.button("✅ OK, Got it", type="primary", use_container_width=True, key="notif_ok_btn"):
+        st.rerun()
+
+
 def save_data(df_to_save, sheet_name=0, wait=False):
     if "Category" in df_to_save.columns:
         df_to_save = df_to_save.rename(columns={"Category": ""})
@@ -3804,6 +4034,8 @@ def save_data(df_to_save, sheet_name=0, wait=False):
             target_sheet_key = str(keys[sheet_name])
 
     df_to_save = reorder_dataframe_columns(df_to_save)
+    _notif_old_df = cached_sheets.get(target_sheet_key) if cached_sheets else None
+    _notif_old_df = _notif_old_df.copy() if _notif_old_df is not None else None
     sheets_data[target_sheet_key] = df_to_save
 
     _update_session_sheets_cache({target_sheet_key: df_to_save})
@@ -3812,6 +4044,8 @@ def save_data(df_to_save, sheet_name=0, wait=False):
     except Exception:
         pass
     push_ok = _push_sheet_to_webapp(target_sheet_key, df_to_save, all_sheets_dict=None, wait=wait)
+    if push_ok is not False:
+        _notify_case_changes(target_sheet_key, _notif_old_df, df_to_save)
     st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
     st.session_state.pop("_parsed_meta_cache", None)
     st.session_state["_last_id_sync_mtime"] = _get_file_mtime()
@@ -11236,6 +11470,9 @@ dialog_map = {
         .get("can_update", True),
     ),
 }
+_dialog_busy_this_run = bool(
+    st.session_state.get("pending_login_reason") or st.session_state.get("open_dialog")
+)
 if st.session_state.get("pending_login_reason"):
     _plr = st.session_state["pending_login_reason"]
     st.session_state.pop("pending_login_reason", None)
@@ -11272,6 +11509,24 @@ elif st.session_state["open_dialog"] == "edit_case_popup":
         )
     else:
         close_case_popup_state()
+
+
+# ---------- 🔔 Worker notification popup (login / refresh / edepaina rerun lo) ----------
+if (
+    st.session_state.get("logged_in")
+    and st.session_state.get("role") != "admin"
+    and not _dialog_busy_this_run
+):
+    try:
+        _w_unseen = get_unseen_notifications(st.session_state.get("username", ""))
+    except Exception:
+        _w_unseen = []
+    if _w_unseen:
+        try:
+            mark_notifications_seen([n["Notif_ID"] for n in _w_unseen])
+        except Exception:
+            pass
+        worker_notifications_dialog(_w_unseen)
 
 
 # ---------- Professional left sidebar (logged-in users only) ----------
