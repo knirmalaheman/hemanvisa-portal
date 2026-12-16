@@ -11281,18 +11281,8 @@ if st.session_state.get("logged_in"):
     [data-testid="stToolbarActions"],[data-testid="stMainMenu"],[data-testid="stAppDeployButton"],[data-testid="stDecoration"]{display:none!important}
     section[data-testid="stSidebar"][data-testid="stSidebar"]{background:#ffffff!important;border-right:1px solid #e2e8f0;top:72px!important;height:calc(100vh - 72px)!important;z-index:99980!important}
     [data-testid="stDialog"],div[data-baseweb="modal"]{z-index:100005!important}
-    /* ===== HAMBURGER MENU BUTTON (blue round) - opens the sidebar menu under the top banner ===== */
-    [data-testid="stSidebarCollapsedControl"],[data-testid="collapsedControl"],[data-testid="stExpandSidebarButton"]{
-        position:fixed!important;top:13px!important;left:16px!important;z-index:100010!important;display:flex!important;visibility:visible!important;opacity:1!important}
-    [data-testid="stSidebarCollapsedControl"] button,[data-testid="collapsedControl"] button,button[data-testid="stExpandSidebarButton"],[data-testid="stExpandSidebarButton"] button,
-    [data-testid="stSidebarCollapseButton"] button,button[data-testid="stSidebarCollapseButton"]{
-        width:46px!important;height:46px!important;min-height:46px!important;border-radius:50%!important;padding:0!important;
-        background:url("data:image/svg+xml;utf8,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'><path d='M4 7h16M4 12h16M4 17h16' stroke='white' stroke-width='2.6' stroke-linecap='round'/></svg>") center/26px 26px no-repeat,radial-gradient(circle at 30% 25%,#38bdf8 0%,#1d4ed8 55%,#0b2a6f 100%)!important;
-        border:3px solid #7dd3fc!important;box-shadow:0 4px 14px rgba(29,78,216,.55),inset 0 2px 4px rgba(255,255,255,.35)!important;
-        color:transparent!important;font-size:0!important;cursor:pointer;transition:transform .12s}
-    [data-testid="stSidebarCollapsedControl"] button:hover,[data-testid="collapsedControl"] button:hover,button[data-testid="stExpandSidebarButton"]:hover,[data-testid="stSidebarCollapseButton"] button:hover{transform:scale(1.08)}
-    [data-testid="stSidebarCollapsedControl"] button *,[data-testid="collapsedControl"] button *,[data-testid="stExpandSidebarButton"] *,[data-testid="stSidebarCollapseButton"] button *{opacity:0!important;font-size:0!important}
-    [data-testid="stSidebarCollapseButton"]{position:fixed!important;top:13px!important;left:16px!important;z-index:100010!important}
+    /* native Streamlit sidebar toggles are hidden; our own hamburger button (injected by JS) clicks them */
+    [data-testid="stSidebarCollapsedControl"],[data-testid="collapsedControl"],[data-testid="stExpandSidebarButton"],[data-testid="stSidebarCollapseButton"]{opacity:0!important;pointer-events:none!important}
     /* sidebar opens as a white panel right under the banner */
     section[data-testid="stSidebar"][data-testid="stSidebar"]{box-shadow:6px 8px 24px rgba(15,23,42,.18)!important;border-radius:0 0 14px 0!important}
     section[data-testid="stSidebar"][data-testid="stSidebar"] .action-group-title{color:#64748b!important;border-color:#e2e8f0!important;background:transparent!important;font-size:11px;margin:14px 0 2px}
@@ -11314,6 +11304,50 @@ if st.session_state.get("logged_in"):
     [data-testid="stMain"] .workspace-header-bar,[data-testid="stMain"] .section-banner{margin-top:0!important;margin-bottom:0!important}
     [data-testid="stMain"] .kpi-ring{margin:0 0 6px!important}
     </style>""", unsafe_allow_html=True)
+
+    components.html(
+        """
+        <script>
+        (function() {
+            const doc = window.parent.document;
+            if (doc.getElementById("hv-menu-btn")) return;
+            const st = doc.createElement("style");
+            st.id = "hv-menu-btn-style";
+            st.textContent = `
+              #hv-menu-btn{position:fixed;top:12px;left:16px;width:48px;height:48px;border-radius:50%;
+                z-index:2147483000;cursor:pointer;padding:0;border:3px solid #7dd3fc;
+                background:radial-gradient(circle at 30% 25%,#38bdf8 0%,#1d4ed8 55%,#0b2a6f 100%);
+                box-shadow:0 4px 14px rgba(29,78,216,.55),inset 0 2px 4px rgba(255,255,255,.35);
+                display:flex;align-items:center;justify-content:center;transition:transform .12s}
+              #hv-menu-btn:hover{transform:scale(1.08)}
+              #hv-menu-btn:active{transform:scale(.94)}`;
+            doc.head.appendChild(st);
+            const b = doc.createElement("button");
+            b.id = "hv-menu-btn";
+            b.type = "button";
+            b.title = "Menu";
+            b.innerHTML = '<svg width="26" height="26" viewBox="0 0 24 24"><path d="M4 7h16M4 12h16M4 17h16" stroke="white" stroke-width="2.6" stroke-linecap="round" fill="none"/></svg>';
+            b.addEventListener("click", function() {
+                const sel = [
+                    '[data-testid="stSidebarCollapseButton"] button',
+                    'button[data-testid="stSidebarCollapseButton"]',
+                    '[data-testid="stExpandSidebarButton"]',
+                    '[data-testid="stSidebarCollapsedControl"] button',
+                    '[data-testid="collapsedControl"] button',
+                    'button[kind="header"]'
+                ];
+                for (const q of sel) {
+                    const el = doc.querySelector(q);
+                    if (el) { el.click(); return; }
+                }
+            });
+            doc.body.appendChild(b);
+        })();
+        </script>
+        """,
+        height=0,
+        width=0,
+    )
 
 
 if not st.session_state["logged_in"]:
