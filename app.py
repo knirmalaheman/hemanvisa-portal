@@ -12913,28 +12913,37 @@ else:
     if visa_counts_w:
         pass
         visa_items_w = list(visa_counts_w.items())
-        w_vcols = [st.sidebar.expander("🛂 Visa Type")] * 1
-        for idx_v, (v_name_w, v_count_w) in enumerate(visa_items_w):
-            with w_vcols[idx_v % len(w_vcols)]:
-                is_wv_act = st.session_state["worker_selected_visa_filter"] == v_name_w
-                wv_cls = f"visa-chip visa-chip-active-{idx_v % 8}" if is_wv_act else f"visa-chip visa-chip-{idx_v % 8}"
-                wv_lbl = f"✅ {v_name_w}  •  {v_count_w}" if is_wv_act else f"✈️ {v_name_w}  •  {v_count_w}"
-                st.markdown(
-                    f'<span class="{wv_cls}" style="display:none;"></span>',
-                    unsafe_allow_html=True,
-                )
-                if st.button(
-                    wv_lbl,
-                    key=f"worker_visa_card_btn_{current_sheet}_{v_name_w}_{idx_v}",
-                    use_container_width=True,
-                ):
-                    st.session_state["worker_selected_visa_filter"] = (
-                        "All"
-                        if st.session_state["worker_selected_visa_filter"] == v_name_w
-                        else v_name_w
+        # Visa Type chips render in the MAIN page (same as admin), not the sidebar
+        st.markdown(
+            "<div style='font-size:12px;font-weight:800;letter-spacing:.9px;color:#475569;margin:2px 0 -2px;'>🛂 VISA TYPE</div>",
+            unsafe_allow_html=True,
+        )
+        _WV_PER_ROW = 6
+        for _wv_start in range(0, len(visa_items_w), _WV_PER_ROW):
+            _wv_items = visa_items_w[_wv_start:_wv_start + _WV_PER_ROW]
+            _wv_cols = st.columns(_WV_PER_ROW)
+            for _wv_off, (v_name_w, v_count_w) in enumerate(_wv_items):
+                idx_v = _wv_start + _wv_off
+                with _wv_cols[_wv_off]:
+                    is_wv_act = st.session_state["worker_selected_visa_filter"] == v_name_w
+                    wv_cls = f"visa-chip visa-chip-active-{idx_v % 8}" if is_wv_act else f"visa-chip visa-chip-{idx_v % 8}"
+                    wv_lbl = f"✅ {v_name_w}  •  {v_count_w}" if is_wv_act else f"✈️ {v_name_w}  •  {v_count_w}"
+                    st.markdown(
+                        f'<span class="{wv_cls}" style="display:none;"></span>',
+                        unsafe_allow_html=True,
                     )
-                    st.session_state[f"page_num_worker_{current_sheet}"] = 1
-                    st.rerun()
+                    if st.button(
+                        wv_lbl,
+                        key=f"worker_visa_card_btn_{current_sheet}_{v_name_w}_{idx_v}",
+                        use_container_width=True,
+                    ):
+                        st.session_state["worker_selected_visa_filter"] = (
+                            "All"
+                            if st.session_state["worker_selected_visa_filter"] == v_name_w
+                            else v_name_w
+                        )
+                        st.session_state[f"page_num_worker_{current_sheet}"] = 1
+                        st.rerun()
 
         if st.session_state["worker_selected_visa_filter"] != "All":
             if st.button(
