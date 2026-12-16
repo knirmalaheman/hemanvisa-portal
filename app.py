@@ -11278,6 +11278,14 @@ if st.session_state.get("logged_in"):
     section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"] button:focus-visible{outline:2px solid #2563eb!important;outline-offset:1px}
     section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has(.sel-on),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button,section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has(.sel-on),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button:hover{background:#1d4ed8!important;border-color:#1d4ed8!important;box-shadow:inset 4px 0 0 #f59e0b!important}
     section[data-testid="stSidebar"][data-testid="stSidebar"] div[data-testid="stElementContainer"]:is(:has(.nav-tab-active),:has(.sel-on),:has([class*="visa-chip-active"])) + div[data-testid="stElementContainer"] button *{color:#ffffff!important}
+        section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details{background:#fff!important;border:1px solid #cbd5e1!important;border-radius:10px!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] summary{padding:11px 12px!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] summary *{color:#0f172a!important;font-weight:700!important;font-size:14px!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stExpander"] details[open] summary{background:#eff6ff!important}
+    section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stVerticalBlock"]{gap:.7rem!important}
+    [data-testid="stMain"] [data-testid="stVerticalBlock"]{gap:1.1rem!important}
+    [data-testid="stMain"] .workspace-header-bar,[data-testid="stMain"] .section-banner{margin-top:0!important;margin-bottom:0!important}
+    [data-testid="stMain"] .kpi-ring{margin:0 0 6px!important}
     </style>""", unsafe_allow_html=True)
 
 
@@ -11624,12 +11632,9 @@ elif st.session_state["role"] == "admin":
             key="dash_overall_search_input",
         ).strip()
 
-        st.sidebar.markdown(
-            "<div class='action-group-title'>👥 FILTER BY LEAD NAME:</div>",
-            unsafe_allow_html=True,
-        )
+        pass
         lead_options = ["All", "Kiran", "Shanthi"]
-        l_btn_cols = [st.sidebar] * 3
+        l_btn_cols = [st.sidebar.expander("👥 Filter by Lead")] * 3
         for l_idx, l_name in enumerate(lead_options):
             with l_btn_cols[l_idx]:
                 is_l_act = st.session_state["admin_selected_lead"] == l_name
@@ -11649,11 +11654,8 @@ elif st.session_state["role"] == "admin":
 
         visible_dash_sheets = [s for s in sheets if str(s).strip() not in SYSTEM_SHEETS]
         if visible_dash_sheets:
-            st.sidebar.markdown(
-                "<div class='action-group-title'>📑 SWITCH SHEET (DASHBOARD FILTER):</div>",
-                unsafe_allow_html=True,
-            )
-            sw_cols = [st.sidebar] * 1
+            pass
+            sw_cols = [st.sidebar.expander("📑 Switch Sheet")] * 1
             for idx, s_name in enumerate(visible_dash_sheets):
                 with sw_cols[idx % len(sw_cols)]:
                     is_active = s_name == dash_s_name
@@ -11886,11 +11888,9 @@ show_case_password=True,
             with _kc:
                 st.markdown(_kpi_ring(_t, _v, _ct, _cc, _pc, _col), unsafe_allow_html=True)
 
-        st.sidebar.markdown(
-            "<div class='action-group-title'>⚡ QUICK ACTIONS & REPORTS:</div>",
-            unsafe_allow_html=True,
-        )
-        q_r1_1, q_r1_2, q_r1_3, q_r1_4 = [st.sidebar] * 4
+        pass
+        qa_box = st.sidebar.expander("⚡ Quick Actions")
+        q_r1_1, q_r1_2, q_r1_3, q_r1_4 = [qa_box] * 4
         with q_r1_1:
             st.markdown(
                 '<span class="qa-tile qa-blue" style="display:none;"></span>',
@@ -11936,7 +11936,7 @@ show_case_password=True,
             ):
                 admin_delete_requests_dialog()
 
-        q_r2_1, q_r2_2, q_r2_3, q_r2_4 = [st.sidebar] * 4
+        q_r2_1, q_r2_2, q_r2_3, q_r2_4 = [qa_box] * 4
         with q_r2_1:
             st.markdown(
                 '<span class="qa-tile qa-rose" style="display:none;"></span>',
@@ -11982,7 +11982,7 @@ show_case_password=True,
             ):
                 admin_notice_dialog()
 
-        q_r3_1, q_r3_2, q_r3_3, q_r3_4 = [st.sidebar] * 4
+        q_r3_1, q_r3_2, q_r3_3, q_r3_4 = [qa_box] * 4
         with q_r3_1:
             st.markdown(
                 '<span class="qa-tile qa-crimson" style="display:none;"></span>',
@@ -12036,7 +12036,7 @@ show_case_password=True,
                 toggle_all_workers_block(not all_blk_d)
                 st.rerun()
 
-        q_r4_1, q_r4_2, q_r4_3, _q_r4_4_spare = [st.sidebar] * 4
+        q_r4_1, q_r4_2, q_r4_3, _q_r4_4_spare = [qa_box] * 4
         with q_r4_1:
             st.markdown(
                 '<span class="qa-tile qa-indigo" style="display:none;"></span>',
@@ -12151,12 +12151,9 @@ show_case_password=True,
             if st.button("➕  Add New Case", key="admin_rec_add_case", use_container_width=True):
                 add_case_dialog("admin", is_admin=True)
 
-        st.sidebar.markdown(
-            "<div class='action-group-title'>👥 FILTER BY LEAD NAME:</div>",
-            unsafe_allow_html=True,
-        )
+        pass
         lead_options_r = ["All", "Kiran", "Shanthi"]
-        r_l_cols = [st.sidebar] * 3
+        r_l_cols = [st.sidebar.expander("👥 Filter by Lead")] * 3
         for l_idx_r, l_name_r in enumerate(lead_options_r):
             with r_l_cols[l_idx_r]:
                 is_rl_act = st.session_state["records_selected_lead"] == l_name_r
@@ -12176,12 +12173,9 @@ show_case_password=True,
                     st.rerun()
 
         if visa_counts_r:
-            st.sidebar.markdown(
-                "<div class='action-group-title'>✈️ FILTER BY VISA TYPE:</div>",
-                unsafe_allow_html=True,
-            )
+            pass
             visa_items = list(visa_counts_r.items())
-            w_cols = [st.sidebar] * 1
+            w_cols = [st.sidebar.expander("🛂 Visa Type")] * 1
             for idx, (v_name, v_count) in enumerate(visa_items):
                 with w_cols[idx % len(w_cols)]:
                     is_v_act = st.session_state["selected_visa_filter"] == v_name
@@ -12216,11 +12210,8 @@ show_case_password=True,
 
         rec_visible_sheets = [s for s in sheets if str(s).strip() not in SYSTEM_SHEETS]
         if rec_visible_sheets:
-            st.sidebar.markdown(
-                "<div class='action-group-title'>📑 SWITCH SHEET:</div>",
-                unsafe_allow_html=True,
-            )
-            sw_cols_r = [st.sidebar] * 1
+            pass
+            sw_cols_r = [st.sidebar.expander("📑 Switch Sheet")] * 1
             for s_idx, s_name in enumerate(rec_visible_sheets):
                 with sw_cols_r[s_idx % len(sw_cols_r)]:
                     is_act = s_name == rec_s_name
@@ -12426,8 +12417,9 @@ else:
         st.info(f"🔔 Meeku **{unread_w_cnt}** kotha message(s) vachayi! Chudataniki **💬 Messages ({unread_w_cnt})** click cheyandi.")
 
     msg_btn_label_w = f"💬 Messages ({unread_w_cnt})" if unread_w_cnt > 0 else "💬 Messages"
-    w_c1, w_c2, w_c3, w_c4 = [st.sidebar] * 4
-    w_c8, w_c5, w_c6, w_c7 = [st.sidebar] * 4
+    wqa_box = st.sidebar.expander("⚡ Quick Actions")
+    w_c1, w_c2, w_c3, w_c4 = [wqa_box] * 4
+    w_c8, w_c5, w_c6, w_c7 = [wqa_box] * 4
     with w_c1:
         if can_add:
             st.markdown(
@@ -12584,11 +12576,8 @@ else:
 
     w_visible_sheets = [s for s in sheets if str(s).strip() not in SYSTEM_SHEETS]
     if w_visible_sheets:
-        st.sidebar.markdown(
-            "<div class='action-group-title'>📑 SWITCH SHEET:</div>",
-            unsafe_allow_html=True,
-        )
-        w_sw_cols = [st.sidebar] * 1
+        pass
+        w_sw_cols = [st.sidebar.expander("📑 Switch Sheet")] * 1
         palette_w = ["admin-btn-0", "admin-btn-1", "admin-btn-2", "admin-btn-3", "admin-btn-4", "admin-btn-5"]
         for s_idx_w, s_name_w in enumerate(w_visible_sheets):
             with w_sw_cols[s_idx_w % len(w_sw_cols)]:
@@ -12630,12 +12619,9 @@ else:
     if not user_rows_w.empty:
         user_rows_w["__orig_idx__"] = user_rows_w.index
 
-    st.sidebar.markdown(
-        "<div class='action-group-title'>👥 FILTER BY LEAD NAME:</div>",
-        unsafe_allow_html=True,
-    )
+    pass
     lead_options_w = ["All", "Kiran", "Shanthi"]
-    wl_cols = [st.sidebar] * 3
+    wl_cols = [st.sidebar.expander("👥 Filter by Lead")] * 3
     for l_idx_w, l_name_w in enumerate(lead_options_w):
         with wl_cols[l_idx_w]:
             is_wl_act = st.session_state["worker_selected_lead"] == l_name_w
@@ -12704,12 +12690,9 @@ else:
         visa_counts_w = v_series_w.value_counts().to_dict()
 
     if visa_counts_w:
-        st.sidebar.markdown(
-            "<div class='action-group-title'>✈️ FILTER BY VISA TYPE:</div>",
-            unsafe_allow_html=True,
-        )
+        pass
         visa_items_w = list(visa_counts_w.items())
-        w_vcols = [st.sidebar] * 1
+        w_vcols = [st.sidebar.expander("🛂 Visa Type")] * 1
         for idx_v, (v_name_w, v_count_w) in enumerate(visa_items_w):
             with w_vcols[idx_v % len(w_vcols)]:
                 is_wv_act = st.session_state["worker_selected_visa_filter"] == v_name_w
