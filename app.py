@@ -242,42 +242,55 @@ def _row_ds160_number(row_data):
     return ""
 
 
+_DS160_IDX = {"sig": None, "by_cid": {}, "by_user": {}}
+
+
+def _build_ds160_index(all_sheets):
+    sig = (id(all_sheets), tuple(len(d) for d in all_sheets.values() if d is not None))
+    if _DS160_IDX["sig"] == sig:
+        return _DS160_IDX
+    by_cid, by_user = {}, {}
+    ordered = sorted(
+        [(n, d) for n, d in all_sheets.items()
+         if str(n).strip() not in SYSTEM_SHEETS and d is not None and not d.empty],
+        key=lambda t: 0 if "ds160" in re.sub(r"[^a-z0-9]", "", str(t[0]).lower()) else 1,
+    )
+    for _n, df_s in ordered:
+        ds_cols = [c for c in df_s.columns
+                   if "ds160" in _norm_key(c) and not any(x in _norm_key(c) for x in ("status", "sqa", "worker"))]
+        if not ds_cols:
+            continue
+        u_col = _detect_case_username_col(df_s)
+        cids = df_s["Case_ID"].astype(str).str.strip().str.lower().tolist() if "Case_ID" in df_s.columns else [""] * len(df_s)
+        unames = df_s[u_col].astype(str).str.strip().str.lower().tolist() if u_col in df_s.columns else [""] * len(df_s)
+        cols_vals = [df_s[c].astype(str).str.strip().tolist() for c in ds_cols]
+        for i in range(len(df_s)):
+            v = next((cv[i] for cv in cols_vals if cv[i] and cv[i].lower() not in ("nan", "none", "null")), "")
+            if not v:
+                continue
+            if cids[i] and cids[i] != "nan":
+                by_cid.setdefault(cids[i], v)
+            if unames[i] and unames[i] not in ("nan", "none"):
+                by_user.setdefault(unames[i], v)
+    _DS160_IDX.update(sig=sig, by_cid=by_cid, by_user=by_user)
+    return _DS160_IDX
+
+
 def lookup_ds160_number_for_case(row_data):
-    """Case ki sambandhinchina DS160 number ni teesukuntundi.
-    Order: 1) row lo own value  2) DS160 2026-27 sheet  3) Active (migata) sheets.
-    Match: Case_ID, leda Case Username."""
+    """Case ki DS160 number: 1) row lo own  2) DS160 2026-27 sheet  3) Active/migata sheets (Case_ID leda Username match)."""
     own = _row_ds160_number(row_data)
     if own:
         return own
     try:
-        cid = _clean_cell_text(row_data.get("Case_ID", "")) if row_data is not None else ""
-        uname = _get_case_field_ci(row_data, ["USERNAME", "Username", "Case Username", "user"])
-        cid_k, un_k = cid.lower(), uname.lower()
-        if not cid_k and not un_k:
-            return ""
+        cid = _clean_cell_text(row_data.get("Case_ID", "")).lower()
+        un = _get_case_field_ci(row_data, ["USERNAME", "Username", "Case Username", "user"]).lower()
         all_sheets = load_all_sheets_cached(_get_file_mtime())
         if not all_sheets:
             return ""
-        ds_sheets, other_sheets = [], []
-        for s_name, df_s in all_sheets.items():
-            if str(s_name).strip() in SYSTEM_SHEETS or df_s is None or df_s.empty:
-                continue
-            if "ds160" in re.sub(r"[^a-z0-9]", "", str(s_name).lower()):
-                ds_sheets.append(df_s)
-            else:
-                other_sheets.append(df_s)
-        for df_s in ds_sheets + other_sheets:
-            u_col = _detect_case_username_col(df_s)
-            for _, r in df_s.iterrows():
-                r_cid = _clean_cell_text(r.get("Case_ID", "")).lower() if "Case_ID" in df_s.columns else ""
-                r_un = _clean_cell_text(r.get(u_col, "")).lower() if u_col and u_col in df_s.columns else ""
-                if (cid_k and r_cid == cid_k) or (un_k and r_un == un_k):
-                    v = _row_ds160_number(r)
-                    if v:
-                        return v
+        idx = _build_ds160_index(all_sheets)
+        return idx["by_cid"].get(cid, "") or idx["by_user"].get(un, "")
     except Exception:
-        pass
-    return ""
+        return ""
 
 
 def build_booking_search_message(row_data):
@@ -585,7 +598,7 @@ def _fetch_sheets_from_webapp():
             except Exception as _e:
                 last_exc = _e
                 resp = None
-                time.sleep(1)
+                time.sleep(0.3)
         if resp is None:
             raise last_exc if last_exc else RuntimeError("Google Sheet fetch failed")
         text_body = resp.text.strip()
@@ -3164,29 +3177,28 @@ def _assign_case_username_based_ids(all_sheets):
     max_num = 1000
     username_to_id = {}
     modified = False
+    _bad = ("", "nan", "none", "not assigned", "unassigned", "-")
 
     for s_name, df in all_sheets.items():
         if df is None or str(s_name).strip() in SYSTEM_SHEETS:
             continue
         df.columns = df.columns.str.strip()
+        if "Case_ID" not in df.columns:
+            continue
         disp_col = _detect_case_username_col(df)
-        if "Case_ID" in df.columns:
-            for idx in df.index:
-                cid = str(df.at[idx, "Case_ID"]).strip()
-                if cid and cid.lower() != "nan":
-                    m = re.search(r"(\d+)", cid)
-                    if m:
-                        num = int(m.group(1))
-                        if num > max_num:
-                            max_num = num
-                    if disp_col and disp_col in df.columns:
-                        u_val = str(df.at[idx, disp_col]).strip()
-                        if _is_valid_case_username(u_val):
-                            u_key = u_val.lower()
-                            if u_key not in username_to_id:
-                                username_to_id[u_key] = cid
+        cids = df["Case_ID"].astype(str).str.strip().tolist()
+        unames = df[disp_col].astype(str).str.strip().tolist() if disp_col and disp_col in df.columns else [""] * len(cids)
+        for cid, u_val in zip(cids, unames):
+            if cid and cid.lower() != "nan":
+                m = re.search(r"(\d+)", cid)
+                if m:
+                    num = int(m.group(1))
+                    if num > max_num:
+                        max_num = num
+                if u_val.lower() not in _bad:
+                    username_to_id.setdefault(u_val.lower(), cid)
 
-    for s_name, df in all_sheets.items():
+    for s_name, df in list(all_sheets.items()):
         if df is None or str(s_name).strip() in SYSTEM_SHEETS:
             continue
         df.columns = df.columns.str.strip()
@@ -3194,27 +3206,24 @@ def _assign_case_username_based_ids(all_sheets):
         if "Case_ID" not in df.columns:
             df.insert(0, "Case_ID", "")
             modified = True
-
         disp_col = _detect_case_username_col(df)
-        for idx in df.index:
-            cid = str(df.at[idx, "Case_ID"]).strip()
+        cids = df["Case_ID"].astype(str).str.strip().tolist()
+        unames = df[disp_col].astype(str).str.strip().tolist() if disp_col and disp_col in df.columns else [""] * len(cids)
+        changed = False
+        for i, cid in enumerate(cids):
             if cid == "" or cid.lower() == "nan":
-                u_key = ""
-                if disp_col and disp_col in df.columns:
-                    u_val = str(df.at[idx, disp_col]).strip()
-                    if _is_valid_case_username(u_val):
-                        u_key = u_val.lower()
-
+                u_key = unames[i].lower() if unames[i].lower() not in _bad else ""
                 if u_key and u_key in username_to_id:
-                    df.at[idx, "Case_ID"] = username_to_id[u_key]
+                    cids[i] = username_to_id[u_key]
                 else:
                     max_num += 1
-                    new_cid = f"HM{max_num}"
-                    df.at[idx, "Case_ID"] = new_cid
+                    cids[i] = f"HM{max_num}"
                     if u_key:
-                        username_to_id[u_key] = new_cid
-                modified = True
-
+                        username_to_id[u_key] = cids[i]
+                changed = True
+        if changed:
+            df["Case_ID"] = cids
+            modified = True
         all_sheets[s_name] = df
 
     return all_sheets, modified
@@ -3665,6 +3674,23 @@ def get_worker_export_bytes(file_mtime, current_user, current_sheet):
             u_rows_cur = reorder_dataframe_columns(u_rows_cur)
             u_rows_cur.to_excel(writer, sheet_name=str(current_sheet)[:31], index=False)
     return worker_buffer.getvalue()
+
+
+def lazy_download_button(label, builder, file_name, mime, key, use_container_width=True):
+    """Download file ni page open ayyetappudu build cheyyadu. Click chesinappude build avutundi (fast UI)."""
+    ck = f"_lazy_dl_{key}"
+    ver = st.session_state.get("_gsheet_sync_version", 0)
+    cached = st.session_state.get(ck)
+    if cached and cached[0] == ver:
+        st.download_button(
+            label=f"⬇️ Save: {label}", data=cached[1], file_name=file_name, mime=mime,
+            use_container_width=use_container_width, key=f"{key}_save",
+        )
+        return
+    if st.button(label, key=f"{key}_prep", use_container_width=use_container_width):
+        with st.spinner("Preparing file..."):
+            st.session_state[ck] = (ver, builder())
+        st.rerun()
 
 
 def _is_core_download_sheet(sheet_name, default_active=None):
@@ -6504,11 +6530,6 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
             0,
         )
 
-        st.caption(f"DEBUG opts: {opts} | b_idx: {b_idx}")
-        st.caption(
-            f"🔎 DEBUG worker column used: `{login_c}` | username column: `{display_c}` | "
-            f"all columns: {list(df_full.columns)}"
-        )
         
         booking_status_choice = st.selectbox(
             "📌 Select Status",
@@ -12179,14 +12200,12 @@ elif st.session_state["role"] == "admin":
             )
         with dash_top_r:
             st.markdown('<span class="dl-excel-pill" style="display:none;"></span>', unsafe_allow_html=True)
-            gsheet_excel_bytes = get_admin_gsheet_export_bytes(_get_file_mtime())
-            st.download_button(
-                label="📥 Download Excel",
-                data=gsheet_excel_bytes,
-                file_name=EXCEL_FILE,
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
-                key="admin_dash_corner_dl_btn",
+            lazy_download_button(
+                "📥 Download Excel",
+                lambda: get_admin_gsheet_export_bytes(_get_file_mtime()),
+                EXCEL_FILE,
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "admin_dash_corner_dl_btn",
             )
 
         dash_s_name = st.session_state.get("dash_sheet", default_act_s)
@@ -12660,19 +12679,13 @@ show_case_password=True,
                 '<span class="qa-tile qa-emerald" style="display:none;"></span>',
                 unsafe_allow_html=True,
             )
-            try:
-                _adm_word_bytes, _adm_word_n = get_active_cases_word_bytes(_get_file_mtime(), "")
-                st.download_button(
-                    label=f"📄  Active Cases Word ({_adm_word_n})",
-                    data=_adm_word_bytes,
-                    file_name=f"Active_Cases_{get_ist_now().strftime('%Y-%m-%d')}.docx",
-                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    use_container_width=True,
-                    key="admin_active_cases_word_dl",
-                )
-            except Exception as _aw_err:
-                st.button("📄  Active Cases Word", key="admin_active_cases_word_err", disabled=True,
-                          use_container_width=True, help=str(_aw_err))
+            lazy_download_button(
+                "📄  Active Cases Word",
+                lambda: get_active_cases_word_bytes(_get_file_mtime(), "")[0],
+                f"Active_Cases_{get_ist_now().strftime('%Y-%m-%d')}.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "admin_active_cases_word_dl",
+            )
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
@@ -12885,14 +12898,12 @@ show_case_password=True,
 show_case_password=True,
         )
 
-        gsheet_all_bytes = get_admin_gsheet_export_bytes(_get_file_mtime())
-        st.download_button(
-            label="📥 Download Complete Excel File (All Sheets)",
-            data=gsheet_all_bytes,
-            file_name=EXCEL_FILE,
-            mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-            use_container_width=True,
-            key="admin_dl_all_btn",
+        lazy_download_button(
+            "📥 Download Complete Excel File (All Sheets)",
+            lambda: get_admin_gsheet_export_bytes(_get_file_mtime()),
+            EXCEL_FILE,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            "admin_dl_all_btn",
         )
 
 else:
@@ -13065,29 +13076,20 @@ else:
                 '<span class="admin-btn-5" style="display:none;"></span>',
                 unsafe_allow_html=True,
             )
-            w_dl_bytes_bar = get_worker_export_bytes(
-                _get_file_mtime(), current_user, current_sheet
+            lazy_download_button(
+                "📥 My Cases Excel",
+                lambda: get_worker_export_bytes(_get_file_mtime(), current_user, current_sheet),
+                f"{current_user}_Cases.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "worker_bar_excel_dl",
             )
-            st.download_button(
-                label="📥 My Cases Excel",
-                data=w_dl_bytes_bar,
-                file_name=f"{current_user}_Cases.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
-                key="worker_bar_excel_dl",
+            lazy_download_button(
+                "📄 My Active Cases Word",
+                lambda: get_active_cases_word_bytes(_get_file_mtime(), current_user)[0],
+                f"{current_user}_Active_Cases.docx",
+                "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+                "worker_active_cases_word_dl",
             )
-            try:
-                _w_word_bytes, _w_word_n = get_active_cases_word_bytes(_get_file_mtime(), current_user)
-                st.download_button(
-                    label=f"📄 My Active Cases Word ({_w_word_n})",
-                    data=_w_word_bytes,
-                    file_name=f"{current_user}_Active_Cases.docx",
-                    mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-                    use_container_width=True,
-                    key="worker_active_cases_word_dl",
-                )
-            except Exception as _ww_err:
-                st.caption(f"Word file generate kaaledu: {_ww_err}")
         else:
             st.button(
                 "📥 Download Excel",
@@ -13101,13 +13103,12 @@ else:
                 '<span class="admin-btn-2" style="display:none;"></span>',
                 unsafe_allow_html=True,
             )
-            st.download_button(
-                label="📦 Total File",
-                data=get_worker_total_core_export_bytes(_get_file_mtime()),
-                file_name="Total_Cases_Active_Booked_Issues_DS160.xlsx",
-                mime="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
-                use_container_width=True,
-                key="worker_bar_total_excel_dl",
+            lazy_download_button(
+                "📦 Total File",
+                lambda: get_worker_total_core_export_bytes(_get_file_mtime()),
+                "Total_Cases_Active_Booked_Issues_DS160.xlsx",
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+                "worker_bar_total_excel_dl",
             )
         else:
             st.button(
