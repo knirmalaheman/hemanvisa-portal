@@ -199,77 +199,6 @@ def _get_case_field_norm(row_data, candidate_names):
     return ""
 
 
-def _case_ds160_lookup_keys(row_data):
-    """Create safe matching keys for the same case across Active/DS160 sheets."""
-    if row_data is None:
-        return set()
-    keys = set()
-    for names in (
-        ["Case_ID", "Case ID", "CaseID"],
-        ["USERNAME", "Username", "Case Username", "user"],
-        ["Applicant Name", "Applicant_Name", "Applicant", "Case Name", "Name"],
-    ):
-        value = _get_case_field_norm(row_data, names)
-        if value:
-            keys.add(re.sub(r"[^a-z0-9]", "", value.lower()))
-    return {k for k in keys if k}
-
-
-def get_case_ds160_number(row_data, current_sheet=""):
-    """Read DS-160 number from this case, DS160_2026 sheet, or other DS160 sheet.
-    Matching priority: exact Case_ID, then username, then applicant name.
-    """
-    direct = _get_case_field_norm(row_data, [
-        "DS160 Number", "DS160 Numbers", "DS160_Number", "DS160_ID",
-        "DS-160 Number", "D160 Numbers", "DS 160"
-    ])
-    if direct:
-        return direct
-    target_keys = _case_ds160_lookup_keys(row_data)
-    if not target_keys:
-        return ""
-    try:
-        all_sheets = load_all_sheets_cached(_get_file_mtime())
-    except Exception:
-        return ""
-    if not isinstance(all_sheets, dict):
-        return ""
-    ordered_names = sorted(
-        all_sheets.keys(),
-        key=lambda n: (0 if "ds160_2026" in re.sub(r"[^a-z0-9]", "", str(n).lower()) else
-                       1 if "ds160" in re.sub(r"[^a-z0-9]", "", str(n).lower()) else
-                       2 if str(n).strip().lower() == str(current_sheet).strip().lower() else 3)
-    )
-    for sheet in ordered_names:
-        df = all_sheets.get(sheet)
-        if df is None or df.empty:
-            continue
-        df = df.copy()
-        df.columns = [str(c).strip() for c in df.columns]
-        # Only search DS160 sheets or the current Active sheet.
-        sn = re.sub(r"[^a-z0-9]", "", str(sheet).lower())
-        if "ds160" not in sn and str(sheet).strip().lower() != str(current_sheet).strip().lower():
-            continue
-        for _, candidate in df.iterrows():
-            cand_keys = _case_ds160_lookup_keys(candidate)
-            if not (target_keys & cand_keys):
-                continue
-            value = _get_case_field_norm(candidate, [
-                "DS160 Number", "DS160 Numbers", "DS160_Number", "DS160_ID",
-                "DS-160 Number", "D160 Numbers", "DS 160", "DS160"
-            ])
-            if not value:
-                for col in candidate.index:
-                    cn = _norm_key(col)
-                    if "ds160" in cn and "status" not in cn:
-                        value = _clean_cell_text(candidate.get(col, ""))
-                        if value:
-                            break
-            if value:
-                return value
-    return ""
-
-
 def build_cgi_search_message(row_data):
     u_name = _get_case_field_ci(row_data, ["USERNAME", "Username", "Case Username", "user"])
     p_word = _get_case_field_ci(
@@ -291,6 +220,66 @@ def build_cgi_search_message(row_data):
     )
 
 
+DS160_NUMBER_COL_CANDIDATES = [
+    "D160 Numbers", "DS160 Numbers", "DS160 Number", "DS 160 ID", "DS160 ID",
+    "DS-160 ID", "DS160_ID", "DS160", "DS 160",
+]
+
+
+def _row_ds160_number(row_data):
+    """Row lo own DS160 number column unte adi istundi (status column ni skip chestundi)."""
+    if row_data is None:
+        return ""
+    v = _get_case_field_norm(row_data, DS160_NUMBER_COL_CANDIDATES)
+    if v:
+        return v
+    for c in row_data.index:
+        nk = _norm_key(c)
+        if "ds160" in nk and "status" not in nk and "sqa" not in nk and "worker" not in nk:
+            v = _clean_cell_text(row_data.get(c, ""))
+            if v:
+                return v
+    return ""
+
+
+def lookup_ds160_number_for_case(row_data):
+    """Case ki sambandhinchina DS160 number ni teesukuntundi.
+    Order: 1) row lo own value  2) DS160 2026-27 sheet  3) Active (migata) sheets.
+    Match: Case_ID, leda Case Username."""
+    own = _row_ds160_number(row_data)
+    if own:
+        return own
+    try:
+        cid = _clean_cell_text(row_data.get("Case_ID", "")) if row_data is not None else ""
+        uname = _get_case_field_ci(row_data, ["USERNAME", "Username", "Case Username", "user"])
+        cid_k, un_k = cid.lower(), uname.lower()
+        if not cid_k and not un_k:
+            return ""
+        all_sheets = load_all_sheets_cached(_get_file_mtime())
+        if not all_sheets:
+            return ""
+        ds_sheets, other_sheets = [], []
+        for s_name, df_s in all_sheets.items():
+            if str(s_name).strip() in SYSTEM_SHEETS or df_s is None or df_s.empty:
+                continue
+            if "ds160" in re.sub(r"[^a-z0-9]", "", str(s_name).lower()):
+                ds_sheets.append(df_s)
+            else:
+                other_sheets.append(df_s)
+        for df_s in ds_sheets + other_sheets:
+            u_col = _detect_case_username_col(df_s)
+            for _, r in df_s.iterrows():
+                r_cid = _clean_cell_text(r.get("Case_ID", "")).lower() if "Case_ID" in df_s.columns else ""
+                r_un = _clean_cell_text(r.get(u_col, "")).lower() if u_col and u_col in df_s.columns else ""
+                if (cid_k and r_cid == cid_k) or (un_k and r_un == un_k):
+                    v = _row_ds160_number(r)
+                    if v:
+                        return v
+    except Exception:
+        pass
+    return ""
+
+
 def build_booking_search_message(row_data):
     u_name = _get_case_field_ci(row_data, ["USERNAME", "Username", "Case Username", "user"])
     p_word = _get_case_field_ci(
@@ -309,19 +298,7 @@ def build_booking_search_message(row_data):
     notice = _get_case_field_norm(row_data, ["Prior Notice", "Prior_Notice"])
     visa = _get_case_field_norm(row_data, ["Visa Type", "Visa_Type", "VisaType", "Visa"])
     remarks = _get_case_field_norm(row_data, ["Remarks", "Remark", "Issue Remark", "Issue_Remark"])
-    ds_id = _get_case_field_norm(
-        row_data, ["D160 Numbers", "DS160 Numbers", "DS160 Number", "DS 160 ID", "DS160 ID",
-                   "DS-160 ID", "DS160_ID", "DS160", "DS 160"]
-    )
-    if not ds_id:
-        for c in row_data.index:
-            if "ds160" in _norm_key(c) and "status" not in _norm_key(c):
-                v = _clean_cell_text(row_data.get(c, ""))
-                if v:
-                    ds_id = v
-                    break
-    if not ds_id:
-        ds_id = get_case_ds160_number(row_data)
+    ds_id = lookup_ds160_number_for_case(row_data)
     ds_status = ""
     for c in row_data.index:
         if _match_dropdown_col_type(c) == "ds160_status":
@@ -336,7 +313,7 @@ def build_booking_search_message(row_data):
         f"Prior Notice: {notice}\n"
         f"Visa Type: {visa}\n"
         f"Remarks: {remarks}\n"
-        f"D160 NUMBERS: {ds_id}\n"
+        f"DS160 NUMBERS: {ds_id}\n"
         f"DS160 Status: {ds_status}"
     )
 
@@ -356,6 +333,8 @@ def build_ds160_search_message(row_data):
                 if v:
                     ds_id = v
                     break
+    if not ds_id:
+        ds_id = lookup_ds160_number_for_case(row_data)
     surname = _get_case_field_norm(row_data, ["Surname", "Sur Name", "Last Name"])
     yob = _get_case_field_norm(row_data, ["Year of Birth", "YOB", "Birth Year"])
     if not yob:
@@ -6573,14 +6552,6 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                 ]
             )
 
-            # DS160 number is looked up from DS160_2026 / DS160 sheets and is editable here.
-            _ds160_existing = get_case_ds160_number(row_data, current_sheet=sheet_name)
-            _ds160_col = next((c for c in df_full.columns if "ds160" in _norm_key(c) and "status" not in _norm_key(c)), None)
-            if _ds160_col is None:
-                _ds160_col = "DS160_Number"
-                df_full[_ds160_col] = ""
-            _ds160_current = str(row_data.get(_ds160_col, "")).strip() or _ds160_existing
-
             f_col1, f_col2 = st.columns(2)
 
             for i, col_name in enumerate(cols_to_show):
@@ -6625,6 +6596,18 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                             index=ds_idx,
                             key=f"popup_ds160_status_{row_idx}_{col_name}",
                         )
+                    elif (
+                        "ds160" in _norm_key(col_name)
+                        and "status" not in _norm_key(col_name)
+                        and "sqa" not in _norm_key(col_name)
+                        and "worker" not in _norm_key(col_name)
+                        and not _clean_cell_text(row_data[col_name])
+                    ):
+                        updated_values[col_name] = st.text_input(
+                            f"{col_name}",
+                            value=lookup_ds160_number_for_case(row_data),
+                            key=f"popup_field_{row_idx}_{col_name}",
+                        )
                     elif _match_dropdown_col_type(col_name) == "visa_eligibility":
                         curr_ve_val = str(row_data[col_name]).strip()
                         ve_opts = list(VISA_ELIGIBILITY_OPTIONS)
@@ -6660,12 +6643,17 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                 key=f"popup_field_{row_idx}_{col_name}",
                             )
 
-            updated_values[_ds160_col] = st.text_input(
-                "DS160 Number (from DS160_2026 / Active Sheet)",
-                value=_ds160_current,
-                placeholder="DS-160 number will appear when a matching case is found",
-                key=f"popup_ds160_number_{sheet_name}_{row_idx}",
-            )
+            if not any(
+                "ds160" in _norm_key(c) and "status" not in _norm_key(c)
+                and "sqa" not in _norm_key(c) and "worker" not in _norm_key(c)
+                for c in cols_to_show
+            ):
+                st.text_input(
+                    "DS160 Number (from DS160 sheet - read only)",
+                    value=lookup_ds160_number_for_case(row_data),
+                    disabled=True,
+                    key=f"popup_ds160_ro_{row_idx}",
+                )
 
             st.markdown("<div style='height: 10px;'></div>", unsafe_allow_html=True)
 
