@@ -1012,8 +1012,6 @@ def load_permissions():
                 "is_active": str(r.get("is_active", "True")).strip().lower()
                 not in ["false", "0", "no"],
                 "password": str(r.get("password", "")).strip(),
-                "phone": str(r.get("phone", "")).strip(),
-                "wa_key": str(r.get("wa_key", "")).strip(),
             }
     meta["perms"] = perms
     return perms
@@ -1030,7 +1028,7 @@ def save_permissions(perms_dict):
     cols = [
         "Worker", "can_edit", "can_delete_req", "can_reschedule", "can_add",
         "can_update", "can_search", "can_download", "can_sync", "block_login",
-        "can_attendance", "is_active", "password", "phone", "wa_key",
+        "can_attendance", "is_active", "password",
     ]
     records = []
     for w, p in (perms_dict or {}).items():
@@ -1049,8 +1047,6 @@ def save_permissions(perms_dict):
                 "can_attendance": str(p.get("can_attendance", False)),
                 "is_active": str(p.get("is_active", True)),
                 "password": str(p.get("password", "") or ""),
-                "phone": str(p.get("phone", "") or "").strip(),
-                "wa_key": str(p.get("wa_key", "") or "").strip(),
             })
     _write_sheet_records("App_Permissions", cols, records)
 
@@ -4042,242 +4038,8 @@ def _store_notifications(events, actor):
     _write_sheet_records("App_Notifications", NOTIF_COLS, cleaned)
 
 
-# ======================= WHATSAPP NOTIFICATIONS (Add / Delete / Move) =======================
-# Case add, delete leda vere sheet ki move ayinappudu, mee WhatsApp number(s) ki message vellutundi.
-# Settings anni st.secrets lo untayi (code lo number/key pettakandi). Chusukondi: secrets.toml example.
-_WA_MAX_CASES_PER_MSG = 8
-_WA_LAST_STATUS = {"ok": None, "error": "", "ts": ""}
-
-
-def _wa_parse_recipient(raw):
-    """'9876543210:apikey' -> ('919876543210', 'apikey')."""
-    num, _, key = str(raw or "").strip().partition(":")
-    num = re.sub(r"\D", "", num)
-    if len(num) == 10:
-        num = "91" + num  # India default country code
-    return (num, key.strip()) if num else None
-
-
-def _wa_secret(key, default=""):
-    try:
-        v = st.secrets.get(key, default)
-        return default if v is None else v
-    except Exception:
-        return default
-
-
-def _wa_get_config():
-    """Worker WhatsApp numbers = Users & Passwords screen lo save chesinavi (App_Permissions sheet).
-    Optional: st.secrets lo WHATSAPP_RECIPIENTS (admin ki anni events) + provider settings."""
-    cfg = {
-        "provider": str(_wa_secret("WHATSAPP_PROVIDER", "callmebot") or "callmebot").strip().lower(),
-        "recipients": [],   # admin / owner: anni events (optional)
-        "workers": {},      # worker name (lowercase) -> (number, key)
-        "twilio_sid": str(_wa_secret("TWILIO_SID")).strip(),
-        "twilio_token": str(_wa_secret("TWILIO_TOKEN")).strip(),
-        "twilio_from": str(_wa_secret("TWILIO_WHATSAPP_FROM")).strip(),
-        "cloud_token": str(_wa_secret("WA_CLOUD_TOKEN")).strip(),
-        "cloud_phone_id": str(_wa_secret("WA_CLOUD_PHONE_ID")).strip(),
-        "cloud_template": str(_wa_secret("WA_CLOUD_TEMPLATE")).strip(),
-        "cloud_lang": str(_wa_secret("WA_CLOUD_LANG", "en") or "en").strip(),
-    }
-    for part in re.split(r"[,\n;]+", str(_wa_secret("WHATSAPP_RECIPIENTS")).strip()):
-        r = _wa_parse_recipient(part)
-        if r:
-            cfg["recipients"].append(r)
-    try:  # fallback: secrets lo [WORKER_WHATSAPP] table
-        wmap = _wa_secret("WORKER_WHATSAPP", None)
-        for wname, raw in (dict(wmap).items() if wmap else []):
-            r = _wa_parse_recipient(raw)
-            if r:
-                cfg["workers"][_norm_worker_name(wname).lower()] = r
-    except Exception:
-        pass
-    try:  # main source: admin screen lo save chesina numbers
-        for wname, p in load_permissions().items():
-            ph = str(p.get("phone", "") or "").strip()
-            if ph:
-                r = _wa_parse_recipient(f"{ph}:{p.get('wa_key', '')}")
-                if r:
-                    cfg["workers"][_norm_worker_name(wname).lower()] = r
-    except Exception:
-        pass
-    return cfg if (cfg["recipients"] or cfg["workers"]) else None
-
-
-def _wa_send_one(cfg, num, key, text):
-    if cfg["provider"] == "twilio":
-        url = f"https://api.twilio.com/2010-04-01/Accounts/{cfg['twilio_sid']}/Messages.json"
-        resp = requests.post(
-            url,
-            data={"From": cfg["twilio_from"], "To": f"whatsapp:+{num}", "Body": text},
-            auth=(cfg["twilio_sid"], cfg["twilio_token"]),
-            timeout=20,
-        )
-        return resp.status_code in (200, 201), resp
-    if cfg["provider"] in ("cloud", "meta", "whatsapp_cloud"):
-        # Meta WhatsApp Cloud API: template message (template lo 1 variable {{1}} undali, newlines raavu)
-        flat = re.sub(r"\s*\n\s*", " | ", text)
-        flat = re.sub(r"(\s*\|\s*){2,}", " | ", flat)
-        flat = re.sub(r" {2,}", " ", flat).strip(" |")
-        resp = requests.post(
-            f"https://graph.facebook.com/v19.0/{cfg['cloud_phone_id']}/messages",
-            headers={"Authorization": f"Bearer {cfg['cloud_token']}"},
-            json={
-                "messaging_product": "whatsapp", "to": num, "type": "template",
-                "template": {
-                    "name": cfg["cloud_template"], "language": {"code": cfg["cloud_lang"]},
-                    "components": [{"type": "body", "parameters": [{"type": "text", "text": flat[:900]}]}],
-                },
-            },
-            timeout=20,
-        )
-        return resp.status_code in (200, 201), resp
-    if not key:
-        raise ValueError("CallMeBot API key ledu (Users screen lo 🔑 key pettandi)")
-    resp = requests.get(  # callmebot
-        "https://api.callmebot.com/whatsapp.php",
-        params={"phone": "+" + num, "text": text, "apikey": key},
-        timeout=20,
-    )
-    return resp.status_code == 200, resp
-
-
-def _wa_send_worker(cfg, jobs):
-    """Background thread. jobs = [((num, key), text), ...]. Ikkada st.* vaadakudadu."""
-    errors, sent_any = [], False
-    for (num, key), text in jobs:
-        try:
-            good, resp = _wa_send_one(cfg, num, key, text)
-            if good:
-                sent_any = True
-            else:
-                errors.append(f"{num}: HTTP {resp.status_code} {resp.text[:120]}")
-        except Exception as e:
-            errors.append(f"{num}: {e}")
-    _WA_LAST_STATUS["ok"] = sent_any and not errors
-    _WA_LAST_STATUS["error"] = " | ".join(errors)
-    _WA_LAST_STATUS["ts"] = time.strftime("%Y-%m-%d %H:%M:%S")
-
-
-def _wa_build_events(sheet_name, df_old, df_new, actor):
-    """Old vs new compare: kotha case add, case delete/remove, vere sheet ki move - ivi matrame."""
-    if df_old is None or df_new is None:
-        return []
-    old_map = _notif_df_to_map(df_old, None, None)
-    new_map = _notif_df_to_map(df_new, None, None)
-    if not old_map and not new_map:
-        return []
-    try:
-        worker_col = find_worker_column_strict(df_new) or find_worker_column_strict(df_old)
-    except Exception:
-        worker_col = None
-    try:
-        name_col = _detect_case_username_col(df_new) or _detect_case_username_col(df_old)
-    except Exception:
-        name_col = None
-
-    now_ts = time.time()
-    recent = st.session_state.setdefault("_wa_recent_adds", {})
-    for k in [k for k, v in recent.items() if now_ts - v[0] > 180]:
-        recent.pop(k, None)
-    sheet_low = str(sheet_name).lower()
-    events = []
-
-    def _w(rec):
-        v = _notif_cell(rec.get(worker_col, "")) if (rec and worker_col) else ""
-        try:
-            return "" if is_not_assigned_value(v) else v
-        except Exception:
-            return v
-
-    def _nm(rec):
-        return _notif_cell(rec.get(name_col, "")) if (rec and name_col) else ""
-
-    for cid, rec in new_map.items():
-        if cid in old_map:
-            continue
-        recent[cid] = (now_ts, str(sheet_name))
-        if "delet" in sheet_low:
-            ev = "🗑️ DELETED (moved to Delete sheet)"
-        elif "booked" in sheet_low:
-            ev = "📅 MOVED to BOOKED"
-        elif "issue" in sheet_low:
-            ev = "⚠️ MOVED to ISSUES"
-        elif "ds160" in re.sub(r"[^a-z0-9]", "", sheet_low):
-            ev = "📝 MOVED to DS160"
-        else:
-            ev = "🆕 ADDED / moved into this sheet"
-        events.append({"ev": ev, "cid": cid, "name": _nm(rec), "worker": _w(rec), "sheet": str(sheet_name)})
-
-    for cid, rec in old_map.items():
-        if cid in new_map:
-            continue
-        rc = recent.get(cid)
-        if rc and rc[1] != str(sheet_name):
-            continue  # vere sheet ki move ayyindi - already "MOVED" message velindi
-        events.append({"ev": "🗑️ REMOVED / DELETED", "cid": cid, "name": _nm(rec),
-                       "worker": _w(rec), "sheet": str(sheet_name)})
-    return events
-
-
-def _wa_format_message(events, actor):
-    """Note: Password / sensitive columns ikkada pampamu - Case ID, name, worker, sheet matrame."""
-    stamp = get_ist_now().strftime("%d %b %Y, %I:%M %p")
-    lines = ["🔔 *HemanVisa Portal*", f"👤 By: {actor}  |  🕒 {stamp}", ""]
-    for e in events[:_WA_MAX_CASES_PER_MSG]:
-        lines.append(f"{e['ev']}")
-        lines.append(f"  Case ID: {e['cid']}")
-        if e["name"]:
-            lines.append(f"  Case: {e['name']}")
-        if e["worker"]:
-            lines.append(f"  Worker: {e['worker']}")
-        lines.append(f"  Sheet: {e['sheet']}")
-        lines.append("")
-    extra = len(events) - _WA_MAX_CASES_PER_MSG
-    if extra > 0:
-        lines.append(f"... +{extra} more case(s)")
-    return "\n".join(lines).strip()
-
-
-def _whatsapp_notify_case_changes(sheet_name, df_old, df_new):
-    """Prati case worker ki aa worker case matrame. Admin ki anni. Error vachina save ki ibbandi raadu."""
-    try:
-        if str(sheet_name).strip() in SYSTEM_SHEETS or df_old is None:
-            return
-        cfg = _wa_get_config()
-        if not cfg:
-            return
-        actor = _notif_actor_label()
-        events = _wa_build_events(sheet_name, df_old, df_new, actor)
-        if not events:
-            return
-        jobs = []
-        # 1) Admin / owner: anni events
-        admin_text = _wa_format_message(events, actor)
-        for rcp in cfg["recipients"]:
-            jobs.append((rcp, admin_text))
-        # 2) Prati case worker: vaari cases events matrame (tanaki tane chesina pani ki vaddu)
-        by_worker = {}
-        for e in events:
-            wk = _norm_worker_name(e.get("worker", "")).lower()
-            if wk and wk != _norm_worker_name(actor).lower():
-                by_worker.setdefault(wk, []).append(e)
-        for wk, wevents in by_worker.items():
-            rcp = cfg["workers"].get(wk)
-            if rcp and rcp not in cfg["recipients"]:
-                jobs.append((rcp, _wa_format_message(wevents, actor)))
-        if not jobs:
-            return
-        threading.Thread(target=_wa_send_worker, args=(cfg, jobs), daemon=True).start()
-    except Exception as _we:
-        _WA_LAST_STATUS["ok"] = False
-        _WA_LAST_STATUS["error"] = str(_we)
-
-
 def _notify_case_changes(sheet_name, df_old, df_new):
     """save_data nundi call avtundi. Etuvanti error vachina case save ki ibbandi raadu."""
-    _whatsapp_notify_case_changes(sheet_name, df_old, df_new)  # WhatsApp (add/delete/move)
     try:
         if str(sheet_name).strip() in SYSTEM_SHEETS:
             return
@@ -9388,13 +9150,11 @@ def permissions_dialog():
     with st.container(border=True):
         st.markdown("#### ➕ Add New Case Worker")
         st.caption("Kotha worker ni ikkada add cheste Case Worker dropdowns, Login Status lo kanipistaru. Ee password tho login avvachu.")
-        nw_c1, nw_c2, nw_c_ph, nw_c3 = st.columns([1.4, 1.4, 1.5, 1.1], gap="small")
+        nw_c1, nw_c2, nw_c3 = st.columns([1.6, 1.6, 1.2], gap="small")
         with nw_c1:
             new_worker_name = st.text_input("Worker Name", key="perm_new_worker_name", placeholder="e.g. Ravi")
         with nw_c2:
             new_worker_pwd = st.text_input("Password", key="perm_new_worker_pwd", placeholder="Set password")
-        with nw_c_ph:
-            new_worker_phone = st.text_input("📱 WhatsApp No.", key="perm_new_worker_phone", placeholder="e.g. 9876543210")
         with nw_c3:
             st.markdown("<div style='height: 28px;'></div>", unsafe_allow_html=True)
             if st.button("➕ Add Worker", key="perm_add_worker_btn", type="primary", use_container_width=True):
@@ -9418,9 +9178,6 @@ def permissions_dialog():
                         })
                         if key_use.lower() in perms_only_workers or not existing_key:
                             p_new["password"] = pw
-                        _ph_new = re.sub(r"\D", "", new_worker_phone or "")
-                        if _ph_new:
-                            p_new["phone"] = _ph_new
                         current_perms[key_use] = p_new
                         save_permissions(current_perms)
                         st.success(f"✅ '{key_use}' add ayyaru.")
@@ -9612,21 +9369,6 @@ def permissions_dialog():
                         record_worker_logout(u_name)
                         st.rerun()
 
-            wa_c1, wa_c2 = st.columns([1.9, 1.9], gap="small")
-            with wa_c1:
-                new_phone_val = st.text_input(
-                    "📱 WhatsApp Number (case updates ikkadiki vastayi)",
-                    value=str(w_perm.get("phone", "") or ""),
-                    key=f"dlg_ph_{idx}",
-                    placeholder="e.g. 9876543210",
-                )
-            with wa_c2:
-                new_wakey_val = st.text_input(
-                    "🔑 CallMeBot API Key (CallMeBot vaadithe matrame)",
-                    value=str(w_perm.get("wa_key", "") or ""),
-                    key=f"dlg_wk_{idx}",
-                    placeholder="optional",
-                )
             c1, c2, c3, c4, c5, c6, c_att, c_btn = st.columns(
                 [1.9, 0.85, 0.85, 0.85, 0.85, 0.85, 0.95, 1.3], gap="small"
             )
@@ -9722,12 +9464,7 @@ def permissions_dialog():
                             "can_sync": new_sync_val,
                             "can_attendance": new_att_val,
                             "block_login": is_blocked,
-                            "phone": re.sub(r"\D", "", new_phone_val or ""),
-                            "wa_key": (new_wakey_val or "").strip(),
                         })
-                        _ph_chk = _merged_perm["phone"]
-                        if _ph_chk and len(_ph_chk) not in (10, 12, 13):
-                            st.warning(f"⚠️ '{u_name}' WhatsApp number check cheyandi ({len(_ph_chk)} digits undi).")
                         if u_name.lower() in perms_only_workers or _merged_perm.get("password"):
                             _merged_perm["password"] = new_pwd_val.strip()
                         current_perms[matched_key] = _merged_perm
