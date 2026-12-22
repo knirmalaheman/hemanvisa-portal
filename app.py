@@ -8235,6 +8235,48 @@ def _collect_booked_records(df_s):
     return recs, no_date, hist, cutoff
 
 
+def _show_booked_month_cases(df_s, ym):
+    """Click chesina month lo app lo Booked ichina cases full details."""
+    title = datetime.date(ym[0], ym[1], 1).strftime("%B %Y")
+    st.markdown(f"##### 📋 {title} - App lo Booked Cases Details")
+
+    rows = []
+    if df_s is not None and not df_s.empty:
+        for idx, r in df_s.iterrows():
+            d = _booked_row_date(r)
+            if d is not None and (d.year, d.month) == ym:
+                rows.append((d, idx))
+
+    if not rows:
+        st.info(f"{title} lo app lo booked case details emi levu (Excel data lo counts matrame untayi).")
+        return
+
+    rows.sort(key=lambda x: x[0], reverse=True)
+    det = df_s.loc[[i for _, i in rows]].fillna("").astype(str)
+    det = det.replace({"nan": "", "None": "", "NaT": ""})
+    det = det.loc[:, (det != "").any()]  # khali columns teesestam
+    det.insert(0, "Report Date", [d.strftime("%d-%m-%Y") for d, _ in rows])
+
+    worker_c = find_login_user_column(df_s)
+    if worker_c in det.columns:
+        det.insert(1, "Booked Worker", det.pop(worker_c))
+        workers = sorted(w for w in det["Booked Worker"].unique() if w)
+        sel_w = st.selectbox("Case Worker filter", ["All", *workers], key=f"booked_det_w_{ym[0]}_{ym[1]}")
+        if sel_w != "All":
+            det = det[det["Booked Worker"] == sel_w]
+
+    st.success(f"{title}: {len(det)} case(s)")
+    st.dataframe(det, use_container_width=True, hide_index=True)
+    st.download_button(
+        f"⬇️ Download {title} Case Details (.csv)",
+        det.to_csv(index=False).encode("utf-8-sig"),
+        f"booked_cases_{ym[0]}_{ym[1]:02d}.csv",
+        "text/csv",
+        key=f"booked_det_csv_{ym[0]}_{ym[1]}",
+        use_container_width=True,
+    )
+
+
 def _render_booked_month_report(df_s, sheet_name):
     leads = ["Kiran", "Shanthi"]
     recs, no_date, hist, cutoff = _collect_booked_records(df_s)
@@ -8309,6 +8351,24 @@ def _render_booked_month_report(df_s, sheet_name):
     totals = [sum(r[i + 2] for r in rows) for i in range(len(cols) + 1)]
     rows.append(["Total", "", *totals])
     sections.append(_send_block("Month-wise Booked Cases", ["Year", "Month", *cols, "Total"], rows, "booked_month_wise"))
+
+    # Month click -> aa month case details
+    st.markdown("**👇 Case details kosam month paina click cheyandi**")
+    btn_cols = st.columns(3)
+    for i, ym in enumerate(months):
+        active = st.session_state.get("booked_click_month") == ym
+        if btn_cols[i % 3].button(
+            f"{_mname(ym)} {ym[0]}",
+            key=f"booked_click_{ym[0]}_{ym[1]}",
+            type="primary" if active else "secondary",
+            use_container_width=True,
+        ):
+            st.session_state["booked_click_month"] = None if active else ym
+            st.rerun(scope="fragment")
+
+    clicked = st.session_state.get("booked_click_month")
+    if clicked in months:
+        _show_booked_month_cases(df_s, clicked)
 
     # 3) Prathi month: Case Worker x Lead
     for ym in picked:
