@@ -8303,7 +8303,7 @@ def _render_booked_month_report(df_s, sheet_name):
     # 2) Month x Lead
     st.markdown("#### 📆 Month-wise Booked Cases")
     rows = []
-    for ym in picked:
+    for ym in months:
         cnt = [sum(n for d, _, l, n, _x in recs if (d.year, d.month) == ym and l == c) for c in cols]
         rows.append([ym[0], _mname(ym), *cnt, sum(cnt)])
     totals = [sum(r[i + 2] for r in rows) for i in range(len(cols) + 1)]
