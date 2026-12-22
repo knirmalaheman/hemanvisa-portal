@@ -7941,7 +7941,6 @@ def _render_booked_month_report(df_s, sheet_name):
         png = build_simple_list_png(
             title, headers, rows, sheet_name=sheet_name, stamp=stamp, total_text=rows[-1][headers.index("Total")]
         )
-        _png_download_button("🖼️ Download WhatsApp Image (.png)", png, f"{key}.png", key=f"{key}_png")
         lines = [f"*HEMANVISA - {title}*", stamp, ""]
         for row in rows:
             label = " ".join(str(row[i]) for i, h in enumerate(headers) if h in ("Year", "Month", "Case Worker") and str(row[i]))
@@ -7952,6 +7951,7 @@ def _render_booked_month_report(df_s, sheet_name):
             "https://wa.me/?text=" + urllib.parse.quote("\n".join(lines)),
             use_container_width=True,
         )
+        return png
 
     # 1) Anni months: Month x Lead
     st.markdown("#### 📆 Month-wise Booked Cases")
@@ -7961,7 +7961,7 @@ def _render_booked_month_report(df_s, sheet_name):
         rows.append([ym[0], _mname(ym), *cnt, sum(cnt)])
     totals = [sum(r[i + 2] for r in rows) for i in range(len(cols) + 1)]
     rows.append(["Total", "", *totals])
-    _send_block("Month-wise Booked Cases", ["Year", "Month", *cols, "Total"], rows, "booked_month_wise")
+    png_month = _send_block("Month-wise Booked Cases", ["Year", "Month", *cols, "Total"], rows, "booked_month_wise")
 
     # 2) Okka month: Case Worker x Lead + Today
     st.markdown("#### 👤 Selected Month - Case Worker-wise")
@@ -7978,9 +7978,23 @@ def _render_booked_month_report(df_s, sheet_name):
     w_rows.sort(key=lambda r: -r[-2])
     w_totals = [sum(r[i] for r in w_rows) for i in range(1, len(cols) + 3)]
     w_rows.append(["Total", *w_totals])
-    _send_block(
+    png_worker = _send_block(
         f"{_mname(sel)} {sel[0]} Booked Cases", ["Case Worker", *cols, "Total", "Today"],
         w_rows, f"booked_{sel[0]}_{sel[1]:02d}",
+    )
+
+    # Rendu images okate PNG ga (okati kinda okati)
+    parts = [Image.open(io.BytesIO(b)).convert("RGB") for b in (png_month, png_worker)]
+    combined = Image.new("RGB", (max(i.width for i in parts), sum(i.height for i in parts)), "#ffffff")
+    y = 0
+    for part in parts:
+        combined.paste(part, ((combined.width - part.width) // 2, y))
+        y += part.height
+    buf = io.BytesIO()
+    combined.save(buf, format="PNG", optimize=True)
+    _png_download_button(
+        "🖼️ Download Full Report - One WhatsApp Image (.png)", buf.getvalue(),
+        f"booked_report_{sel[0]}_{sel[1]:02d}.png", key="booked_combined_png",
     )
 
 
