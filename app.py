@@ -462,14 +462,14 @@ def _get_persistent_state():
 
 _PERSIST = _get_persistent_state()
 _SHARED_SHEETS = _PERSIST["shared"]
-SHARED_SHEETS_TTL = 120
+SHARED_SHEETS_TTL = 300
 
 # One background worker => Google Sheet writes happen in order, never block the UI.
 _BG_EXECUTOR = _PERSIST["executor"]
 _BG_ERRORS = _PERSIST["errors"]
 _BG_LOCK = _PERSIST["lock"]
 _PENDING_FUTURES = _PERSIST["pending"]
-SESSION_SHEETS_TTL = 90  # seconds; session copy is re-read from Google after this
+SESSION_SHEETS_TTL = 300  # seconds; session copy is re-read from Google after this
 
 
 def _track_future(fut):
@@ -3270,7 +3270,7 @@ def _normalize_sheet_df(df):
     return reorder_dataframe_columns(df)
 
 
-@st.cache_data(ttl=120, show_spinner=False)
+@st.cache_data(ttl=300, show_spinner=False)
 def _fetch_and_process_all_sheets_cached(base_cache_key):
     remote_sheets = _fetch_sheets_from_webapp()
     all_sheets = None
@@ -11084,7 +11084,10 @@ def render_message_attachments(
 
 @st.cache_data(ttl=25, show_spinner=False)
 def _fetch_messages_cached(_cache_ver):
-    fresh_sheets = _fetch_sheets_from_webapp()
+    # Sheets already download ayyi unte malli motham download cheyyakudadu
+    fresh_sheets = _SHARED_SHEETS.get("data")
+    if not fresh_sheets or (time.time() - _SHARED_SHEETS.get("ts", 0.0)) >= SHARED_SHEETS_TTL:
+        fresh_sheets = _fetch_sheets_from_webapp()
     if isinstance(fresh_sheets, dict) and "App_Messages" in fresh_sheets:
         df_m = fresh_sheets["App_Messages"]
         if df_m is not None and not df_m.empty:
@@ -12119,8 +12122,12 @@ elif st.session_state["role"] == "admin":
     )
 
     st.markdown('<div class="sticky-control-panel">', unsafe_allow_html=True)
+    _, top_col_add, top_col2, top_col3 = st.columns([4, 1.6, 1.2, 1.2])
     top_col1 = st.container()
-    top_col2, top_col3 = st.sidebar.columns(2)
+    with top_col_add:
+        if st.button("➕ Add New Case", key="admin_top_add_case", type="primary", use_container_width=True):
+            close_case_popup_state()
+            add_case_dialog("admin", is_admin=True)
     with top_col1:
         st.markdown(
             f"""<div class='workspace-header-bar'>
@@ -12140,7 +12147,7 @@ elif st.session_state["role"] == "admin":
         )
     with top_col2:
         st.markdown('<span class="ctrl-btn-refresh" style="display:none;"></span>', unsafe_allow_html=True)
-        if st.button("🔄 Refresh", key="admin_refresh"):
+        if st.button("🔄 Refresh", key="admin_refresh", use_container_width=True):
             st.session_state["_gsheet_sync_version"] = st.session_state.get("_gsheet_sync_version", 0) + 1
             st.session_state["_msg_sync_ver"] = st.session_state.get("_msg_sync_ver", 0) + 1
             _wait_for_pending_pushes(timeout=45)
@@ -12160,7 +12167,7 @@ elif st.session_state["role"] == "admin":
             st.rerun()
     with top_col3:
         st.markdown('<span class="ctrl-btn-logout" style="display:none;"></span>', unsafe_allow_html=True)
-        if st.button("🚪 Logout", key="admin_logout"):
+        if st.button("🚪 Logout", key="admin_logout", use_container_width=True):
             st.query_params.clear()
             st.session_state["logged_in"] = False
             st.session_state["username"] = ""
@@ -12744,15 +12751,6 @@ show_case_password=True,
             "<div class='section-banner'>📂 Case Records & Visa Type Management Hub</div>",
             unsafe_allow_html=True,
         )
-        _add_c1, _add_c2 = st.sidebar, st.container()
-        with _add_c1:
-            st.markdown(
-                '<span class="qa-tile qa-emerald" style="display:none;"></span>',
-                unsafe_allow_html=True,
-            )
-            if st.button("➕  Add New Case", key="admin_rec_add_case", use_container_width=True):
-                add_case_dialog("admin", is_admin=True)
-
         pass
         lead_options_r = ["All", "Kiran", "Shanthi"]
         r_l_cols = [st.sidebar.expander("👥 Filter by Lead")] * 3
@@ -12939,8 +12937,14 @@ else:
         st.session_state["worker_selected_lead"] = "All"
 
     st.markdown('<div class="sticky-control-panel">', unsafe_allow_html=True)
+    _, w_top_add, w_top2, w_top3 = st.columns([4, 1.6, 1.2, 1.2])
     w_top1 = st.container()
-    w_top2 = w_top_leave = w_top3 = st.sidebar
+    w_top_leave = st.sidebar
+    with w_top_add:
+        if can_add and st.button("➕ Add New Case", key="w_btn_add", type="primary", use_container_width=True):
+            close_case_popup_state()
+            st.session_state["open_dialog"] = "add_case"
+            st.rerun()
     with w_top1:
         st.markdown(
             f"<div class='worker-hero-banner'><span class='worker-hero-title'>👷 Case Worker: {current_user}</span><div class='worker-pill-group'><span class='worker-pill-gold'>📂 {current_sheet}</span><span class='worker-pill-cyan'>🎯 Lead: {st.session_state['worker_selected_lead']}</span></div></div>",
@@ -12967,7 +12971,7 @@ else:
             worker_leave_dialog(current_user)
     with w_top3:
         st.markdown('<span class="ctrl-btn-logout" style="display:none;"></span>', unsafe_allow_html=True)
-        if st.button("🚪 Logout", key="worker_logout"):
+        if st.button("🚪 Logout", key="worker_logout", use_container_width=True):
             w_logout_name = (
                 st.session_state.get("username", "") or qp.get("username", "")
             ).strip()
@@ -13031,23 +13035,10 @@ else:
     wqa_reports_box = st.sidebar.expander("📊 My Cases & Reports")
     wqa_dl_box = st.sidebar.expander("📥 Downloads")
     wqa_acct_box = st.sidebar.expander("💬 Messages & Account", expanded=(unread_w_cnt > 0))
-    w_c1 = w_c2 = wqa_cases_box              # Add New Case, Search Records
+    w_c1 = w_c2 = wqa_cases_box              # Search Records
     w_c6 = w_c7 = wqa_reports_box            # All Worker Cases, My Leads Cases
     w_c4 = w_c8 = wqa_dl_box                 # My Cases Excel, Word, Total File
     w_c5 = w_c3 = wqa_acct_box               # Messages, Change Password
-    with w_c1:
-        if can_add:
-            st.markdown(
-                '<span class="admin-btn-1" style="display:none;"></span>',
-                unsafe_allow_html=True,
-            )
-            if st.button(
-                "➕ Add New Case",
-                key="w_btn_add",
-                use_container_width=True,
-            ):
-                st.session_state["open_dialog"] = "add_case"
-                st.rerun()
     with w_c2:
         if can_search:
             st.markdown(
