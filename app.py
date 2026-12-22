@@ -7892,6 +7892,73 @@ def _booked_row_date(row):
     return None
 
 
+def _build_booked_report_png(sections, stamp=""):
+    """Okate heading + anni booked tables, oke width lo. sections = [(title, headers, rows)]."""
+    S = 2
+    W, M = 900 * S, 32 * S
+
+    def _font(size, bold=False):
+        name = "DejaVuSans-Bold.ttf" if bold else "DejaVuSans.ttf"
+        for n in [name, f"/usr/share/fonts/truetype/dejavu/{name}", "arialbd.ttf" if bold else "arial.ttf"]:
+            try:
+                return ImageFont.truetype(n, size * S)
+            except Exception:
+                continue
+        return ImageFont.load_default(size=size * S)
+
+    f_title, f_sub, f_sec, f_th, f_td, f_tot = (
+        _font(28, True), _font(14), _font(17, True), _font(14, True), _font(14), _font(14, True))
+    banner_h, sec_h, hdr_h, row_h, gap = 110 * S, 40 * S, 40 * S, 34 * S, 22 * S
+    height = banner_h + gap + sum(sec_h + hdr_h + row_h * len(r) + gap for _, _, r in sections) + 40 * S
+    img = Image.new("RGB", (W, height), "#ffffff")
+    d = ImageDraw.Draw(img)
+
+    d.rectangle([0, 0, W, banner_h], fill="#0c1526")
+    d.rectangle([0, banner_h - 6 * S, W, banner_h], fill="#f59e0b")
+    d.text((W / 2, 40 * S), "HEMANVISA - BOOKED CASES REPORT", fill="#ffffff", font=f_title, anchor="mm")
+    d.text((W / 2, 76 * S), stamp, fill="#cbd5e1", font=f_sub, anchor="mm")
+
+    y = banner_h + gap
+    table_w = W - 2 * M
+    for title, headers, rows in sections:
+        d.rectangle([M, y + 8 * S, M + 5 * S, y + 30 * S], fill="#f59e0b")
+        d.text((M + 15 * S, y + 19 * S), title, fill="#0c1526", font=f_sec, anchor="lm")
+        y += sec_h
+        # Text columns left ki, number columns center lo
+        text_cols = [h in ("Case Worker", "Month", "Date", "Year") for h in headers]
+        weights = [2.0 if h in ("Case Worker", "Month", "Date") else 1.0 for h in headers]
+        widths = [table_w * w / sum(weights) for w in weights]
+
+        def _row(values, top, h, fill, color, font):
+            d.rectangle([M, top, M + table_w, top + h], fill=fill)
+            x = M
+            for i, v in enumerate(values):
+                txt = str(v)
+                while len(txt) > 1 and d.textlength(txt, font=font) > widths[i] - 16 * S:
+                    txt = txt[:-2] + "…"
+                pos = (x + 12 * S, top + h / 2) if text_cols[i] else (x + widths[i] / 2, top + h / 2)
+                d.text(pos, txt, fill=color, font=font, anchor="lm" if text_cols[i] else "mm")
+                x += widths[i]
+            d.line([M, top + h, M + table_w, top + h], fill="#dbe3ee", width=S)
+
+        top_y = y
+        _row(headers, y, hdr_h, "#1d4ed8", "#ffffff", f_th)
+        y += hdr_h
+        for i, r in enumerate(rows):
+            if str(r[0]) == "Total":
+                _row(r, y, row_h, "#fef3c7", "#0c1526", f_tot)
+            else:
+                _row(r, y, row_h, "#ffffff" if i % 2 == 0 else "#f4f7fb", "#0f172a", f_td)
+            y += row_h
+        d.rectangle([M, top_y, M + table_w, y], outline="#94a3b8", width=S)
+        y += gap
+
+    d.text((W / 2, y + 12 * S), "HemanVisa Portal  |  www.hemanvisa.com", fill="#64748b", font=f_sub, anchor="mm")
+    buf = io.BytesIO()
+    img.save(buf, format="PNG", optimize=True)
+    return buf.getvalue()
+
+
 def _render_booked_month_report(df_s, sheet_name):
     if df_s is None or df_s.empty:
         st.warning(f"No records found in '{sheet_name}'.")
@@ -7938,8 +8005,9 @@ def _render_booked_month_report(df_s, sheet_name):
 
     def _send_block(title, headers, rows, key):
         st.dataframe(pd.DataFrame(rows, columns=headers), use_container_width=True, hide_index=True)
-        png = build_simple_list_png(
-            title, headers, rows, sheet_name=sheet_name, stamp=stamp, total_text=rows[-1][headers.index("Total")]
+        _png_download_button(
+            f"🖼️ Download Only: {title}", _build_booked_report_png([(title, headers, rows)], stamp),
+            f"{key}_on_{now:%d-%m-%Y}.png", key=f"{key}_png",
         )
         lines = [f"*HEMANVISA - {title}*", stamp, ""]
         for row in rows:
@@ -7951,7 +8019,7 @@ def _render_booked_month_report(df_s, sheet_name):
             "https://wa.me/?text=" + urllib.parse.quote("\n".join(lines)),
             use_container_width=True,
         )
-        return png
+        return title, headers, rows
 
     mode = st.radio("Report type", ["Okka Month", "Anni Months"], horizontal=True, key="booked_rep_mode")
     if mode == "Okka Month":
@@ -7965,12 +8033,12 @@ def _render_booked_month_report(df_s, sheet_name):
 
     today_d = now.date()
     today_txt = today_d.strftime("%d-%m-%Y")
-    pngs = []
+    sections = []
 
     # 1) Download chese roju booked count
     st.markdown(f"#### 📅 {today_txt} Booked Cases")
     cnt = [sum(1 for d, _, l in recs if d == today_d and l == c) for c in cols]
-    pngs.append(_send_block(
+    sections.append(_send_block(
         f"Booked on {today_txt}", ["Date", *cols, "Total"],
         [[today_txt, *cnt, sum(cnt)]], "booked_today",
     ))
@@ -7983,7 +8051,7 @@ def _render_booked_month_report(df_s, sheet_name):
         rows.append([ym[0], _mname(ym), *cnt, sum(cnt)])
     totals = [sum(r[i + 2] for r in rows) for i in range(len(cols) + 1)]
     rows.append(["Total", "", *totals])
-    pngs.append(_send_block("Month-wise Booked Cases", ["Year", "Month", *cols, "Total"], rows, "booked_month_wise"))
+    sections.append(_send_block("Month-wise Booked Cases", ["Year", "Month", *cols, "Total"], rows, "booked_month_wise"))
 
     # 3) Prathi month: Case Worker x Lead
     for ym in picked:
@@ -7997,22 +8065,13 @@ def _render_booked_month_report(df_s, sheet_name):
         w_rows.sort(key=lambda r: -r[-2])
         w_totals = [sum(r[i] for r in w_rows) for i in range(1, len(cols) + 3)]
         w_rows.append(["Total", *w_totals])
-        pngs.append(_send_block(
+        sections.append(_send_block(
             f"{_mname(ym)} {ym[0]} Booked Cases", ["Case Worker", *cols, "Total", "Today"],
             w_rows, f"booked_{ym[0]}_{ym[1]:02d}",
         ))
 
-    # Anni tables okate PNG ga
-    parts = [Image.open(io.BytesIO(x)).convert("RGB") for x in pngs]
-    combined = Image.new("RGB", (max(i.width for i in parts), sum(i.height for i in parts)), "#ffffff")
-    y = 0
-    for part in parts:
-        combined.paste(part, ((combined.width - part.width) // 2, y))
-        y += part.height
-    buf = io.BytesIO()
-    combined.save(buf, format="PNG", optimize=True)
     _png_download_button(
-        f"🖼️ Download Report - One Image ({today_txt})", buf.getvalue(),
+        f"🖼️ Download Report - One Image ({today_txt})", _build_booked_report_png(sections, stamp),
         f"booked_report_{file_tag}_on_{today_txt}.png", key="booked_combined_png",
     )
 
@@ -10561,7 +10620,7 @@ def _worker_visa_summary_body(worker_name=None, sheet_name=None, worker_df=None,
         st.warning(f"Image generate cheyyadam kudaledu: {_wv_err}")
 
 
-def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col_px=430, total_text=None):
+def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col_px=430):
     """Simple table (S.No, Case worker, Username, Visa type, ...) -> PNG. Regular weight fonts (no bold blur)."""
     S = 2
 
@@ -10619,7 +10678,7 @@ def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col
     d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=12 * S, fill="#0c1526")
     d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
     d.text((margin + 24 * S, margin + 14 * S), f"HEMANVISA  |  {title}", fill="#ffffff", font=f_title)
-    sub = [f"Sheet: {sheet_name}" if sheet_name else title, f"Total: {len(rows) if total_text is None else total_text}"]
+    sub = [f"Sheet: {sheet_name}" if sheet_name else title, f"Total: {len(rows)}"]
     if stamp:
         sub.append(str(stamp))
     d.text((margin + 24 * S, margin + 47 * S), "   |   ".join(sub), fill="#e2e8f0", font=f_sub)
