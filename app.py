@@ -7962,11 +7962,186 @@ def _build_booked_report_png(sections, stamp=""):
 HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Heman_Data.xlsx")
 
 
+# Heman_Data.xlsx data (file upload cheyakapoyina report lo vasthundi)
+BOOKED_HISTORY_CSV = """Year,Month,CASE WORKER,Kiran,Shanthi,Rescheduled,Res,1st,2nd,3rd,4th,5th,6th,7th,8th,9th,10th,11th,12th,13th,14th,15th,16th,17th,18th,19th,20th,21st,22nd,23rd,24th,25th,26th,27th,28th,29th,30th,31st,Total
+2026,November,Sai Kumar,1,,,,,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Vijay Kumar,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Rajaratnam,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,John,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Anil,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Solomon Raju,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Surendra,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Battu,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Harish,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Keerthana,4,,,,,4,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Vishnu,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Purushotham,,1,,,,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Nagarjuna,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Anvesh,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Immanuel,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Kalyan,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Rupa,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Kousalya,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Deepthi,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Kiran Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,November,Shanthi Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,October,Sai Kumar,6,1,,,1,,,,,2,,,,,,,,,,,,,,,,,,,,,,1,3,,,
+2026,October,Vijay Kumar,3,,,,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,2,,,
+2026,October,Rajaratnam,4,1,,,1,,,,,,,,,,,,,,,,,,1,,,,,,,,,2,1,,,
+2026,October,John,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,October,Anil,3,3,,,,,,,,2,,,,,,,,,,,,,,,,,,,,,,2,2,,,
+2026,October,Solomon Raju,6,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2,3,,1,
+2026,October,Surendra,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,,
+2026,October,Battu,6,1,,,1,,,,,1,,,,,,,,,,,,,1,,,,,,,,,3,1,,,
+2026,October,Harish,2,1,,,,,,,,1,,,,,,,,,,,,,,,,,,,,,,1,1,,,
+2026,October,Keerthana,6,2,,,,,,,,1,,,,,,,,1,,,,,,,,,,,,,,2,4,,,
+2026,October,Vishnu,4,19,,,,,,,,1,2,1,,,,,,5,2,,,,,,,,,,,1,,4,6,,1,
+2026,October,Purushotham,,6,,,,,,,,1,,,,,,,,1,,,,,,,,,,,,,,,4,,,
+2026,October,Nagarjuna,,9,,,,,,,,,1,,,,,,,1,,,,,1,,,,,,,,,3,3,,,
+2026,October,Anvesh,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,October,Immanuel,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,,
+2026,October,Kalyan,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,October,Rupa,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,,
+2026,October,Kousalya,,4,,,,,,,,1,,,,,,,,,,,,,,,,,,,,,,3,,,,
+2026,October,Deepthi,,5,,,,,,,,1,,,,,,,,1,,,,,,,,,,,,,,1,2,,,
+2026,October,Kiran Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,October,Shanthi Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,September,Sai Kumar,2,,,,,,,,,,,,1,,,,,,,,,,,,,,,1,,,,,,,,
+2026,September,Vijay Kumar,1,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,
+2026,September,Rajaratnam,2,,,,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,
+2026,September,John,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,September,Anil,,2,,,,,,,,,,,1,,,,,,,,,,,,,1,,,,,,,,,,
+2026,September,Solomon Raju,2,1,,,1,,,,,,,,1,,,,,,,1,,,,,,,,,,,,,,,,
+2026,September,Surendra,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,September,Battu,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,
+2026,September,Harish,1,,,,,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,,,
+2026,September,Keerthana,2,1,,,,,,,,,,,1,,,,,,,,,,,,,,,1,,,,,,1,,
+2026,September,Vishnu,,2,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2,,
+2026,September,Purushotham,,7,,,4,1,,,,,,,1,,,,,,,,,,,,1,,,,,,,,,,,
+2026,September,Nagarjuna,,4,,,,,,,,,,,,,,,,,,1,,,,,2,1,,,,,,,,,,
+2026,September,Anvesh,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,September,Immanuel,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,September,Kalyan,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,September,Rupa,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,September,Kousalya,,1,,,,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,,,
+2026,September,Deepthi,,2,,,,,,,,,,,1,,,,,,,,,,,,1,,,,,,,,,,,
+2026,September,Kiran Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,September,Shanthi Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Sai Kumar,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Vijay Kumar,,1,1,,,,1,,,,,,,,,1,,,,,,,,,,,,,,,,,,,,
+2026,August,Rajaratnam,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,John,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Anil,2,1,,,,,,,,,,,,,,,,,,,,,,,,,,,1,2,,,,,,
+2026,August,Solomon Raju,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Surendra,2,,,,,,,,,,,,,,,,,,,,,2,,,,,,,,,,,,,,
+2026,August,Battu,2,,1,,,,,,,,,,,,,,,,,,1,1,,,,,,,,1,,,,,,
+2026,August,Harish,,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,,,,,
+2026,August,Keerthana,5,1,,,,,,,,,,,,,1,,,,,,2,1,,,,,,,1,,,,,,1,
+2026,August,Vishnu,,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,,,,,
+2026,August,Purushotham,,2,,,,,,,,,,,,,1,1,,,,,,2,,,,,,,,,,,,,,
+2026,August,Nagarjuna,,5,,,,,,1,,,,,,,1,1,,,,,,,,,,,,,,1,1,,,,,
+2026,August,Anvesh,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Immanuel,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Kalyan,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Rupa,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Kousalya,,3,,,,,,,,,,,,,,1,1,,,,,,,,,,,,,1,,,,,,
+2026,August,Deepthi,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Kiran Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,August,Shanthi Sir,,2,,,,,,,,,,,,,,,,,,,,,,,,,,,,2,,,,,,
+2026,July,Sai Kumar,5,1,,,,,,,,,,,1,,,,,,,,,,,2,1,,,,,,,,,1,1,
+2026,July,Vijay Kumar,1,4,1,,,1,,,,,,,,2,,,,,,,,,,,1,,,,,,,,,1,1,
+2026,July,Rajaratnam,1,,1,,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,,1,,
+2026,July,John,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,July,Anil,3,,,,,,,,,,,,,,,,,,,,1,,,,2,,,,,,,,,,,
+2026,July,Solomon Raju,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,
+2026,July,Surendra,2,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,2,,
+2026,July,Battu,2,4,,,,,,,,,,1,,2,,,,,,,,,,1,1,,,,,,,,,,1,
+2026,July,Harish,1,,,,,,,,,,,,,1,,,,,,,,,,,,,,,,,,,,,,
+2026,July,Keerthana,9,2,,,,,,,,,,,1,8,,,,,,,,,,,1,,1,,,,,,,,,
+2026,July,Vishnu,,5,,,,,,,,,,,1,1,,,,,,,,,,3,,,,,,,,,,,,
+2026,July,Purushotham,,1,,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,,,,,
+2026,July,Nagarjuna,,3,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,2,
+2026,July,Anvesh,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,
+2026,July,Immanuel,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,July,Kalyan,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,July,Rupa,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,July,Kousalya,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,July,Deepthi,,2,,,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,,,1,
+2026,July,Kiran Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,July,Shanthi Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Sai Kumar,3,,,,,,,,1,,,1,,,,,,,,1,,,,,,,,,,,,,,,,
+2026,June,Vijay Kumar,3,3,,,,,2,,,,,1,,,,,,,2,1,,,,,,,,,,,,,,,,
+2026,June,Rajaratnam,,,1,,,,,,,,,1,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,John,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Anil,3,,,,,,,,,,,2,,,,,,,,,,,,,,,,,1,,,,,,,
+2026,June,Solomon Raju,1,,,,,,,,,,,,1,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Surendra,1,,,,,,,,,,,,,,1,,,,,,,,,,,,,,,,,,,,,
+2026,June,Battu,6,,,,,,,,,,,2,,,,,,,2,,,,,,,2,,,,,,,,,,
+2026,June,Harish,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Keerthana,6,,,,,,1,,,,,2,,,,,,,1,1,,,,,,,1,,,,,,,,,
+2026,June,Vishnu,,3,,,,,,,,,,2,,,,,,,1,,,,,,,,,,,,,,,,,
+2026,June,Purushotham,,4,,,,,1,1,1,,,1,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Nagarjuna,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Anvesh,3,,,,,,,,1,,,1,,,,,,,,1,,,,,,,,,,,,,,,,
+2026,June,Immanuel,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Kalyan,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Rupa,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Kousalya,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Deepthi,,2,,,,,,,,,,1,,,,,,,,,,,,,,,,1,,,,,,,,
+2026,June,Kiran Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,June,Shanthi Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Sai Kumar,2,2,,,,,,,,,,,,,,,,,,,,,1,1,,,,,,,1,,1,,,
+2026,May,Vijay Kumar,3,,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,2,,,,,
+2026,May,Rajaratnam,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,,,,,
+2026,May,John,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Anil,3,,,,,,,,,,,,,,,,,,,,,,,,,2,,,,,1,,,,,
+2026,May,Solomon Raju,1,,,,,,,,,,,,,,,,,,,,,,,,,1,,,,,,,,,,
+2026,May,Surendra,1,,,,,,,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Battu,3,,,,,,,,,,,,,,,,,,,1,,,1,,,,,,,,,1,,,,
+2026,May,Harish,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Keerthana,4,,,,,,,,,1,,,,,,,,,,1,,,1,,,,,,,,1,,,,,
+2026,May,Vishnu,,3,,,,1,,,,,,,,,,,,,,,,,,,,,,,,,1,1,,,,
+2026,May,Purushotham,1,1,,,,,,,,,,,,,,,,,,1,,,,,,1,,,,,,,,,,
+2026,May,Nagarjuna,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Anvesh,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,,
+2026,May,Immanuel,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Kalyan,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Rupa,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Kousalya,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Deepthi,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Kiran Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,May,Shanthi Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,April,Sai Kumar,5,,,,,,,,,,,,,,,,,1,,2,,,,,,1,,,,,,,,1,,
+2026,April,Vijay Kumar,,1,1,,,,,,,,,,,,,,,1,,1,,,,,,,,,,,,,,,,
+2026,April,Rajaratnam,3,,1,,,,,,,,,,,1,,,,,,1,,,,,,,,,1,,,,,,,
+2026,April,John,4,,,,,,,,,,,,,1,,,,1,1,,,,,,,1,,,,,,,,,,
+2026,April,Anil,6,,,,,,,1,,,,,,1,,,,1,,1,,1,,,,,1,,,,,,,,,
+2026,April,Solomon Raju,4,,,,,,,1,,,,,,,,,,,,1,,,,,,,,,,,,,1,1,,
+2026,April,Surendra,3,,1,,,,,,,,,,,,,,,,,1,,,,1,,1,,,,,,,,,,
+2026,April,Battu,3,1,,,,,,,,,1,,,1,,,,1,,,,,,,1,,,,,,,,,,,
+2026,April,Harish,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,April,Keerthana,4,,1,,,,,1,,,,,,,,,,1,,2,,,,,,1,,,,,,,,,,
+2026,April,Vishnu,,6,,,,,,1,,,,1,,,,,,,1,,,,,,,,,1,1,,1,,,,,
+2026,April,Purushotham,,7,,,,,,1,,,1,1,,2,,,,,,1,,,,,,,,,,,,,,1,,
+2026,April,Nagarjuna,,1,,,,,,,,,,,,,,,,1,,,,,,,,,,,,,,,,,,
+2026,April,Anvesh,3,,,,,,,,,,,,,,,,,1,,1,,,,,,1,,,,,,,,,,
+2026,April,Immanuel,1,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,1,,
+2026,April,Kalyan,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,April,Rupa,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,April,Kousalya,,5,,,,1,,1,,,,,,2,,,,,,1,,,,,,,,,,,,,,,,
+2026,April,Deepthi,,3,,,,,,1,,,,,,1,,,,,1,,,,,,,,,,,,,,,1,,
+2026,April,Kiran Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+2026,April,Shanthi Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
+"""
+
+# app lo peru -> Excel lo peru
+BOOKED_NAME_ALIASES = {"battuvenkat": "Battu"}
+
+
 def _load_booked_history():
     """Heman_Data.xlsx paatha data. Returns (df, cutoff date = Excel lo last filled day)."""
-    if not os.path.exists(HISTORY_FILE):
-        return pd.DataFrame(), None
-    h = pd.read_excel(HISTORY_FILE).dropna(subset=["Year", "Month", "CASE WORKER"]).copy()
+    src = pd.read_excel(HISTORY_FILE) if os.path.exists(HISTORY_FILE) else pd.read_csv(io.StringIO(BOOKED_HISTORY_CSV))
+    h = src.dropna(subset=["Year", "Month", "CASE WORKER"]).copy()
     day_cols = [c for c in h.columns if re.fullmatch(r"\d+(st|nd|rd|th)", str(c))]
     num_cols = day_cols + [c for c in ["Kiran", "Shanthi", "Rescheduled", "Res"] if c in h.columns]
     h[num_cols] = h[num_cols].apply(pd.to_numeric, errors="coerce").fillna(0).astype(int)
@@ -8021,7 +8196,7 @@ def _collect_booked_records(df_s):
             if d is None:
                 no_date += 1
             elif cutoff is None or d > cutoff or (hist["_ym"] == (d.year, d.month)).sum() == 0:
-                recs.append((d, names.get(_norm(worker), worker), lead, 1, False))
+                recs.append((d, names.get(_norm(BOOKED_NAME_ALIASES.get(_norm(worker), worker)), worker), lead, 1, False))
     return recs, no_date, hist, cutoff
 
 
@@ -8034,6 +8209,10 @@ def _render_booked_month_report(df_s, sheet_name):
     if not recs:
         st.warning("Date unna booked cases emi levu.")
         return
+
+    if not hist.empty:
+        excel_total = sum(n for *_, n, x in recs if x)
+        st.success(f"✅ Excel data loaded: {excel_total} booked cases (up to {cutoff:%d-%m-%Y})")
 
     cols = leads + (["Others"] if any(x[2] == "Others" for x in recs) else [])
     now = get_ist_now()
