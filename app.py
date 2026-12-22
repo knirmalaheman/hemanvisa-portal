@@ -8134,8 +8134,28 @@ BOOKED_HISTORY_CSV = """Year,Month,CASE WORKER,Kiran,Shanthi,Rescheduled,Res,1st
 2026,April,Shanthi Sir,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,,
 """
 
-# app lo peru -> Excel lo peru
-BOOKED_NAME_ALIASES = {"battuvenkat": "Battu"}
+def _map_to_app_workers(excel_names, app_names):
+    """Excel peru -> app login user name. Match dorakani perlu Excel lo unnatte untayi."""
+    def _norm(x):
+        return re.sub(r"[^a-z0-9]", "", str(x).lower())
+
+    def _first(x):
+        words = [w for w in re.findall(r"[a-z]+", str(x).lower()) if w != "sir"]
+        return words[0] if words else ""
+
+    by_norm = {_norm(a): a for a in app_names}
+    mapping = {e: by_norm[_norm(e)] for e in excel_names if _norm(e) in by_norm}
+    used = set(mapping.values())
+    for e in excel_names:
+        if e in mapping:
+            continue
+        # modati peru okate ayi, iddari vaipu okkare unte match
+        cands = [a for a in app_names if a not in used and _first(a) == _first(e)]
+        same_first = [x for x in excel_names if _first(x) == _first(e)]
+        if len(cands) == 1 and len(same_first) == 1:
+            mapping[e] = cands[0]
+            used.add(cands[0])
+    return mapping
 
 
 def _load_booked_history():
@@ -8166,10 +8186,25 @@ def _collect_booked_records(df_s):
     def _norm(name):
         return re.sub(r"[^a-z0-9]", "", str(name).lower())
 
-    recs, names, no_date = [], {}, 0
+    app_names = list(get_all_workers_list(include_inactive=True) or [])
+    if df_s is not None and not df_s.empty:
+        booked_names = df_s[find_login_user_column(df_s)].astype(str).str.strip()
+        known = {_norm(a) for a in app_names}
+        for n in booked_names:
+            if n.lower() not in ("", "nan", "none") and _norm(n) not in known:
+                app_names.append(n)
+                known.add(_norm(n))
+
+    if not hist.empty:
+        hist["CASE WORKER"] = hist["CASE WORKER"].astype(str).str.strip()
+        mapping = _map_to_app_workers(list(hist["CASE WORKER"].unique()), app_names)
+        hist["_unmatched"] = ~hist["CASE WORKER"].isin(mapping)
+        hist["CASE WORKER"] = hist["CASE WORKER"].map(lambda e: mapping.get(e, e))
+    names = {_norm(a): a for a in app_names}
+
+    recs, no_date = [], 0
     for _, r in hist.iterrows():
         worker = str(r["CASE WORKER"]).strip()
-        names[_norm(worker)] = worker
         for l in leads:
             # 0 counts kuda unchutam, anduke andaru workers report lo kanipistaru
             recs.append((datetime.date(*r["_ym"], 1), worker, l, int(r.get(l, 0)), True))
@@ -8196,7 +8231,7 @@ def _collect_booked_records(df_s):
             if d is None:
                 no_date += 1
             elif cutoff is None or d > cutoff or (hist["_ym"] == (d.year, d.month)).sum() == 0:
-                recs.append((d, names.get(_norm(BOOKED_NAME_ALIASES.get(_norm(worker), worker)), worker), lead, 1, False))
+                recs.append((d, names.get(_norm(worker), worker), lead, 1, False))
     return recs, no_date, hist, cutoff
 
 
@@ -8213,6 +8248,9 @@ def _render_booked_month_report(df_s, sheet_name):
     if not hist.empty:
         excel_total = sum(n for *_, n, x in recs if x)
         st.success(f"✅ Excel data loaded: {excel_total} booked cases (up to {cutoff:%d-%m-%Y})")
+        missing = sorted(hist.loc[hist["_unmatched"], "CASE WORKER"].unique())
+        if missing:
+            st.caption("⚠️ App lo login user dorakani Excel names: " + ", ".join(missing))
 
     cols = leads + (["Others"] if any(x[2] == "Others" for x in recs) else [])
     now = get_ist_now()
