@@ -5841,6 +5841,16 @@ components.html(
     width=0,
 )
 
+def _safe_table_cell(val):
+    """Cell value ni HTML/Markdown code la kakunda plain text la chupisthundi."""
+    import html
+    text = " ".join(str(val).splitlines())  # line breaks table ni break chesthayi
+    text = html.escape(text)
+    for ch in "$@*_`~[]\\:.":
+        text = text.replace(ch, f"&#{ord(ch)};")
+    return text
+
+
 def render_clickable_table(
     df,
     display_c,
@@ -6081,19 +6091,19 @@ def render_clickable_table(
         for col in display_cols:
             val = col_data[col][i]
             if col == "Sheet_Name":
-                cell_content = f'<span style="font-weight:700; color:#0f766e; background:#f0fdfa; padding:2px 8px; border-radius:6px; border:1px solid #99f6e4;">{val if val != "" else "-"}</span>'
+                cell_content = f'<span style="font-weight:700; color:#0f766e; background:#f0fdfa; padding:2px 8px; border-radius:6px; border:1px solid #99f6e4;">{_safe_table_cell(val) if val != "" else "-"}</span>'
             elif col == "Case_ID":
-                cell_content = f'<span style="font-weight:800; color:#1e3a8a; background:#eff6ff; padding:2px 8px; border-radius:6px; border:1px solid #bfdbfe;">{val if val != "" else "-"}</span>'
+                cell_content = f'<span style="font-weight:800; color:#1e3a8a; background:#eff6ff; padding:2px 8px; border-radius:6px; border:1px solid #bfdbfe;">{_safe_table_cell(val) if val != "" else "-"}</span>'
             elif col == display_c:
                 display_val = (
-                    val.strip() if val.strip() != "" else "Not Assigned"
+                    _safe_table_cell(val.strip()) if val.strip() != "" else "Not Assigned"
                 )
                 if row_can_edit:
                     cell_content = f'<a href="{row_link}" target="_self" class="username-hyperlink">{display_val}</a>{req_badge}'
                 else:
                     cell_content = f'<span style="font-weight:700; color:#1e293b;">{display_val}</span>'
             else:
-                cell_content = val if val != "" else "-"
+                cell_content = _safe_table_cell(val) if val != "" else "-"
             html_parts.append(
                 f'<td style="padding: 9px 10px; border: 1px solid #e2e8f0; color: #1e293b; white-space: nowrap;">{cell_content}</td>'
             )
