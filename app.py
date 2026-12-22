@@ -7943,8 +7943,8 @@ def _render_booked_month_report(df_s, sheet_name):
         )
         lines = [f"*HEMANVISA - {title}*", stamp, ""]
         for row in rows:
-            label = " ".join(str(row[i]) for i, h in enumerate(headers) if h in ("Year", "Month", "Case Worker") and str(row[i]))
-            vals = ", ".join(f"{h}: {row[i]}" for i, h in enumerate(headers) if h not in ("Year", "Month", "Case Worker"))
+            label = " ".join(str(row[i]) for i, h in enumerate(headers) if h in ("Year", "Month", "Case Worker", "Date") and str(row[i]))
+            vals = ", ".join(f"{h}: {row[i]}" for i, h in enumerate(headers) if h not in ("Year", "Month", "Case Worker", "Date"))
             lines.append(f"{label} → {vals}")
         st.link_button(
             "📲 Send as WhatsApp Text",
@@ -7953,38 +7953,57 @@ def _render_booked_month_report(df_s, sheet_name):
         )
         return png
 
-    # 1) Anni months: Month x Lead
+    mode = st.radio("Report type", ["Okka Month", "Anni Months"], horizontal=True, key="booked_rep_mode")
+    if mode == "Okka Month":
+        sel = st.selectbox(
+            "Month select cheyandi", months[::-1],
+            format_func=lambda ym: f"{_mname(ym)} {ym[0]}", key="booked_month_sel",
+        )
+        picked, file_tag = [sel], f"{sel[0]}_{sel[1]:02d}"
+    else:
+        picked, file_tag = months, "all_months"
+
+    today_d = now.date()
+    today_txt = today_d.strftime("%d-%m-%Y")
+    pngs = []
+
+    # 1) Download chese roju booked count
+    st.markdown(f"#### 📅 {today_txt} Booked Cases")
+    cnt = [sum(1 for d, _, l in recs if d == today_d and l == c) for c in cols]
+    pngs.append(_send_block(
+        f"Booked on {today_txt}", ["Date", *cols, "Total"],
+        [[today_txt, *cnt, sum(cnt)]], "booked_today",
+    ))
+
+    # 2) Month x Lead
     st.markdown("#### 📆 Month-wise Booked Cases")
     rows = []
-    for ym in months:
+    for ym in picked:
         cnt = [sum(1 for d, _, l in recs if (d.year, d.month) == ym and l == c) for c in cols]
         rows.append([ym[0], _mname(ym), *cnt, sum(cnt)])
     totals = [sum(r[i + 2] for r in rows) for i in range(len(cols) + 1)]
     rows.append(["Total", "", *totals])
-    png_month = _send_block("Month-wise Booked Cases", ["Year", "Month", *cols, "Total"], rows, "booked_month_wise")
+    pngs.append(_send_block("Month-wise Booked Cases", ["Year", "Month", *cols, "Total"], rows, "booked_month_wise"))
 
-    # 2) Okka month: Case Worker x Lead + Today
-    st.markdown("#### 👤 Selected Month - Case Worker-wise")
-    sel = st.selectbox(
-        "Month select cheyandi", months[::-1],
-        format_func=lambda ym: f"{_mname(ym)} {ym[0]}", key="booked_month_sel",
-    )
-    m_recs = [x for x in recs if (x[0].year, x[0].month) == sel]
-    w_rows = []
-    for w in sorted({x[1] for x in m_recs}):
-        cnt = [sum(1 for _, ww, l in m_recs if ww == w and l == c) for c in cols]
-        today = sum(1 for d, ww, _ in m_recs if ww == w and d == now.date())
-        w_rows.append([w, *cnt, sum(cnt), today])
-    w_rows.sort(key=lambda r: -r[-2])
-    w_totals = [sum(r[i] for r in w_rows) for i in range(1, len(cols) + 3)]
-    w_rows.append(["Total", *w_totals])
-    png_worker = _send_block(
-        f"{_mname(sel)} {sel[0]} Booked Cases", ["Case Worker", *cols, "Total", "Today"],
-        w_rows, f"booked_{sel[0]}_{sel[1]:02d}",
-    )
+    # 3) Prathi month: Case Worker x Lead
+    for ym in picked:
+        st.markdown(f"#### 👤 {_mname(ym)} {ym[0]} - Case Worker-wise")
+        m_recs = [x for x in recs if (x[0].year, x[0].month) == ym]
+        w_rows = []
+        for w in sorted({x[1] for x in m_recs}):
+            cnt = [sum(1 for _, ww, l in m_recs if ww == w and l == c) for c in cols]
+            today = sum(1 for d, ww, _ in m_recs if ww == w and d == today_d)
+            w_rows.append([w, *cnt, sum(cnt), today])
+        w_rows.sort(key=lambda r: -r[-2])
+        w_totals = [sum(r[i] for r in w_rows) for i in range(1, len(cols) + 3)]
+        w_rows.append(["Total", *w_totals])
+        pngs.append(_send_block(
+            f"{_mname(ym)} {ym[0]} Booked Cases", ["Case Worker", *cols, "Total", "Today"],
+            w_rows, f"booked_{ym[0]}_{ym[1]:02d}",
+        ))
 
-    # Rendu images okate PNG ga (okati kinda okati)
-    parts = [Image.open(io.BytesIO(b)).convert("RGB") for b in (png_month, png_worker)]
+    # Anni tables okate PNG ga
+    parts = [Image.open(io.BytesIO(x)).convert("RGB") for x in pngs]
     combined = Image.new("RGB", (max(i.width for i in parts), sum(i.height for i in parts)), "#ffffff")
     y = 0
     for part in parts:
@@ -7993,8 +8012,8 @@ def _render_booked_month_report(df_s, sheet_name):
     buf = io.BytesIO()
     combined.save(buf, format="PNG", optimize=True)
     _png_download_button(
-        "🖼️ Download Full Report - One WhatsApp Image (.png)", buf.getvalue(),
-        f"booked_report_{sel[0]}_{sel[1]:02d}.png", key="booked_combined_png",
+        f"🖼️ Download Report - One Image ({today_txt})", buf.getvalue(),
+        f"booked_report_{file_tag}_on_{today_txt}.png", key="booked_combined_png",
     )
 
 
