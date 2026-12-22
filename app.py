@@ -6579,6 +6579,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                         "Preferred_Dates",
                         "Prior_Notice",
                         "Issue_Remark",
+                        "Booked_Date",
                     ]
                 ]
             )
@@ -6929,6 +6930,10 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                 for col in df_t.columns
                             }
                             row_dict = _stamp_worker_cols(row_dict)
+                            if booking_status_choice == "Booked":
+                                if "Booked_Date" not in df_t.columns:
+                                    df_t["Booked_Date"] = ""
+                                row_dict["Booked_Date"] = get_ist_now().strftime("%Y-%m-%d")
                             matched_indices = []
                             if cid_val and "Case_ID" in df_t.columns:
                                 matched_indices.extend(
@@ -7872,6 +7877,113 @@ def admin_attendance_dialog():
     with st.expander(f"👁️ Preview Image — {active_rep_tab}", expanded=True):
 
         st.image(att_img_bytes, use_container_width=True)
+def _booked_row_date(row):
+    """Booked date: Booked_Date / Booking Date column; lekapothe Updated_At (paatha records)."""
+    keys = {re.sub(r"[^a-z]", "", str(k).lower()): k for k in row.index}
+    for nk in ["bookeddate", "bookingdate", "updatedat"]:
+        if nk not in keys:
+            continue
+        d_txt = str(_normalize_date_ist(str(row.get(keys[nk], "")).strip()) or "").split(" ")[0]
+        for fmt in ("%Y-%m-%d", "%d-%m-%Y", "%d/%m/%Y", "%Y/%m/%d"):
+            try:
+                return datetime.datetime.strptime(d_txt, fmt).date()
+            except ValueError:
+                pass
+    return None
+
+
+def _render_booked_month_report(df_s, sheet_name):
+    if df_s is None or df_s.empty:
+        st.warning(f"No records found in '{sheet_name}'.")
+        return
+    leads = ["Kiran", "Shanthi"]
+    worker_c = find_login_user_column(df_s)
+    lead_c = next((c for c in df_s.columns if "lead" in str(c).lower()), None)
+    perms = load_permissions() or {}
+    w_lead = {
+        str(k).strip().lower(): str(v.get("lead") or v.get("team_lead") or v.get("assigned_lead") or "")
+        for k, v in perms.items() if isinstance(v, dict)
+    }
+
+    recs, no_date = [], 0
+    for _, r in df_s.iterrows():
+        worker = str(r.get(worker_c, "")).strip()
+        if worker.lower() in ("", "nan", "none"):
+            worker = "Not Assigned"
+        lead = "Others"
+        for cand in [str(r.get(lead_c, "")) if lead_c else "", w_lead.get(worker.lower(), "")]:
+            found = next((l for l in leads if l.lower() in cand.lower()), None)
+            if found:
+                lead = found
+                break
+        d = _booked_row_date(r)
+        if d is None:
+            no_date += 1
+        else:
+            recs.append((d, worker, lead))
+
+    if no_date:
+        st.caption(f"⚠️ {no_date} case(s) ki date ledu, anduke report lo levu.")
+    if not recs:
+        st.warning("Date unna booked cases emi levu.")
+        return
+
+    cols = leads + (["Others"] if any(x[2] == "Others" for x in recs) else [])
+    now = get_ist_now()
+    stamp = now.strftime("%d-%m-%Y %I:%M %p")
+    months = sorted({(d.year, d.month) for d, _, _ in recs})
+
+    def _mname(ym):
+        return datetime.date(ym[0], ym[1], 1).strftime("%B")
+
+    def _send_block(title, headers, rows, key):
+        st.dataframe(pd.DataFrame(rows, columns=headers), use_container_width=True, hide_index=True)
+        png = build_simple_list_png(
+            title, headers, rows, sheet_name=sheet_name, stamp=stamp, total_text=rows[-1][headers.index("Total")]
+        )
+        _png_download_button("🖼️ Download WhatsApp Image (.png)", png, f"{key}.png", key=f"{key}_png")
+        lines = [f"*HEMANVISA - {title}*", stamp, ""]
+        for row in rows:
+            label = " ".join(str(row[i]) for i, h in enumerate(headers) if h in ("Year", "Month", "Case Worker") and str(row[i]))
+            vals = ", ".join(f"{h}: {row[i]}" for i, h in enumerate(headers) if h not in ("Year", "Month", "Case Worker"))
+            lines.append(f"{label} → {vals}")
+        st.link_button(
+            "📲 Send as WhatsApp Text",
+            "https://wa.me/?text=" + urllib.parse.quote("\n".join(lines)),
+            use_container_width=True,
+        )
+
+    # 1) Anni months: Month x Lead
+    st.markdown("#### 📆 Month-wise Booked Cases")
+    rows = []
+    for ym in months:
+        cnt = [sum(1 for d, _, l in recs if (d.year, d.month) == ym and l == c) for c in cols]
+        rows.append([ym[0], _mname(ym), *cnt, sum(cnt)])
+    totals = [sum(r[i + 2] for r in rows) for i in range(len(cols) + 1)]
+    rows.append(["Total", "", *totals])
+    _send_block("Month-wise Booked Cases", ["Year", "Month", *cols, "Total"], rows, "booked_month_wise")
+
+    # 2) Okka month: Case Worker x Lead + Today
+    st.markdown("#### 👤 Selected Month - Case Worker-wise")
+    sel = st.selectbox(
+        "Month select cheyandi", months[::-1],
+        format_func=lambda ym: f"{_mname(ym)} {ym[0]}", key="booked_month_sel",
+    )
+    m_recs = [x for x in recs if (x[0].year, x[0].month) == sel]
+    w_rows = []
+    for w in sorted({x[1] for x in m_recs}):
+        cnt = [sum(1 for _, ww, l in m_recs if ww == w and l == c) for c in cols]
+        today = sum(1 for d, ww, _ in m_recs if ww == w and d == now.date())
+        w_rows.append([w, *cnt, sum(cnt), today])
+    w_rows.sort(key=lambda r: -r[-2])
+    w_totals = [sum(r[i] for r in w_rows) for i in range(1, len(cols) + 3)]
+    w_rows.append(["Total", *w_totals])
+    _send_block(
+        f"{_mname(sel)} {sel[0]} Booked Cases", ["Case Worker", *cols, "Total", "Today"],
+        w_rows, f"booked_{sel[0]}_{sel[1]:02d}",
+    )
+
+
 @st.dialog("📊 Case Worker-Wise & Today Booked Report", width="large")
 def admin_worker_wise_report_dialog():
     st.info(
@@ -7946,11 +8058,15 @@ def admin_worker_wise_report_dialog():
                     + 1
                 )
 
-    tab_today, tab_total, tab_visa = st.tabs([
+    tab_month, tab_today, tab_total, tab_visa = st.tabs([
+        "📆 Month-wise Report",
         "📅 Today's Booked Cases",
         "📈 Total Booked Cases",
         "✈️ Visa Type-wise Summary",
     ])
+
+    with tab_month:
+        _render_booked_month_report(df_s, target_sheet)
 
     with tab_today:
         if not today_worker_stats:
@@ -9761,6 +9877,7 @@ def add_case_dialog(worker_name, is_admin=False):
                 "Preferred_Dates",
                 "Prior_Notice",
                 "Issue_Remark",
+                "Booked_Date",
             ]
         ]
         for col_name in cols:
@@ -10411,7 +10528,7 @@ def _worker_visa_summary_body(worker_name=None, sheet_name=None, worker_df=None,
         st.warning(f"Image generate cheyyadam kudaledu: {_wv_err}")
 
 
-def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col_px=430):
+def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col_px=430, total_text=None):
     """Simple table (S.No, Case worker, Username, Visa type, ...) -> PNG. Regular weight fonts (no bold blur)."""
     S = 2
 
@@ -10469,7 +10586,7 @@ def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col
     d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=12 * S, fill="#0c1526")
     d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
     d.text((margin + 24 * S, margin + 14 * S), f"HEMANVISA  |  {title}", fill="#ffffff", font=f_title)
-    sub = [f"Sheet: {sheet_name}" if sheet_name else title, f"Total: {len(rows)}"]
+    sub = [f"Sheet: {sheet_name}" if sheet_name else title, f"Total: {len(rows) if total_text is None else total_text}"]
     if stamp:
         sub.append(str(stamp))
     d.text((margin + 24 * S, margin + 47 * S), "   |   ".join(sub), fill="#e2e8f0", font=f_sub)
