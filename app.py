@@ -7959,35 +7959,75 @@ def _build_booked_report_png(sections, stamp=""):
     return buf.getvalue()
 
 
-def _render_booked_month_report(df_s, sheet_name):
-    if df_s is None or df_s.empty:
-        st.warning(f"No records found in '{sheet_name}'.")
-        return
-    leads = ["Kiran", "Shanthi"]
-    worker_c = find_login_user_column(df_s)
-    lead_c = next((c for c in df_s.columns if "lead" in str(c).lower()), None)
-    perms = load_permissions() or {}
-    w_lead = {
-        str(k).strip().lower(): str(v.get("lead") or v.get("team_lead") or v.get("assigned_lead") or "")
-        for k, v in perms.items() if isinstance(v, dict)
-    }
+HISTORY_FILE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "Heman_Data.xlsx")
 
-    recs, no_date = [], 0
-    for _, r in df_s.iterrows():
-        worker = str(r.get(worker_c, "")).strip()
-        if worker.lower() in ("", "nan", "none"):
-            worker = "Not Assigned"
-        lead = "Others"
-        for cand in [str(r.get(lead_c, "")) if lead_c else "", w_lead.get(worker.lower(), "")]:
-            found = next((l for l in leads if l.lower() in cand.lower()), None)
-            if found:
-                lead = found
-                break
-        d = _booked_row_date(r)
-        if d is None:
-            no_date += 1
-        else:
-            recs.append((d, worker, lead))
+
+def _load_booked_history():
+    """Heman_Data.xlsx paatha data. Returns (df, cutoff date = Excel lo last filled day)."""
+    if not os.path.exists(HISTORY_FILE):
+        return pd.DataFrame(), None
+    h = pd.read_excel(HISTORY_FILE).dropna(subset=["Year", "Month", "CASE WORKER"]).copy()
+    day_cols = [c for c in h.columns if re.fullmatch(r"\d+(st|nd|rd|th)", str(c))]
+    num_cols = day_cols + [c for c in ["Kiran", "Shanthi", "Rescheduled", "Res"] if c in h.columns]
+    h[num_cols] = h[num_cols].apply(pd.to_numeric, errors="coerce").fillna(0).astype(int)
+    h["_ym"] = [
+        (int(y), datetime.datetime.strptime(str(m).strip(), "%B").month)
+        for y, m in zip(h["Year"], h["Month"])
+    ]
+    cutoff = None
+    for _, r in h.iterrows():
+        for c in day_cols:
+            if r[c]:
+                d = datetime.date(*r["_ym"], int(re.match(r"\d+", c).group()))
+                cutoff = d if cutoff is None or d > cutoff else cutoff
+    return h, cutoff
+
+
+def _collect_booked_records(df_s):
+    """Excel history + app booked cases. Record = (date, worker, lead, count, from_excel)."""
+    leads = ["Kiran", "Shanthi"]
+    hist, cutoff = _load_booked_history()
+
+    def _norm(name):
+        return re.sub(r"[^a-z0-9]", "", str(name).lower())
+
+    recs, names, no_date = [], {}, 0
+    for _, r in hist.iterrows():
+        worker = str(r["CASE WORKER"]).strip()
+        names[_norm(worker)] = worker
+        for l in leads:
+            # 0 counts kuda unchutam, anduke andaru workers report lo kanipistaru
+            recs.append((datetime.date(*r["_ym"], 1), worker, l, int(r.get(l, 0)), True))
+
+    if df_s is not None and not df_s.empty:
+        worker_c = find_login_user_column(df_s)
+        lead_c = next((c for c in df_s.columns if "lead" in str(c).lower()), None)
+        perms = load_permissions() or {}
+        w_lead = {
+            str(k).strip().lower(): str(v.get("lead") or v.get("team_lead") or v.get("assigned_lead") or "")
+            for k, v in perms.items() if isinstance(v, dict)
+        }
+        for _, r in df_s.iterrows():
+            worker = str(r.get(worker_c, "")).strip()
+            if worker.lower() in ("", "nan", "none"):
+                worker = "Not Assigned"
+            lead = "Others"
+            for cand in [str(r.get(lead_c, "")) if lead_c else "", w_lead.get(worker.lower(), "")]:
+                found = next((l for l in leads if l.lower() in cand.lower()), None)
+                if found:
+                    lead = found
+                    break
+            d = _booked_row_date(r)
+            if d is None:
+                no_date += 1
+            elif cutoff is None or d > cutoff or (hist["_ym"] == (d.year, d.month)).sum() == 0:
+                recs.append((d, names.get(_norm(worker), worker), lead, 1, False))
+    return recs, no_date, hist, cutoff
+
+
+def _render_booked_month_report(df_s, sheet_name):
+    leads = ["Kiran", "Shanthi"]
+    recs, no_date, hist, cutoff = _collect_booked_records(df_s)
 
     if no_date:
         st.caption(f"⚠️ {no_date} case(s) ki date ledu, anduke report lo levu.")
@@ -7998,7 +8038,7 @@ def _render_booked_month_report(df_s, sheet_name):
     cols = leads + (["Others"] if any(x[2] == "Others" for x in recs) else [])
     now = get_ist_now()
     stamp = now.strftime("%d-%m-%Y %I:%M %p")
-    months = sorted({(d.year, d.month) for d, _, _ in recs})
+    months = sorted({(d.year, d.month) for d, *_ in recs})
 
     def _mname(ym):
         return datetime.date(ym[0], ym[1], 1).strftime("%B")
@@ -8021,7 +8061,7 @@ def _render_booked_month_report(df_s, sheet_name):
         )
         return title, headers, rows
 
-    mode = st.radio("Report type", ["Okka Month", "Anni Months"], horizontal=True, key="booked_rep_mode")
+    mode = st.radio("Report type", ["Okka Month", "Anni Months"], index=1, horizontal=True, key="booked_rep_mode")
     if mode == "Okka Month":
         sel = st.selectbox(
             "Month select cheyandi", months[::-1],
@@ -8037,7 +8077,7 @@ def _render_booked_month_report(df_s, sheet_name):
 
     # 1) Download chese roju booked count
     st.markdown(f"#### 📅 {today_txt} Booked Cases")
-    cnt = [sum(1 for d, _, l in recs if d == today_d and l == c) for c in cols]
+    cnt = [sum(n for d, _, l, n, x in recs if not x and d == today_d and l == c) for c in cols]
     sections.append(_send_block(
         f"Booked on {today_txt}", ["Date", *cols, "Total"],
         [[today_txt, *cnt, sum(cnt)]], "booked_today",
@@ -8047,7 +8087,7 @@ def _render_booked_month_report(df_s, sheet_name):
     st.markdown("#### 📆 Month-wise Booked Cases")
     rows = []
     for ym in picked:
-        cnt = [sum(1 for d, _, l in recs if (d.year, d.month) == ym and l == c) for c in cols]
+        cnt = [sum(n for d, _, l, n, _x in recs if (d.year, d.month) == ym and l == c) for c in cols]
         rows.append([ym[0], _mname(ym), *cnt, sum(cnt)])
     totals = [sum(r[i + 2] for r in rows) for i in range(len(cols) + 1)]
     rows.append(["Total", "", *totals])
@@ -8059,8 +8099,8 @@ def _render_booked_month_report(df_s, sheet_name):
         m_recs = [x for x in recs if (x[0].year, x[0].month) == ym]
         w_rows = []
         for w in sorted({x[1] for x in m_recs}):
-            cnt = [sum(1 for _, ww, l in m_recs if ww == w and l == c) for c in cols]
-            today = sum(1 for d, ww, _ in m_recs if ww == w and d == today_d)
+            cnt = [sum(n for _, ww, l, n, _x in m_recs if ww == w and l == c) for c in cols]
+            today = sum(n for d, ww, _, n, x in m_recs if not x and ww == w and d == today_d)
             w_rows.append([w, *cnt, sum(cnt), today])
         w_rows.sort(key=lambda r: -r[-2])
         w_totals = [sum(r[i] for r in w_rows) for i in range(1, len(cols) + 3)]
@@ -8069,6 +8109,21 @@ def _render_booked_month_report(df_s, sheet_name):
             f"{_mname(ym)} {ym[0]} Booked Cases", ["Case Worker", *cols, "Total", "Today"],
             w_rows, f"booked_{ym[0]}_{ym[1]:02d}",
         ))
+
+        # Excel lo unna day-wise + Rescheduled data
+        m_hist = hist[hist["_ym"] == ym] if not hist.empty else hist
+        if not m_hist.empty:
+            st.markdown(f"##### 🗓️ {_mname(ym)} {ym[0]} - Day-wise (Excel data)")
+            extra = [c for c in ["Kiran", "Shanthi", "Rescheduled", "Res"] if c in m_hist.columns]
+            days = [
+                c for c in m_hist.columns
+                if re.fullmatch(r"\d+(st|nd|rd|th)", str(c)) and m_hist[c].sum() > 0
+            ]
+            tbl = m_hist[["CASE WORKER", *extra, *days]].copy()
+            tbl.insert(1 + len(extra), "Day Total", tbl[days].sum(axis=1))
+            total_row = {"CASE WORKER": "Total", **tbl.drop(columns="CASE WORKER").sum().to_dict()}
+            tbl = pd.concat([tbl, pd.DataFrame([total_row])], ignore_index=True)
+            st.dataframe(tbl, use_container_width=True, hide_index=True)
 
     _png_download_button(
         f"🖼️ Download Report - One Image ({today_txt})", _build_booked_report_png(sections, stamp),
@@ -8185,25 +8240,18 @@ def admin_worker_wise_report_dialog():
             st.dataframe(df_today, use_container_width=True)
 
     with tab_total:
-        if not total_worker_stats:
+        all_recs = _collect_booked_records(df_s)[0]
+        if not all_recs:
             st.warning(f"No records found in '{target_sheet}'.")
         else:
-            total_list = []
-            for w, data in total_worker_stats.items():
-                breakdown_str = ", ".join(
-                    [f"{v}: {cnt}" for v, cnt in data["Visa_Breakdown"].items()]
-                )
-                total_list.append({
-                    "Case Worker": w,
-                    "Total Booked Cases": data["Total Cases"],
-                    "Visa Type Breakdown": breakdown_str,
-                    "Active Sheet": target_sheet,
-                })
-            df_total = pd.DataFrame(total_list)
+            df_total = pd.DataFrame(
+                [(w, l, n) for _, w, l, n, _x in all_recs], columns=["Case Worker", "Lead", "n"]
+            ).pivot_table(index="Case Worker", columns="Lead", values="n", aggfunc="sum", fill_value=0)
+            df_total["Total Booked Cases"] = df_total.sum(axis=1)
+            df_total = df_total.sort_values("Total Booked Cases", ascending=False).reset_index()
+            df_total.columns.name = None
             df_total.index = range(1, len(df_total) + 1)
-            st.success(
-                f"Total Booked Cases in '{target_sheet}': {df_total['Total Booked Cases'].sum()}"
-            )
+            st.success(f"Total Booked Cases (Excel + App): {df_total['Total Booked Cases'].sum()}")
             st.dataframe(df_total, use_container_width=True)
 
     with tab_visa:
