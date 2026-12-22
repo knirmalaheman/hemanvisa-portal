@@ -11710,10 +11710,17 @@ if st.session_state.get("logged_in"):
     [data-testid="stSidebarUserContent"]{padding-top:14px!important}
     section[data-testid="stSidebar"][data-testid="stSidebar"] [data-testid="stSidebarContent"]{padding-top:0!important}
     /* main: less empty space under the banner */
-    .block-container{padding-top:76px!important;max-width:100%!important}
+    .block-container{padding-top:70px!important;max-width:100%!important}
     /* remove the empty sticky strip (grey line + gap) above the Admin Control Panel banner */
     .sticky-control-panel{display:none!important}
     [data-testid="stElementContainer"]:has(.sticky-control-panel){display:none!important}
+    /* ===== TOP BUTTON ROW: anni okate line lo ===== */
+    [data-testid="stMain"] [data-testid="stElementContainer"]:is(:has(.ctrl-btn-refresh),:has(.ctrl-btn-logout)){display:none!important}
+    .st-key-admin_top_add_case.st-key-admin_top_add_case.st-key-admin_top_add_case.st-key-admin_top_add_case button,.st-key-admin_refresh.st-key-admin_refresh.st-key-admin_refresh.st-key-admin_refresh button,.st-key-admin_logout.st-key-admin_logout.st-key-admin_logout.st-key-admin_logout button,.st-key-w_btn_add.st-key-w_btn_add.st-key-w_btn_add.st-key-w_btn_add button,.st-key-worker_refresh.st-key-worker_refresh.st-key-worker_refresh.st-key-worker_refresh button,.st-key-worker_logout.st-key-worker_logout.st-key-worker_logout.st-key-worker_logout button{
+        height:42px!important;min-height:42px!important;margin:0!important;width:100%!important}
+    /* kanipinchani (style/script) elements paina khaali teesukokunda */
+    [data-testid="stMain"] [data-testid="stElementContainer"]:is([height="0px"],:has(.sticky-top-banner),:has([data-testid="stMarkdownContainer"] > style:only-child)){
+        position:absolute!important;width:0!important;height:0!important;overflow:hidden!important;margin:0!important}
     /* modern canvas */
     .stApp{background-color:#f1f5f9!important;
         background-image:radial-gradient(at 0% 0%,rgba(99,102,241,.10) 0,transparent 45%),radial-gradient(at 100% 0%,rgba(14,165,233,.09) 0,transparent 45%)!important;background-size:100% 100%!important}
