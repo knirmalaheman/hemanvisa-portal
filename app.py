@@ -11715,6 +11715,8 @@ if st.session_state.get("logged_in"):
     .sticky-control-panel{display:none!important}
     [data-testid="stElementContainer"]:has(.sticky-control-panel){display:none!important}
     /* ===== TOP BUTTON ROW: anni okate line lo ===== */
+    /* kanipinchani Streamlit header buttons paina adduga undakunda */
+    [data-testid="stHeader"],[data-testid="stHeader"] *{pointer-events:none!important}
     [data-testid="stMain"] [data-testid="stElementContainer"]:is(:has(.ctrl-btn-refresh),:has(.ctrl-btn-logout)){display:none!important}
     .st-key-admin_top_add_case.st-key-admin_top_add_case.st-key-admin_top_add_case.st-key-admin_top_add_case button,.st-key-admin_refresh.st-key-admin_refresh.st-key-admin_refresh.st-key-admin_refresh button,.st-key-admin_logout.st-key-admin_logout.st-key-admin_logout.st-key-admin_logout button,.st-key-w_btn_add.st-key-w_btn_add.st-key-w_btn_add.st-key-w_btn_add button,.st-key-worker_refresh.st-key-worker_refresh.st-key-worker_refresh.st-key-worker_refresh button,.st-key-worker_logout.st-key-worker_logout.st-key-worker_logout.st-key-worker_logout button{
         height:42px!important;min-height:42px!important;margin:0!important;width:100%!important}
