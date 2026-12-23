@@ -8276,6 +8276,27 @@ def _show_booked_month_cases(df_s, ym):
         use_container_width=True,
     )
 
+    # Image: Case Worker, Username, Visa Type matrame (filter chesina cases ki)
+    user_c = find_display_username_column(df_s)
+    visa_c = find_visa_type_column(df_s)
+
+    def _val(r, col):
+        return str(r.get(col, "")).strip() if col else ""
+
+    img_rows = [
+        [n, _val(r, "Booked Worker"), _val(r, user_c), _val(r, visa_c) or "-"]
+        for n, (_, r) in enumerate(det.iterrows(), start=1)
+    ]
+    _png_download_button(
+        f"🖼️ Download {title} Username / Visa Type / Case Worker (Image)",
+        build_simple_list_png(
+            f"{title} Booked Cases", ["S.No", "Case Worker", "Username", "Visa Type"], img_rows,
+            stamp=get_ist_now().strftime("%d-%m-%Y %I:%M %p"),
+        ),
+        f"booked_cases_{ym[0]}_{ym[1]:02d}.png",
+        key=f"booked_det_png_{ym[0]}_{ym[1]}",
+    )
+
 
 def _render_booked_month_report(df_s, sheet_name):
     leads = ["Kiran", "Shanthi"]
