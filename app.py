@@ -8283,15 +8283,19 @@ def _show_booked_month_cases(df_s, ym):
     def _val(r, col):
         return str(r.get(col, "")).strip() if col else ""
 
-    img_rows = [
-        [n, _val(r, "Booked Worker"), _val(r, user_c), _val(r, visa_c) or "-"]
-        for n, (_, r) in enumerate(det.iterrows(), start=1)
-    ]
+    # Case worker wise groups; ekkuva cases unna worker mundu
+    groups = {}
+    for _, r in det.iterrows():
+        groups.setdefault(_val(r, "Booked Worker") or "Not Assigned", []).append(r)
+    img_rows = []
+    for w, w_cases in sorted(groups.items(), key=lambda g: (-len(g[1]), g[0].lower())):
+        img_rows += [[n, w, _val(r, user_c), _val(r, visa_c) or "-"] for n, r in enumerate(w_cases, start=1)]
+        img_rows.append(["", f"{w} Total", f"{len(w_cases)} case(s)", ""])
     _png_download_button(
-        f"🖼️ Download {title} Username / Visa Type / Case Worker (Image)",
+        f"🖼️ Download {title} Case Worker-wise (Image)",
         build_simple_list_png(
             f"{title} Booked Cases", ["S.No", "Case Worker", "Username", "Visa Type"], img_rows,
-            stamp=get_ist_now().strftime("%d-%m-%Y %I:%M %p"),
+            stamp=get_ist_now().strftime("%d-%m-%Y %I:%M %p"), total=len(det), fit_width=True,
         ),
         f"booked_cases_{ym[0]}_{ym[1]:02d}.png",
         key=f"booked_det_png_{ym[0]}_{ym[1]}",
@@ -10966,7 +10970,7 @@ def _worker_visa_summary_body(worker_name=None, sheet_name=None, worker_df=None,
         st.warning(f"Image generate cheyyadam kudaledu: {_wv_err}")
 
 
-def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col_px=430):
+def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col_px=430, total=None, fit_width=False):
     """Simple table (S.No, Case worker, Username, Visa type, ...) -> PNG. Regular weight fonts (no bold blur)."""
     S = 2
 
@@ -11017,6 +11021,16 @@ def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col
     table_w = sum(col_w)
     n_rows = max(1, len(cells))
     img_w = max(table_w + 2 * margin, 900 * S)
+    if fit_width:
+        # Khali space lekunda: heading ki saripoye width, table full width ki saagutundi
+        head_w = max(_tw(f"HEMANVISA  |  {title}", f_title),
+                     _tw(f"{title}   |   Total: {len(rows) if total is None else total}   |   {stamp}", f_sub))
+        img_w = int(max(table_w, head_w + 48 * S) + 2 * margin)
+        extra = img_w - 2 * margin - table_w
+        base_w = table_w
+        col_w = [w + extra * w // base_w for w in col_w]
+        col_w[-1] += img_w - 2 * margin - sum(col_w)
+        table_w = sum(col_w)
     img_h = margin + banner_h + gap + hdr_h + row_h * n_rows + foot_h + margin
     img = Image.new("RGB", (img_w, img_h), "#ffffff")
     d = ImageDraw.Draw(img)
@@ -11024,7 +11038,7 @@ def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col
     d.rounded_rectangle([margin, margin, img_w - margin, margin + banner_h], radius=12 * S, fill="#0c1526")
     d.rounded_rectangle([margin, margin, margin + 8 * S, margin + banner_h], radius=4 * S, fill="#f59e0b")
     d.text((margin + 24 * S, margin + 14 * S), f"HEMANVISA  |  {title}", fill="#ffffff", font=f_title)
-    sub = [f"Sheet: {sheet_name}" if sheet_name else title, f"Total: {len(rows)}"]
+    sub = [f"Sheet: {sheet_name}" if sheet_name else title, f"Total: {len(rows) if total is None else total}"]
     if stamp:
         sub.append(str(stamp))
     d.text((margin + 24 * S, margin + 47 * S), "   |   ".join(sub), fill="#e2e8f0", font=f_sub)
@@ -11044,7 +11058,7 @@ def build_simple_list_png(title, headers, rows, sheet_name="", stamp="", max_col
         d.text((x0 + pad, y + 9 * S), "No records found.", fill="#475569", font=f_td)
         y += row_h
     for ri, cr in enumerate(cells):
-        d.rectangle([x0, y, x0 + table_w, y + row_h], fill="#ffffff" if ri % 2 == 0 else "#f4f7fb")
+        d.rectangle([x0, y, x0 + table_w, y + row_h], fill="#fef3c7" if cr[0] == "" else ("#ffffff" if ri % 2 == 0 else "#f4f7fb"))
         cx = x0
         for ci, val in enumerate(cr):
             d.text((cx + pad, y + 9 * S), val, fill="#0f172a", font=f_td)
