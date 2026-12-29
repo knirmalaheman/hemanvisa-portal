@@ -3574,8 +3574,39 @@ def find_duplicate_case_everywhere(case_username_val, target_sheet_name=""):
                     "sheet": str(s_name),
                     "case_id": str(df_s.at[idx, "Case_ID"]).strip() if "Case_ID" in df_s.columns else "-",
                     "worker": str(df_s.at[idx, login_col]).strip() if login_col and login_col in df_s.columns else "-",
+                    "status": b_stat,
                 })
     return found
+
+
+def find_username_everywhere(case_username_val):
+    """Username anni sheets lo (Active/Booked/Issues/DS160) ekkada unna return chestundi."""
+    u_key = str(case_username_val or "").strip().lower()
+    if not _is_valid_case_username(u_key):
+        return []
+    found = []
+    for s_name, df_s in (load_all_sheets_cached(_get_file_mtime()) or {}).items():
+        if str(s_name).strip() in SYSTEM_SHEETS or df_s is None or df_s.empty:
+            continue
+        disp_col = _detect_case_username_col(df_s)
+        if not disp_col or disp_col not in df_s.columns:
+            continue
+        login_col = find_login_user_column(df_s)
+        for idx in df_s.index[df_s[disp_col].astype(str).str.strip().str.lower() == u_key]:
+            row = df_s.loc[idx]
+            found.append({
+                "Sheet": str(s_name),
+                "Case_ID": str(row.get("Case_ID", "-")).strip(),
+                "Username": str(row.get(disp_col, "")).strip(),
+                "Worker": str(row.get(login_col, "")).strip(),
+                "Status": str(row.get("Booking_Status", "")).strip(),
+                "_idx": idx,
+            })
+    return found
+
+
+def _is_booked_match(m):
+    return "booked" in str(m.get("sheet", m.get("Sheet", ""))).lower()
 
 
 def append_rescheduled_to_active_sheet(
@@ -6940,7 +6971,11 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                     df_t[df_t["Case_ID"].astype(str).str.strip().str.lower() == cid_val.lower()].index.tolist()
                                 )
                             u_col_t = _detect_case_username_col(df_t)
-                            if not matched_indices and uname_val and _is_valid_case_username(uname_val) and u_col_t in df_t.columns:
+                            is_fresh_readd = str(source_series.get("Case_Category", "")).strip() == "Fresh"
+                            if is_fresh_readd and "Case_Category" not in df_t.columns:
+                                df_t["Case_Category"] = ""
+                                row_dict["Case_Category"] = "Fresh"
+                            if not matched_indices and not is_fresh_readd and uname_val and _is_valid_case_username(uname_val) and u_col_t in df_t.columns:
                                 matched_indices.extend(
                                     df_t[df_t[u_col_t].astype(str).str.strip().str.lower() == uname_val.lower()].index.tolist()
                                 )
@@ -10223,8 +10258,104 @@ def worker_today_new_cases_dialog(worker_name, can_update=True):
         )
 
 
+def _reschedule_from_add_dialog(worker_name, is_admin, matches):
+    """Booked case ni existing reschedule logic tho Active sheet ki pampistundi."""
+    perms = load_permissions().get(worker_name, {})
+    if not is_admin and str(perms.get("can_reschedule", True)).lower() == "false":
+        st.error("🚫 Meeku Reschedule permission ledu.")
+        return
+    booked = [m for m in matches if _is_booked_match(m)]
+    if not booked:
+        st.info("Ee Username ki Booked case ledu, anduke Reschedule cheyalemu.")
+        return
+    pick = st.selectbox(
+        "Reschedule cheyalsina Booked case",
+        range(len(booked)),
+        format_func=lambda i: f"{booked[i]['Case_ID']} | {booked[i]['Sheet']} | {booked[i]['Worker']}",
+        key="dlg_res_pick",
+    )
+    chosen = booked[pick]
+    workers = ["Not Assigned"] + [w for w in get_all_workers_list() if w.lower() != "not assigned"]
+    orig = chosen["Worker"]
+    if orig and orig not in workers:
+        workers.append(orig)
+    with st.form("dlg_reschedule_form"):
+        pref_loc = st.text_input("📍 Preferred Location")
+        pref_dates = st.text_input("📅 Preferred Dates")
+        prior_notice = st.text_input("⏳ Prior Notice")
+        assign_worker = st.selectbox(
+            "Assign Worker", workers, index=workers.index(orig) if orig in workers else 0
+        )
+        submitted = st.form_submit_button("🔄 Submit Reschedule", type="primary", use_container_width=True)
+    if not submitted:
+        return
+    if not (pref_loc.strip() and pref_dates.strip() and prior_notice.strip()):
+        st.warning("⚠️ Preferred Location, Preferred Dates, Prior Notice moodu enter cheyali.")
+        return
+    try:
+        with st.spinner("Google Sheet tho sync avtundi..."):
+            force_reload_from_google()
+            df_booked = load_data(sheet_name=chosen["Sheet"])
+        rows = df_booked[df_booked["Case_ID"].astype(str).str.strip() == chosen["Case_ID"]] if df_booked is not None else None
+        if rows is None or rows.empty:
+            st.error("❌ Booked case latest data lo dorakaledu. Malli try cheyandi.")
+            return
+        new_id, _ = append_rescheduled_to_active_sheet(
+            source_row=rows.iloc[0].copy(),
+            pref_loc=pref_loc,
+            pref_dates=pref_dates,
+            prior_notice=prior_notice,
+            updated_by=worker_name,
+            updated_at=get_ist_now().strftime("%Y-%m-%d %I:%M:%S %p"),
+            assigned_worker=assign_worker,
+        )
+        if not new_id:
+            st.error("❌ Reschedule save avvaledu. Malli try cheyandi.")
+            return
+    except Exception as e:
+        st.error(f"❌ Error saving reschedule: {e}")
+        return
+    st.session_state["open_dialog"] = None
+    st.rerun()
+
+
 @st.dialog("➕ Add New Case", width="large")
 def add_case_dialog(worker_name, is_admin=False):
+    # STEP 1: Case type select chese varaku inkem kanipinchadu
+    case_type = st.radio(
+        "Em case add cheyali?",
+        ["Fresh Case", "Reschedule Case", "Personal Case"],
+        index=None,
+        horizontal=True,
+        key="dlg_case_type",
+    )
+    if not case_type:
+        return
+
+    # STEP 2: Username enter cheyagane ekkada unna mundu chupinchali
+    entered_username = st.text_input(
+        "👤 Username (type chesi Enter nokkandi)", key="dlg_case_username"
+    ).strip()
+    if not entered_username:
+        return
+    if not _is_valid_case_username(entered_username):
+        st.warning("⚠️ Correct Username enter cheyandi.")
+        return
+    matches = find_username_everywhere(entered_username)
+    if matches:
+        st.warning(f"🔎 `{entered_username}` already {len(matches)} chota undi:")
+        st.dataframe(
+            pd.DataFrame(matches).drop(columns=["_idx"]),
+            hide_index=True,
+            use_container_width=True,
+        )
+    else:
+        st.success(f"✅ `{entered_username}` ekkada ledu.")
+
+    if case_type == "Reschedule Case":
+        _reschedule_from_add_dialog(worker_name, is_admin, matches)
+        return
+
     all_visible_sheets = get_sheet_names()
     sheets = [s for s in all_visible_sheets if "booked" not in str(s).strip().lower()]
     if not sheets:
@@ -10320,6 +10451,8 @@ def add_case_dialog(worker_name, is_admin=False):
                 "Prior_Notice",
                 "Issue_Remark",
                 "Booked_Date",
+                "Case_Category",
+                _detect_case_username_col(target_df),
             ]
         ]
         for col_name in cols:
@@ -10375,8 +10508,13 @@ def add_case_dialog(worker_name, is_admin=False):
 
                 # ---- DUPLICATE CHECK: ee case already (ye sheet lo ayina) unte submit avvakudadu ----
                 _dup_col = _detect_case_username_col(target_df)
-                _dup_name = str(form_data.get(_dup_col, "")).strip() if _dup_col else ""
+                _dup_name = entered_username
+                if _dup_col and _dup_col != t_login_col:
+                    form_data[_dup_col] = entered_username
                 _dups = find_duplicate_case_everywhere(_dup_name, selected_target_sheet)
+                if case_type == "Fresh Case":
+                    # Booked case unna sare Fresh ga kotha case add avvali
+                    _dups = [d for d in _dups if not (_is_booked_match(d) or d.get("status") == "booked")]
                 if _dups:
                     _lines = "\n".join(
                         f"- **{d['sheet']}** → Case ID `{d['case_id']}` (Worker: {d['worker'] or '-'})"
@@ -10429,6 +10567,7 @@ def add_case_dialog(worker_name, is_admin=False):
 
                 for k, v in form_data.items():
                     new_row[k] = v
+                new_row["Case_Category"] = case_type.replace(" Case", "")
 
                 # DS160 sheet lo Case Name ichunte Active/Booked/Issues check chesi aa Case_ID tho replace cheyadam; lekapothe new ID
                 disp_col_t = _detect_case_username_col(target_df)
