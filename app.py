@@ -12341,6 +12341,217 @@ def internal_messages_dialog(current_user, role="worker"):
                             )
                             st.write(ac_text)
                             st.caption(f"🕒 {ac_sent_at} | Read: {ac_read}")
+# ================= DS160 PENDING (Not Submitted) - Lead wise Text / Image / WhatsApp =================
+DS160P_LEADS = ("Kiran", "Shanthi")
+DS160P_OTHER = "Other / Unassigned Lead"
+DS160P_ROWS_PER_IMAGE = 35  # WhatsApp lo image clear ga undadaniki
+
+
+def _ds160p_find_sheet():
+    names = [s for s in get_sheet_names() if str(s).strip() not in SYSTEM_SHEETS]
+    for need in (("ds160", "202627"), ("ds160",)):
+        for s in names:
+            if all(t in _norm_key(s) for t in need):
+                return s
+    return None
+
+
+def _ds160p_collect(df, worker_only=None):
+    """Status 'Submitted' kaani anni rows (blank status kuda) -> lead wise dict."""
+    df = df.copy()
+    df.columns = [str(c).strip() for c in df.columns]
+    status_cols = [c for c in df.columns if _match_dropdown_col_type(c) == "ds160_status"]
+    if not status_cols:
+        return None
+
+    worker_col = find_login_user_column(df)
+    if _norm_key(worker_col) in ("caseid", "sheetname") or worker_col == "USERNAME":
+        worker_col = next((c for c in df.columns if "worker" in _norm_key(c)), None)
+    lead_col = next((c for c in df.columns if "lead" in c.lower()), None)
+
+    perms = load_permissions()
+    worker_lead = {}
+    if isinstance(perms, dict):
+        for k, cfg in perms.items():
+            if isinstance(cfg, dict):
+                val = cfg.get("lead") or cfg.get("team_lead") or cfg.get("assigned_lead") or ""
+                worker_lead[str(k).strip().lower()] = str(val)
+
+    groups = {name: [] for name in DS160P_LEADS + (DS160P_OTHER,)}
+    for _, row in df.iterrows():
+        statuses = [_clean_cell_text(row.get(c, "")) for c in status_cols]
+        if any(re.sub(r"[^a-z]", "", s.lower()) in ("submitted", "submited") for s in statuses):
+            continue
+
+        applicant = _get_case_field_norm(row, ["Applicant Name", "Applicant", "Case Name", "Name"])
+        username = _get_case_field_ci(row, ["USERNAME", "Case Username"])
+        ds_no = _row_ds160_number(row)
+        if not (applicant or username or ds_no):
+            continue  # khali rows skip
+
+        worker = _clean_cell_text(row.get(worker_col, "")) if worker_col else ""
+        if worker_only and worker.lower() != worker_only.strip().lower():
+            continue
+
+        lead = DS160P_OTHER
+        row_lead = _clean_cell_text(row.get(lead_col, "")) if lead_col else ""
+        for cand in (row_lead, worker_lead.get(worker.lower(), "")):
+            hit = next((n for n in DS160P_LEADS if n.lower() in cand.lower()), None)
+            if hit:
+                lead = hit
+                break
+
+        groups[lead].append({
+            "name": applicant or username or "(No Name)",
+            "ds160": ds_no or "-",
+            "status": next((s for s in statuses if s), "Not Started / Blank"),
+            "worker": worker or "Not Assigned",
+        })
+
+    for items in groups.values():
+        items.sort(key=lambda r: (r["worker"].lower(), r["status"].lower(), r["name"].lower()))
+    return groups
+
+
+def _ds160p_text(lead, items, stamp):
+    lines = [f"*DS160 PENDING - {lead}*", f"Total: {len(items)} | {stamp}"]
+    last_worker, n = None, 0
+    for r in items:
+        if r["worker"] != last_worker:
+            last_worker, n = r["worker"], 0
+            count = sum(1 for x in items if x["worker"] == last_worker)
+            lines += ["", f"*{last_worker}* ({count})"]
+        n += 1
+        ds = f" | {r['ds160']}" if r["ds160"] != "-" else ""
+        lines.append(f"{n}. {r['name']}{ds} - {r['status']}")
+    return "\n".join(lines)
+
+
+def _ds160p_font(size):
+    for name in (
+        "DejaVuSans.ttf",
+        "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+        "LiberationSans-Regular.ttf",
+        "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+        "arial.ttf",
+    ):
+        try:
+            return ImageFont.truetype(name, size)
+        except Exception:
+            continue
+    try:
+        return ImageFont.load_default(size=size)
+    except Exception:
+        return ImageFont.load_default()
+
+
+def _ds160p_images(lead, items, stamp):
+    """Lead ki PNG pages list (ekkuva cases unte multiple pages)."""
+    f_title, f_head, f_cell = _ds160p_font(38), _ds160p_font(26), _ds160p_font(25)
+    headers = ["#", "Case Name", "DS160 Number", "DS160 Status", "Case Worker"]
+    rows = [[str(i), r["name"], r["ds160"], r["status"], r["worker"]] for i, r in enumerate(items, 1)]
+
+    ruler = ImageDraw.Draw(Image.new("RGB", (4, 4)))
+    widths = [
+        int(max([ruler.textlength(h, font=f_head)] + [ruler.textlength(row[i], font=f_cell) for row in rows])) + 36
+        for i, h in enumerate(headers)
+    ]
+    margin, banner_h, row_h = 30, 120, 54
+    img_w = max(sum(widths) + 2 * margin, 900)
+
+    chunks = [rows[i:i + DS160P_ROWS_PER_IMAGE] for i in range(0, len(rows), DS160P_ROWS_PER_IMAGE)]
+    pages = []
+    for p_no, chunk in enumerate(chunks, 1):
+        img = Image.new("RGB", (img_w, 2 * margin + banner_h + row_h * (len(chunk) + 1)), "#ffffff")
+        d = ImageDraw.Draw(img)
+        d.rectangle([margin, margin, img_w - margin, margin + banner_h - 16], fill="#0c1526")
+        d.text((margin + 20, margin + 10), f"DS160 PENDING  |  {lead}", fill="#ffffff", font=f_title)
+        d.text((margin + 20, margin + 62), f"Total: {len(rows)}  |  Page {p_no}/{len(chunks)}  |  {stamp}",
+               fill="#e2e8f0", font=f_head)
+        y = margin + banner_h
+        for r_i, row in enumerate([headers] + chunk):
+            bg = "#1d4ed8" if r_i == 0 else ("#ffffff" if r_i % 2 else "#eef3fb")
+            d.rectangle([margin, y, img_w - margin, y + row_h], fill=bg)
+            x = margin
+            for i, val in enumerate(row):
+                d.text((x + 18, y + 12), val, fill="#ffffff" if r_i == 0 else "#0f172a",
+                       font=f_head if r_i == 0 else f_cell)
+                x += widths[i]
+            d.line([margin, y + row_h, img_w - margin, y + row_h], fill="#cbd5e1", width=1)
+            y += row_h
+        buf = io.BytesIO()
+        img.save(buf, format="PNG", optimize=True)
+        pages.append(buf.getvalue())
+    return pages
+
+
+def _ds160p_download(label, data, file_name, mime, key):
+    kw = dict(label=label, data=data, file_name=file_name, mime=mime, key=key, use_container_width=True)
+    try:
+        st.download_button(on_click="ignore", **kw)  # popup close avvakunda
+    except Exception:
+        st.download_button(**kw)
+
+
+@st.dialog("📝 DS160 Pending (Not Submitted)", width="large")
+def ds160_pending_dialog(worker_name=None):
+    sheet = _ds160p_find_sheet()
+    df = load_data(sheet_name=sheet) if sheet else None
+    if df is None or df.empty:
+        st.warning("DS160s 2026-27 sheet dorakaledu leda data ledu.")
+        return
+    groups = _ds160p_collect(df, worker_only=worker_name)
+    if groups is None:
+        st.warning(f"'{sheet}' sheet lo 'DS160 Status' column dorakaledu.")
+        return
+
+    total = sum(len(v) for v in groups.values())
+    if not total:
+        st.success("🎉 Pending DS160 cases emi levu - anni Submitted.")
+        return
+    st.markdown(f"**Total Pending: {total}** &nbsp;|&nbsp; " +
+                " &nbsp;|&nbsp; ".join(f"{k}: **{len(v)}**" for k, v in groups.items() if v))
+
+    now = get_ist_now()
+    stamp, day = now.strftime("%d-%b-%Y %I:%M %p"), now.strftime("%Y-%m-%d")
+    lead = st.selectbox("Lead select cheyandi", [k for k, v in groups.items() if v], key="ds160p_lead")
+    items = groups[lead]
+    slug = re.sub(r"[^A-Za-z0-9]+", "_", lead).strip("_")
+    text = _ds160p_text(lead, items, stamp)
+    all_text = "\n\n".join(_ds160p_text(k, v, stamp) for k, v in groups.items() if v)
+
+    tab_text, tab_img, tab_all = st.tabs(["💬 WhatsApp Text", "🖼️ Image", "📦 All Leads"])
+    with tab_text:
+        st.code(text, language=None)
+        render_copy_message_button(text, btn_key="ds160p_copy")
+        url = "https://wa.me/?text=" + urllib.parse.quote(text)
+        if len(url) <= 6000:
+            st.link_button("🟢 WhatsApp lo pampu", url, use_container_width=True)
+        else:
+            st.caption("Text peddadi ga undi - 📋 Copy Message nokki WhatsApp lo paste cheyandi.")
+        _ds160p_download("📄 Download Text", text.encode("utf-8"),
+                         f"DS160_Pending_{slug}_{day}.txt", "text/plain", "ds160p_txt")
+    with tab_img:
+        for i, png in enumerate(_ds160p_images(lead, items, stamp), 1):
+            st.image(png)
+            _ds160p_download(f"🖼️ Download Image {i}", png,
+                             f"DS160_Pending_{slug}_{day}_{i}.png", "image/png", f"ds160p_png_{i}")
+    with tab_all:
+        zbuf = io.BytesIO()
+        with zipfile.ZipFile(zbuf, "w", zipfile.ZIP_DEFLATED) as zf:
+            for k, v in groups.items():
+                if not v:
+                    continue
+                s = re.sub(r"[^A-Za-z0-9]+", "_", k).strip("_")
+                zf.writestr(f"{s}/DS160_Pending_{s}.txt", _ds160p_text(k, v, stamp))
+                for i, png in enumerate(_ds160p_images(k, v, stamp), 1):
+                    zf.writestr(f"{s}/DS160_Pending_{s}_{i}.png", png)
+        _ds160p_download("📦 Anni Leads (Text + Images) ZIP", zbuf.getvalue(),
+                         f"DS160_Pending_All_Leads_{day}.zip", "application/zip", "ds160p_zip")
+        _ds160p_download("📄 Anni Leads Text", all_text.encode("utf-8"),
+                         f"DS160_Pending_All_Leads_{day}.txt", "text/plain", "ds160p_all_txt")
+
+
 dialog_map = {
     "permissions": permissions_dialog,
     "admin_password": admin_password_dialog,
@@ -13464,6 +13675,9 @@ show_case_password=True,
                 "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
                 "admin_active_cases_word_dl",
             )
+        with qa_cases:
+            if st.button("📝  DS160 Pending", key="q_btn_ds160_pending", use_container_width=True):
+                ds160_pending_dialog()
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
@@ -13930,6 +14144,10 @@ else:
             use_container_width=True,
         ):
             worker_leads_wise_cases_dialog(worker_name=current_user)
+
+    with wqa_reports_box:
+        if st.button("📝 My DS160 Pending", key="w_btn_ds160_pending", use_container_width=True):
+            ds160_pending_dialog(worker_name=current_user)
 
     w_visible_sheets = [s for s in sheets if str(s).strip() not in SYSTEM_SHEETS]
     if w_visible_sheets:
