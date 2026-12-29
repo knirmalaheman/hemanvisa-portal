@@ -3233,6 +3233,14 @@ def _normalize_sheet_df(df):
     df.columns = df.columns.str.strip()
     df = df.fillna("")
 
+    # Paatha "Case_Category" column ni "Add_Mode" ga marchali (Visa Type column tho clash avutondi)
+    if "Case_Category" in df.columns:
+        if "Add_Mode" in df.columns:
+            df["Add_Mode"] = df["Add_Mode"].where(df["Add_Mode"] != "", df["Case_Category"])
+            df = df.drop(columns=["Case_Category"])
+        else:
+            df = df.rename(columns={"Case_Category": "Add_Mode"})
+
     if "Unnamed: 5" in df.columns:
         df = df.rename(columns={"Unnamed: 5": "Category"})
     if "Updated_By" not in df.columns:
@@ -6971,10 +6979,10 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                                     df_t[df_t["Case_ID"].astype(str).str.strip().str.lower() == cid_val.lower()].index.tolist()
                                 )
                             u_col_t = _detect_case_username_col(df_t)
-                            is_fresh_readd = str(source_series.get("Case_Category", "")).strip() == "Fresh"
-                            if is_fresh_readd and "Case_Category" not in df_t.columns:
-                                df_t["Case_Category"] = ""
-                                row_dict["Case_Category"] = "Fresh"
+                            is_fresh_readd = str(source_series.get("Add_Mode", "")).strip() == "Fresh"
+                            if is_fresh_readd and "Add_Mode" not in df_t.columns:
+                                df_t["Add_Mode"] = ""
+                                row_dict["Add_Mode"] = "Fresh"
                             if not matched_indices and not is_fresh_readd and uname_val and _is_valid_case_username(uname_val) and u_col_t in df_t.columns:
                                 matched_indices.extend(
                                     df_t[df_t[u_col_t].astype(str).str.strip().str.lower() == uname_val.lower()].index.tolist()
@@ -10324,7 +10332,7 @@ def add_case_dialog(worker_name, is_admin=False):
     # STEP 1: Case type select chese varaku inkem kanipinchadu
     case_type = st.radio(
         "Em case add cheyali?",
-        ["Fresh Case", "Reschedule Case", "Personal Case"],
+        ["Fresh Case", "Reschedule Case"],
         index=None,
         horizontal=True,
         key="dlg_case_type",
@@ -10451,7 +10459,7 @@ def add_case_dialog(worker_name, is_admin=False):
                 "Prior_Notice",
                 "Issue_Remark",
                 "Booked_Date",
-                "Case_Category",
+                "Add_Mode",
                 _detect_case_username_col(target_df),
             ]
         ]
@@ -10567,7 +10575,7 @@ def add_case_dialog(worker_name, is_admin=False):
 
                 for k, v in form_data.items():
                     new_row[k] = v
-                new_row["Case_Category"] = case_type.replace(" Case", "")
+                new_row["Add_Mode"] = case_type.replace(" Case", "")
 
                 # DS160 sheet lo Case Name ichunte Active/Booked/Issues check chesi aa Case_ID tho replace cheyadam; lekapothe new ID
                 disp_col_t = _detect_case_username_col(target_df)
