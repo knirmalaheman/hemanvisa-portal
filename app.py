@@ -3918,6 +3918,68 @@ def get_active_cases_word_bytes(file_mtime, worker_name=""):
     return _build_simple_docx_bytes(blocks, title), len(blocks)
 
 
+def _worker_rows(df, worker_name):
+    """Aa case worker ki chendina rows matrame."""
+    if df is None or df.empty:
+        return pd.DataFrame()
+    col = find_worker_column_strict(df) or next((c for c in df.columns if "worker" in _norm_key(c)), None)
+    if not col:
+        return df.iloc[0:0]
+    target = _norm_worker_name(worker_name).lower()
+    return df[df[col].map(lambda v: _norm_worker_name(v).lower()) == target]
+
+
+def _worker_issue_ds160_blocks(worker_name):
+    """[(title, [(case heading, message)])] : Issues sheet + DS160s 2026-27 sheet."""
+    all_sheets = load_all_sheets_cached(_get_file_mtime()) or {}
+    sections = []
+    for title, is_match, builder in (
+        ("Issues Cases", lambda n: "issue" in n, build_booking_search_message),
+        ("DS160s 2026-27 Cases", lambda n: "ds160" in n and "202627" in n, build_ds160_search_message),
+    ):
+        cases = []
+        for s_name, df_s in all_sheets.items():
+            if str(s_name).strip() in SYSTEM_SHEETS or not is_match(_norm_key(s_name)):
+                continue
+            for _, r in _worker_rows(df_s, worker_name).iterrows():
+                # khali rows skip
+                if not (_get_case_field_norm(r, ["USERNAME", "Applicant Name", "Applicant", "Case Name", "Name"])
+                        or _row_ds160_number(r)):
+                    continue
+                msg = builder(r)
+                if builder is build_ds160_search_message:
+                    status = next((_clean_cell_text(r.get(c, "")) for c in r.index
+                                   if _match_dropdown_col_type(c) == "ds160_status"), "")
+                    msg += f"\nDS160 Status: {status}"
+                cases.append((f"Case {len(cases) + 1} - {_clean_cell_text(r.get('Case_ID', ''))}", msg))
+        sections.append((title, cases))
+    return sections
+
+
+@st.dialog("⚠️ My Issues + DS160 Cases", width="large")
+def worker_issue_ds160_dialog(worker_name, can_download=False):
+    sections = _worker_issue_ds160_blocks(worker_name)
+    tabs = st.tabs([f"{title} ({len(cases)})" for title, cases in sections])
+    for i, (tab, (title, cases)) in enumerate(zip(tabs, sections)):
+        with tab:
+            if not cases:
+                st.info(f"{title} lo mee cases emi levu.")
+                continue
+            text = "\n\n".join(f"{head}\n{msg}" for head, msg in cases)
+            st.text_area(title, value=text, height=360, label_visibility="collapsed",
+                         key=f"w_iss_ds_txt_{i}_{abs(hash(text))}")
+            render_copy_message_button(text, btn_key=f"w_iss_ds_copy_{i}")
+    if can_download and any(cases for _, cases in sections):
+        blocks = [(f"{title} - {head}", msg.split("\n")) for title, cases in sections for head, msg in cases]
+        st.download_button(
+            "📄 Download Word (Issues + DS160)",
+            data=_build_simple_docx_bytes(blocks, f"{worker_name} - Issues + DS160 Cases"),
+            file_name=f"{worker_name}_Issues_DS160_Cases.docx",
+            mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            key="w_iss_ds_word_dl",
+        )
+
+
 def get_worker_today_new_cases(worker_name):
     """Ee roju add chesina New Cases (worker add chesinavi leda worker ki assign ayinavi) - sheet wise."""
     today_str = get_ist_now().strftime("%Y-%m-%d")
@@ -14204,6 +14266,8 @@ else:
             worker_leads_wise_cases_dialog(worker_name=current_user)
 
     with wqa_reports_box:
+        if st.button("⚠️ My Issues + DS160 Cases", key="w_btn_issues_ds160", use_container_width=True):
+            worker_issue_ds160_dialog(current_user, can_download)
         if st.button("📝 My DS160 Pending", key="w_btn_ds160_pending", use_container_width=True):
             ds160_pending_dialog(worker_name=current_user)
 
