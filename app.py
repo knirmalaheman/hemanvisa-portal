@@ -3956,8 +3956,7 @@ def _worker_issue_ds160_blocks(worker_name):
     return sections
 
 
-@st.dialog("⚠️ My Issues + DS160 Cases", width="large")
-def worker_issue_ds160_dialog(worker_name, can_download=False):
+def _render_issue_ds160(worker_name, can_download=False):
     sections = _worker_issue_ds160_blocks(worker_name)
     tabs = st.tabs([f"{title} ({len(cases)})" for title, cases in sections])
     for i, (tab, (title, cases)) in enumerate(zip(tabs, sections)):
@@ -3967,8 +3966,8 @@ def worker_issue_ds160_dialog(worker_name, can_download=False):
                 continue
             text = "\n\n".join(f"{head}\n{msg}" for head, msg in cases)
             st.text_area(title, value=text, height=360, label_visibility="collapsed",
-                         key=f"w_iss_ds_txt_{i}_{abs(hash(text))}")
-            render_copy_message_button(text, btn_key=f"w_iss_ds_copy_{i}")
+                         key=f"w_iss_ds_txt_{worker_name}_{i}_{abs(hash(text))}")
+            render_copy_message_button(text, btn_key=f"w_iss_ds_copy_{i}_{abs(hash(text))}")
     if can_download and any(cases for _, cases in sections):
         blocks = [(f"{title} - {head}", msg.split("\n")) for title, cases in sections for head, msg in cases]
         st.download_button(
@@ -3978,6 +3977,20 @@ def worker_issue_ds160_dialog(worker_name, can_download=False):
             mime="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
             key="w_iss_ds_word_dl",
         )
+
+
+@st.dialog("⚠️ My Issues + DS160 Cases", width="large")
+def worker_issue_ds160_dialog(worker_name, can_download=False):
+    _render_issue_ds160(worker_name, can_download)
+
+
+@st.dialog("⚠️ Worker Issues + DS160 Cases", width="large")
+def admin_issue_ds160_dialog():
+    workers = get_all_workers_list(include_inactive=True)
+    worker = st.selectbox("👤 Case Worker", workers, index=None,
+                          placeholder="Case worker ni select cheyandi", key="adm_iss_ds_worker")
+    if worker:
+        _render_issue_ds160(worker, can_download=True)
 
 
 def get_worker_today_new_cases(worker_name):
@@ -13783,6 +13796,12 @@ show_case_password=True,
                 use_container_width=True,
             ):
                 admin_worker_cases_combined_dialog()
+            if st.button(
+                "⚠️ Worker Issues + DS160",
+                key="q_btn_admin_issues_ds160",
+                use_container_width=True,
+            ):
+                admin_issue_ds160_dialog()
         with _q_r4_4_spare:
             st.markdown(
                 '<span class="qa-tile qa-emerald" style="display:none;"></span>',
