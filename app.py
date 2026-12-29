@@ -127,6 +127,66 @@ def _get_case_field_ci(row_data, candidate_names):
     return ""
 
 
+_SQA_PLACEHOLDERS = {"", "na", "n/a", "n.a", "n.a.", "-", "--"}
+
+
+def _is_real_answer(val):
+    return str(val).strip().lower() not in _SQA_PLACEHOLDERS
+
+
+def _sqa_values_in_row(row_data, n):
+    """SQA{n} ki match ayye anni columns values (duplicate headers + SQ{n} pakkana unna answer column)."""
+    cols = list(row_data.index)
+    lower = [str(c).strip().lower() for c in cols]
+    names = [f"sqa{n}", f"sqa {n}", f"security answer {n}"]
+    if n == 1:
+        names.append("sqa")
+    else:
+        names.append(f"sqa_{n - 1}")  # sheet lo anni columns peru "SQA" ayithe: SQA, SQA_1, SQA_2
+    found = [i for name in names for i, c in enumerate(lower) if c == name]
+    # duplicate headers: SQA2, SQA2_1 ...
+    found += [i for i, c in enumerate(lower) if re.fullmatch(rf"sqa ?{n}_\d+", c)]
+    # SQ{n} column ki ventane pakkana unna answer column
+    for i, c in enumerate(lower[:-1]):
+        if c in (f"sq{n}", f"sq {n}", f"security question {n}"):
+            if lower[i + 1].startswith(("sqa", "security answer")):
+                found.append(i + 1)
+    return [v for v in (_clean_cell_text(row_data.iloc[i]) for i in found) if v]
+
+
+def _get_sqa_answer(row_data, n):
+    """1) ee row lo real answer  2) lekapothe same Username unna vere rows/sheets  3) lekapothe NA."""
+    if row_data is None:
+        return ""
+    own = _sqa_values_in_row(row_data, n)
+    for v in own:
+        if _is_real_answer(v):
+            return v
+    user_cols = ["USERNAME", "Username", "Case Username", "user"]
+    uname = _get_case_field_ci(row_data, user_cols).lower()
+    q_names = [f"SQ{n}", f"Security Question {n}", f"SQ {n}"]
+    question = _norm_key(_get_case_field_ci(row_data, q_names))
+    if uname:
+        try:
+            all_sheets = load_all_sheets_cached(_get_file_mtime()) or {}
+            for s_name, df_s in all_sheets.items():
+                if str(s_name).strip() in SYSTEM_SHEETS or df_s is None or df_s.empty:
+                    continue
+                u_col = _detect_case_username_col(df_s)
+                if not u_col:
+                    continue
+                for _, other in df_s[df_s[u_col].astype(str).str.strip().str.lower() == uname].iterrows():
+                    other_q = _norm_key(_get_case_field_ci(other, q_names))
+                    if question and other_q and other_q != question:
+                        continue  # question veruga unte aa answer vadakudadu
+                    for v in _sqa_values_in_row(other, n):
+                        if _is_real_answer(v):
+                            return v
+        except Exception:
+            pass
+    return own[0] if own else ""
+
+
 def build_cgi_formatted_message(row_data):
     u_name = _get_case_field_ci(row_data, ["USERNAME", "Username", "Case Username", "user"])
     p_word = _get_case_field_ci(
@@ -146,13 +206,13 @@ def build_cgi_formatted_message(row_data):
     )
 
     sq1 = _get_case_field_ci(row_data, ["SQ1", "Security Question 1", "SQ 1"])
-    sqa1 = _get_case_field_ci(row_data, ["SQA", "SQA1", "Security Answer 1", "SQA 1"])
+    sqa1 = _get_sqa_answer(row_data, 1)
 
     sq2 = _get_case_field_ci(row_data, ["SQ2", "Security Question 2", "SQ 2"])
-    sqa2 = _get_case_field_ci(row_data, ["SQA2", "Security Answer 2", "SQA 2"])
+    sqa2 = _get_sqa_answer(row_data, 2)
 
     sq3 = _get_case_field_ci(row_data, ["SQ3", "Security Question 3", "SQ 3"])
-    sqa3 = _get_case_field_ci(row_data, ["SQA3", "Security Answer 3", "SQA 3"])
+    sqa3 = _get_sqa_answer(row_data, 3)
 
     sq_lines = []
     for q_val, a_val in [(sq1, sqa1), (sq2, sqa2), (sq3, sqa3)]:
@@ -210,8 +270,7 @@ def build_cgi_search_message(row_data):
     lines = []
     for n in (1, 2, 3):
         q = _get_case_field_ci(row_data, [f"SQ{n}", f"Security Question {n}", f"SQ {n}"]) or defaults[n - 1]
-        cands = [f"SQA{n}", f"Security Answer {n}", f"SQA {n}"] + (["SQA"] if n == 1 else [])
-        a = _get_case_field_ci(row_data, cands)
+        a = _get_sqa_answer(row_data, n)
         lines.append(f"SQA{n}: {q} - {a}")
     return (
         f"Password: {CGI_FIXED_PASSWORD_LINE}\n"
@@ -304,8 +363,7 @@ def build_booking_search_message(row_data):
     sq_lines = []
     for n in (1, 2, 3):
         q = _get_case_field_ci(row_data, [f"SQ{n}", f"Security Question {n}", f"SQ {n}"]) or defaults[n - 1]
-        cands = [f"SQA{n}", f"Security Answer {n}", f"SQA {n}"] + (["SQA"] if n == 1 else [])
-        sq_lines.append(f"SQA{n}: {q} - {_get_case_field_ci(row_data, cands)}")
+        sq_lines.append(f"SQA{n}: {q} - {_get_sqa_answer(row_data, n)}")
     loc = _get_case_field_norm(row_data, ["Preferred Location", "Preferred_Location"])
     dates = _get_case_field_norm(row_data, ["Preferred Dates", "Preferred_Dates"])
     notice = _get_case_field_norm(row_data, ["Prior Notice", "Prior_Notice"])
