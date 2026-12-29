@@ -11264,9 +11264,25 @@ def _issues_cases_summary_body():
         s_ = str(v).strip()
         return blank if s_.lower() in {"", "nan", "none", "null", "-", "unassigned", "not assigned"} else s_
 
+    lead_col = next((c for c in df_i.columns if "lead" in str(c).lower()), None)
+    perms = load_permissions() or {}
+    perm_lead = {
+        str(k).strip().lower(): str(v.get("lead") or v.get("team_lead") or v.get("assigned_lead") or "")
+        for k, v in perms.items() if isinstance(v, dict)
+    }
+
+    def _lead_of(row):
+        w = str(row.get(w_col, "")).strip().lower() if w_col in df_i.columns else ""
+        for cand in [str(row.get(lead_col, "")) if lead_col else "", perm_lead.get(w, "")]:
+            for name in ("Kiran", "Shanthi"):
+                if name.lower() in cand.lower():
+                    return name
+        return "Lead Not Assigned"
+
     recs = []
     for _, r in df_i.iterrows():
         recs.append({
+            "lead": _lead_of(r),
             "worker": _clean(r.get(w_col, "")) if w_col in df_i.columns else "Not Assigned",
             "user": _clean(r.get(u_col, ""), "(No Username)") if u_col in df_i.columns else "(No Username)",
             "visa": _visa_k(r.get(v_col, "")) if (v_col and v_col in df_i.columns) else "Unspecified",
@@ -11333,6 +11349,26 @@ def _issues_cases_summary_body():
                              f"Issues_Cases_List_{day}.png", "issues_list_png_dl")
     except Exception as e2:
         st.warning(f"Issues list image generate cheyyadam kudaledu: {e2}")
+
+    # Lead -> Case worker -> cases, copy-ready text
+    grouped = {}
+    for x in sorted(recs, key=lambda z: (z["worker"].lower(), z["visa"], z["user"].lower())):
+        line = f"{x['user']} - {x['visa']} - {x['cid']}"
+        note = x["remark"]
+        if note and note.upper() not in ("NA", "NAN"):
+            line += f" ({note})"
+        grouped.setdefault(x["lead"], {}).setdefault(x["worker"], []).append(line)
+    txt = [f"Issues Cases List (Total: {len(recs)}) - {stamp}"]
+    for lead in ("Kiran", "Shanthi", "Lead Not Assigned"):
+        workers = grouped.get(lead)
+        if not workers:
+            continue
+        txt.append(f"\n{lead} (Total: {sum(len(v) for v in workers.values())})")
+        for w_nm, lines in sorted(workers.items(), key=lambda kv: -len(kv[1])):
+            txt.append(f"  {w_nm} ({len(lines)})")
+            txt.extend(f"    {n}. {line}" for n, line in enumerate(lines, start=1))
+    st.markdown("**📋 Copy-Ready Issues Cases List**")
+    st.code("\n".join(txt), language=None)
 
 
 @st.dialog("📊 Active Cases — Worker & Visa Type Table", width="large")
