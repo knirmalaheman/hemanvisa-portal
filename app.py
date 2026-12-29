@@ -189,10 +189,10 @@ def _get_case_field_norm(row_data, candidate_names):
         return ""
     norm_map = {}
     for k in row_data.index:
-        norm_map.setdefault(_norm_key(k), k)
+        norm_map.setdefault(_norm_key(k), []).append(k)
     for name in candidate_names:
-        mk = norm_map.get(_norm_key(name))
-        if mk is not None:
+        # "Preferred Location" & "Preferred_Location" rendu unte, data unna column teesuko
+        for mk in norm_map.get(_norm_key(name), []):
             val = _clean_cell_text(row_data.get(mk, ""))
             if val:
                 return val
@@ -6244,7 +6244,7 @@ def view_and_edit_case_dialog(sheet_name, row_idx, role, current_user, can_updat
                     value=_bk_txt,
                     height=300,
                     label_visibility="collapsed",
-                    key=f"booking_search_msg_{sheet_name}_{row_idx}",
+                    key=f"booking_search_msg_{sheet_name}_{row_idx}_{abs(hash(_bk_txt))}",
                 )
                 render_copy_message_button(_bk_txt, btn_key=f"copy_booking_search_{sheet_name}_{row_idx}")
 
