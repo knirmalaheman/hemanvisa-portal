@@ -12933,6 +12933,16 @@ if st.session_state.get("logged_in"):
     /* remove the empty sticky strip (grey line + gap) above the Admin Control Panel banner */
     .sticky-control-panel{display:none!important}
     [data-testid="stElementContainer"]:has(.sticky-control-panel){display:none!important}
+    /* ===== MOBILE: Add / Refresh / Logout okate line lo, header kindha ===== */
+    @media screen and (max-width:900px){
+        [data-testid="stMain"] .block-container,.stMainBlockContainer.block-container{padding-top:calc(86px + env(safe-area-inset-top,0px))!important}
+        [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(:is(.st-key-admin_top_add_case,.st-key-w_btn_add)){display:flex!important;flex-direction:row!important;flex-wrap:nowrap!important;gap:6px!important}
+        [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(:is(.st-key-admin_top_add_case,.st-key-w_btn_add)) > [data-testid="stColumn"]{min-width:0!important;width:auto!important;flex:1 1 0!important}
+        [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(:is(.st-key-admin_top_add_case,.st-key-w_btn_add)) > [data-testid="stColumn"]:has(:is(.st-key-admin_top_add_case,.st-key-w_btn_add)){flex:1.5 1 0!important}
+        [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(:is(.st-key-admin_top_add_case,.st-key-w_btn_add)) > [data-testid="stColumn"]:not(:has(button)){display:none!important}
+        [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(:is(.st-key-admin_top_add_case,.st-key-w_btn_add)) button{padding:4px 6px!important}
+        [data-testid="stMain"] [data-testid="stHorizontalBlock"]:has(:is(.st-key-admin_top_add_case,.st-key-w_btn_add)) button p{font-size:12px!important;white-space:nowrap!important}
+    }
     /* ===== TOP BUTTON ROW: anni okate line lo ===== */
     /* kanipinchani Streamlit header buttons paina adduga undakunda */
     [data-testid="stHeader"],[data-testid="stHeader"] *{pointer-events:none!important}
