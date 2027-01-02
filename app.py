@@ -1,4 +1,3 @@
-import html
 import streamlit as st
 from PIL import Image, ImageDraw, ImageFont
 import streamlit.components.v1 as components
@@ -13257,21 +13256,6 @@ if not st.session_state["logged_in"]:
         .st-key-hv_form [data-baseweb="base-input"]{background:#fff!important}
         .st-key-hv_form [data-testid="stFormSubmitButton"] button{background:#1e88f0!important;border:0!important;border-radius:3px!important;margin-top:16px}
         .st-key-hv_form [data-testid="stFormSubmitButton"] button p{color:#fff!important}
-        /* login page: full width, full height */
-        [data-testid="stMain"] .block-container{max-width:100%!important;padding-left:0!important;padding-right:0!important;padding-bottom:0!important}
-        [data-testid="stMain"] [data-testid="stRadio"]{padding:0 16px}
-        .st-key-hv_login{max-width:100%;width:100%;margin:0;border-radius:0;box-shadow:none;min-height:calc(100dvh - 160px);display:flex;flex-direction:column}
-        .st-key-hv_login > div{flex:1}
-        .st-key-hv_login [data-testid="stHorizontalBlock"]{min-height:calc(100dvh - 160px)}
-        .st-key-hv_login [data-testid="stColumn"]:first-child [data-testid="stElementContainer"],
-        .st-key-hv_login [data-testid="stColumn"]:first-child :is([data-testid="stVerticalBlock"],[data-testid="stMarkdown"],[data-testid="stMarkdownContainer"],[data-testid="stMarkdownContainer"] > div){flex:1;height:100%;display:flex;flex-direction:column}
-        .hv-welcome{min-height:calc(100dvh - 137px)}
-        @media(min-width:641px){.st-key-hv_form{padding-top:max(36px,calc((100dvh - 137px - 340px) / 2))}}
-        @media(max-width:640px){.hv-welcome{min-height:0}}
-        .hv-welcome .n{font-size:44px}
-        .hv-welcome p{font-size:16px}
-        .st-key-hv_form{max-width:520px;width:100%;margin:auto}
-        @media(max-width:640px){.st-key-hv_login,.st-key-hv_login [data-testid="stHorizontalBlock"]{min-height:0}.hv-welcome .n{font-size:28px}}
         @media(max-width:640px){.hv-welcome{min-height:0;padding:24px}.hv-welcome svg,.hv-welcome p{display:none}.st-key-hv_form{padding:24px 20px}}
         </style>""", unsafe_allow_html=True)
         login_card = st.container(key="hv_login")
@@ -13511,8 +13495,7 @@ elif st.session_state["role"] == "admin":
         panel = st.session_state.get("admin_panel")
         with dash_top_l:
             st.markdown(
-                f"<div class='section-banner'>{panel[0]}</div>" if panel else
-                f"<div class='td-hello'><b>Hello, {html.escape(str(st.session_state.get('username','admin')).title())}</b><span>{get_ist_now():%d %B %Y}</span></div>",
+                f"<div class='section-banner'>{panel[0] if panel else '📊 Admin Dashboard & Quick Actions'}</div>",
                 unsafe_allow_html=True,
             )
         with dash_top_r:
@@ -13799,7 +13782,7 @@ show_case_password=True,
              ("Review", "warn") if del_reqs_count_d else ("None pending", ""),
              100 if del_reqs_count_d else 0, "#d97706"),
         ]
-        k_cols = []  # summary boxes kindha chupistam
+        k_cols = [] if panel else st.columns(3, gap="small") + st.columns(3, gap="small")
         for _kc, (_t, _v, (_ct, _cc), _pc, _col) in zip(k_cols, kpi_cards):
             with _kc:
                 st.markdown(_kpi_ring(_t, _v, _ct, _cc, _pc, _col), unsafe_allow_html=True)
@@ -14017,63 +14000,6 @@ show_case_password=True,
         with qa_cases:
             if st.button("📝  DS160 Pending", key="q_btn_ds160_pending", use_container_width=True):
                 _open_admin_panel("📝 DS160 Pending", ds160_pending_dialog)
-
-        if not panel and not dash_search_query:
-            # Task Dashboard style: 3 colour cards, summary boxes, latest cases, timeline
-            sel_lead = str(st.session_state.get("admin_selected_lead", "All")).strip().lower()
-            esc = lambda v: html.escape(str(v))
-            counts, rows = [], []
-            for s_name in visible_dash_sheets:
-                d = all_sheets_map.get(s_name, pd.DataFrame())
-                if sel_lead != "all":
-                    l_col = next((c for c in d.columns if "lead" in str(c).strip().lower()), None)
-                    d = d[d[l_col].astype(str).str.lower().str.contains(sel_lead, regex=False)] if l_col else d.iloc[0:0]
-                w_col = next((c for c in d.columns if "worker" in str(c).lower()), None)
-                workers = []
-                if w_col and not d.empty:
-                    names = d[w_col].astype(str).str.strip()
-                    workers = [w for w in names.value_counts().index if w.lower() not in ("", "nan", "not assigned")]
-                counts.append((s_name, len(d), workers))
-                if "Updated_At" in d.columns:
-                    for _, r in d.iterrows():
-                        ts = pd.to_datetime(str(r.get("Updated_At", "")), errors="coerce")
-                        if pd.notna(ts):
-                            rows.append((ts, str(r.get("Case_ID", "")), s_name, str(r.get(w_col, "")) if w_col else ""))
-            total = sum(c for _, c, _ in counts)
-            rows.sort(key=lambda x: x[0], reverse=True)
-            palette = ["#276662", "#f05f3e", "#8b93ee"]
-
-            main_col, side_col = st.columns([2.5, 1])
-            with main_col:
-                cards = ""
-                for i, (n, c, workers) in enumerate(sorted(counts, key=lambda x: -x[1])[:3]):
-                    faces = "".join(f"<i title='{esc(w)}'>{esc(w[:1].upper())}</i>" for w in workers[:4])
-                    if len(workers) > 4:
-                        faces += f"<i class='more'>+{len(workers) - 4}</i>"
-                    share = c * 100 / total if total else 0
-                    cards += (f"<div class='td-card' style='background:{palette[i]}'><h5>{esc(n)}</h5><div class='td-faces'>{faces}</div>"
-                              f"<small>{c} cases</small><div class='td-bar'><u style='width:{share:.0f}%'></u></div></div>")
-                st.markdown(f"<div class='td-cards'>{cards}</div>", unsafe_allow_html=True)
-                sum_col, up_col = st.columns(2)
-                with sum_col:
-                    st.markdown("<h4 class='td-h'>Case Summary</h4><div class='td-sum'>" + "".join(
-                        f"<div><b>{esc(v)}</b><span>{esc(t)}</span></div>" for t, v, *_ in kpi_cards) + "</div>",
-                        unsafe_allow_html=True)
-                with up_col:
-                    latest = "".join(
-                        f"<div class='td-task' style='border-top-color:{palette[i % 3]}'><b>{esc(cid)}</b><span>{esc(n)} · {esc(w)}</span></div>"
-                        for i, (ts, cid, n, w) in enumerate(rows[:3])) or "<div class='td-task'><span>Inka updates levu.</span></div>"
-                    st.markdown(f"<h4 class='td-h'>Latest Cases</h4>{latest}", unsafe_allow_html=True)
-            with side_col:
-                line, day = "", None
-                for i, (ts, cid, n, w) in enumerate(rows[:8]):
-                    if ts.date() != day:
-                        day = ts.date()
-                        line += f"<small>{ts:%b %d, %Y}</small>"
-                    line += (f"<div class='td-slot' style='border-color:{palette[i % 3]}'><b>{ts:%H:%M}</b>"
-                             f"<span>{esc(cid)} · {esc(n)}</span></div>")
-                st.markdown(f"<div class='td-side'><h4>📅 {get_ist_now():%B %Y}</h4>{line or '<small>Inka updates levu.</small>'}</div>",
-                            unsafe_allow_html=True)
 
         if panel:
             _render_admin_panel()
@@ -14829,34 +14755,4 @@ else:
         allow_edit=can_update,
         show_case_password=True,
     )
-
-
-# ===== TASK DASHBOARD THEME (login tarvata matrame) =====
-if st.session_state.get("logged_in"):
-    st.markdown("""<style>
-    .stApp{background:#fff!important}
-    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid],html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] > div{background:#276662!important}
-    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] div[data-testid="stElementContainer"] div button[kind][kind]{background:transparent!important;border-color:transparent!important;box-shadow:none!important}
-    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] div[data-testid="stElementContainer"] div button[kind][kind] *{color:#eefaf8!important;-webkit-text-fill-color:#eefaf8}
-    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] [data-testid="stExpander"] summary *{color:#173f3c!important;-webkit-text-fill-color:#173f3c}
-    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] [data-testid="stElementContainer"]:has(.nav-tab-active) + [data-testid="stElementContainer"] div button[kind][kind]{background:#1a4744!important}
-    [data-testid="stSidebarUserContent"]::before{content:"__INIT__";display:grid;place-items:center;width:76px;height:76px;margin:6px auto;border-radius:50%;background:#d5dddc;color:#276662;font-size:30px;font-weight:800}
-    [data-testid="stSidebarUserContent"]::after{content:"";display:block;height:20px}
-    [data-testid="stMain"] .workspace-header-bar{display:none!important}
-    [data-testid="stMain"] .st-key-admin_top_add_case button,[data-testid="stMain"] .st-key-w_btn_add button{background:#0c1f1d!important;border-color:#0c1f1d!important}
-    .td-hello b{display:block;font-size:26px;color:#10201f} .td-hello span{color:#276662;font-size:13px}
-    .td-h{color:#10201f;font-size:17px;margin:8px 0}
-    .td-cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:16px}
-    .td-card{border-radius:12px;padding:18px;color:#fff} .td-card h5{color:#fff;font-size:17px;margin:0 0 14px}
-    .td-faces{display:flex;min-height:30px;margin-bottom:16px}
-    .td-faces i{font-style:normal;width:30px;height:30px;border-radius:50%;background:#d6d6d6;color:#222;display:grid;place-items:center;font-size:12px;margin-right:-8px;border:1px solid #fff}
-    .td-faces i.more{background:#0c1f1d;color:#fff}
-    .td-bar{height:4px;background:rgba(0,0,0,.55);border-radius:3px;margin-top:6px} .td-bar u{display:block;height:4px;background:#fff;border-radius:3px}
-    .td-sum{display:grid;grid-template-columns:1fr 1fr;gap:12px}
-    .td-sum div{background:#f0f0f0;border-radius:10px;padding:14px;color:#10201f} .td-sum b{display:block;font-size:22px} .td-sum span{font-size:12px}
-    .td-task{border:1px solid #e5e7eb;border-top:9px solid #276662;border-radius:9px;padding:12px;margin-bottom:12px;color:#10201f}
-    .td-task span{display:block;font-size:12px;color:#276662}
-    .td-side{background:#e0fbfa;border-radius:16px;padding:18px;color:#10201f} .td-side h4{color:#10201f;font-size:17px}
-    .td-side small{display:block;color:#276662;margin:14px 0 6px}
-    .td-slot{border-left:3px solid;padding-left:10px;margin:10px 0} .td-slot b{display:block} .td-slot span{font-size:12px;color:#276662}
-    </style>""".replace("__INIT__", re.sub(r"[^A-Za-z0-9]", "", str(st.session_state.get("username", "")))[:1].upper()), unsafe_allow_html=True)
+                        
