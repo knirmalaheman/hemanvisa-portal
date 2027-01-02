@@ -3166,6 +3166,19 @@ def build_attendance_report_image_bytes(
     return buf.getvalue()
 
 
+def _open_admin_panel(title, func, **kwargs):
+    close_case_popup_state()
+    st.session_state["admin_panel"] = (title, func.__name__, kwargs)
+    st.rerun()
+
+
+@st.fragment
+def _render_admin_panel():
+    title, func_name, kwargs = st.session_state["admin_panel"]
+    # __wrapped__ = @st.dialog lekunda asalu function
+    globals()[func_name].__wrapped__(**kwargs)
+
+
 def close_case_popup_state():
     st.session_state["is_editing_popup"] = False
     st.session_state["is_delete_request_mode"] = False
@@ -13405,6 +13418,7 @@ elif st.session_state["role"] == "admin":
             use_container_width=True,
         ):
             st.session_state["admin_active_view"] = "dashboard"
+            st.session_state.pop("admin_panel", None)
             st.rerun()
     with t_c2:
         is_r_act = active_admin_view == "records"
@@ -13418,6 +13432,7 @@ elif st.session_state["role"] == "admin":
             use_container_width=True,
         ):
             st.session_state["admin_active_view"] = "records"
+            st.session_state.pop("admin_panel", None)
             st.rerun()
 
     if "admin_selected_lead" not in st.session_state:
@@ -13425,9 +13440,10 @@ elif st.session_state["role"] == "admin":
 
     if active_admin_view == "dashboard":
         dash_top_l, dash_top_r = st.container(), st.sidebar
+        panel = st.session_state.get("admin_panel")
         with dash_top_l:
             st.markdown(
-                "<div class='section-banner'>📊 Admin Dashboard & Quick Actions</div>",
+                f"<div class='section-banner'>{panel[0] if panel else '📊 Admin Dashboard & Quick Actions'}</div>",
                 unsafe_allow_html=True,
             )
         with dash_top_r:
@@ -13451,11 +13467,13 @@ elif st.session_state["role"] == "admin":
             login_c_d,
         )
 
-        dash_search_query = st.text_input(
-            "🔍 Search All Sheets (Case ID, Username, DS160, Password & Case Worker):",
-            placeholder="Type Case ID, Username, DS160, Case Password, or Case Worker...",
-            key="dash_overall_search_input",
-        ).strip()
+        dash_search_query = ""
+        if not panel:
+            dash_search_query = st.text_input(
+                "🔍 Search All Sheets (Case ID, Username, DS160, Password & Case Worker):",
+                placeholder="Type Case ID, Username, DS160, Case Password, or Case Worker...",
+                key="dash_overall_search_input",
+            ).strip()
 
         pass
         lead_options = ["All", "Kiran", "Shanthi"]
@@ -13475,6 +13493,7 @@ elif st.session_state["role"] == "admin":
                     use_container_width=True,
                 ):
                     st.session_state["admin_selected_lead"] = l_name
+                    st.session_state.pop("admin_panel", None)
                     st.rerun()
 
         visible_dash_sheets = [s for s in sheets if str(s).strip() not in SYSTEM_SHEETS]
@@ -13496,10 +13515,11 @@ elif st.session_state["role"] == "admin":
                         use_container_width=True,
                     ):
                         st.session_state["dash_sheet"] = s_name
+                        st.session_state.pop("admin_panel", None)
                         st.rerun()
 
         hidden_sys_sheets = [s for s in sheets if str(s).strip() in SYSTEM_SHEETS]
-        if hidden_sys_sheets:
+        if hidden_sys_sheets and not panel:
             st.markdown("<div style='height: 4px;'></div>", unsafe_allow_html=True)
             with st.expander(
                 "⚙️ Hidden System Sheets (App_Logins, App_Attendance, App_Permissions, App_Config, App_Edit_Requests)",
@@ -13710,7 +13730,7 @@ show_case_password=True,
              ("Review", "warn") if del_reqs_count_d else ("None pending", ""),
              100 if del_reqs_count_d else 0, "#d97706"),
         ]
-        k_cols = st.columns(3, gap="small") + st.columns(3, gap="small")
+        k_cols = [] if panel else st.columns(3, gap="small") + st.columns(3, gap="small")
         for _kc, (_t, _v, (_ct, _cc), _pc, _col) in zip(k_cols, kpi_cards):
             with _kc:
                 st.markdown(_kpi_ring(_t, _v, _ct, _cc, _pc, _col), unsafe_allow_html=True)
@@ -13731,7 +13751,7 @@ show_case_password=True,
                 key="q_btn_perms",
                 use_container_width=True,
             ):
-                permissions_dialog()
+                _open_admin_panel("👥 Users & Permissions", permissions_dialog)
         with q_r1_2:
             st.markdown(
                 '<span class="qa-tile qa-emerald" style="display:none;"></span>',
@@ -13742,7 +13762,7 @@ show_case_password=True,
                 key="q_btn_wrep",
                 use_container_width=True,
             ):
-                admin_worker_wise_report_dialog()
+                _open_admin_panel("📊 Worker Booked Report", admin_worker_wise_report_dialog)
         with q_r1_3:
             st.markdown(
                 '<span class="qa-tile qa-amber" style="display:none;"></span>',
@@ -13753,7 +13773,7 @@ show_case_password=True,
                 key="q_btn_upd",
                 use_container_width=True,
             ):
-                admin_updated_cases_dialog()
+                _open_admin_panel("📋 New / Updated & Cal", admin_updated_cases_dialog)
         with q_r1_4:
             st.markdown(
                 '<span class="qa-tile qa-indigo" style="display:none;"></span>',
@@ -13764,7 +13784,7 @@ show_case_password=True,
                 key="q_btn_delreqs",
                 use_container_width=True,
             ):
-                admin_delete_requests_dialog()
+                _open_admin_panel("🗑️ Delete Requests", admin_delete_requests_dialog)
 
         q_r2_1, q_r2_2, q_r2_3, q_r2_4 = qa_cases, qa_workers, qa_workers, qa_comm
         with q_r2_1:
@@ -13777,7 +13797,7 @@ show_case_password=True,
                 key="q_btn_pdfs",
                 use_container_width=True,
             ):
-                admin_pdf_download_dialog()
+                _open_admin_panel("📥 Appointment PDFs", admin_pdf_download_dialog)
         with q_r2_2:
             st.markdown(
                 '<span class="qa-tile qa-teal" style="display:none;"></span>',
@@ -13788,7 +13808,7 @@ show_case_password=True,
                 key="q_btn_lstatus",
                 use_container_width=True,
             ):
-                admin_login_status_dialog()
+                _open_admin_panel("🟢 Worker Login Status", admin_login_status_dialog)
         with q_r2_3:
             st.markdown(
                 '<span class="qa-tile qa-slate" style="display:none;"></span>',
@@ -13799,7 +13819,7 @@ show_case_password=True,
                 key="q_btn_att",
                 use_container_width=True,
             ):
-                admin_attendance_dialog()
+                _open_admin_panel("🕒 Attendance & Hours", admin_attendance_dialog)
         with q_r2_4:
             st.markdown(
                 '<span class="qa-tile qa-orange" style="display:none;"></span>',
@@ -13810,7 +13830,7 @@ show_case_password=True,
                 key="q_btn_notice",
                 use_container_width=True,
             ):
-                admin_notice_dialog()
+                _open_admin_panel("📢 Notice Board", admin_notice_dialog)
 
         q_r3_1, q_r3_2, q_r3_3, q_r3_4 = qa_cases, qa_tools, qa_tools, qa_workers
         with q_r3_1:
@@ -13823,7 +13843,8 @@ show_case_password=True,
                 key="q_btn_not_assigned",
                 use_container_width=True,
             ):
-                admin_kpi_cases_dialog(
+                _open_admin_panel(
+                    "👤 Not Assigned", admin_kpi_cases_dialog,
                     sheet_name=dash_s_name,
                     filter_mode="not_assigned",
                     lead_filter=st.session_state["admin_selected_lead"],
@@ -13838,7 +13859,7 @@ show_case_password=True,
                 key="q_btn_sync",
                 use_container_width=True,
             ):
-                sync_excel_dialog()
+                _open_admin_panel("📤 Sync Excel to Cloud", sync_excel_dialog)
         with q_r3_3:
             st.markdown(
                 '<span class="qa-tile qa-slate" style="display:none;"></span>',
@@ -13849,7 +13870,7 @@ show_case_password=True,
                 key="q_btn_apass",
                 use_container_width=True,
             ):
-                admin_password_dialog()
+                _open_admin_panel("🔑 Admin Password", admin_password_dialog)
         with q_r3_4:
             all_blk_d = are_all_workers_blocked()
             st.markdown(
@@ -13877,7 +13898,7 @@ show_case_password=True,
                 key="q_btn_editreqs",
                 use_container_width=True,
             ):
-                admin_edit_requests_dialog()
+                _open_admin_panel("✏️ Edit Requests", admin_edit_requests_dialog)
         with q_r4_2:
             unread_admin_cnt = get_unread_messages_count("admin", role="admin")
             admin_msg_lbl = (
@@ -13894,7 +13915,7 @@ show_case_password=True,
                 key="q_btn_admin_msgs",
                 use_container_width=True,
             ):
-                internal_messages_dialog(current_user="admin", role="admin")
+                _open_admin_panel("📁 Case Folders & Messages", internal_messages_dialog, current_user="admin", role="admin")
         with q_r4_3:
             st.markdown(
                 '<span class="qa-tile qa-blue" style="display:none;"></span>',
@@ -13905,13 +13926,13 @@ show_case_password=True,
                 key="q_btn_worker_cases_combined",
                 use_container_width=True,
             ):
-                admin_worker_cases_combined_dialog()
+                _open_admin_panel("📋 Worker Cases", admin_worker_cases_combined_dialog)
             if st.button(
                 "⚠️ Worker Issues + DS160",
                 key="q_btn_admin_issues_ds160",
                 use_container_width=True,
             ):
-                admin_issue_ds160_dialog()
+                _open_admin_panel("⚠️ Worker Issues + DS160", admin_issue_ds160_dialog)
         with _q_r4_4_spare:
             st.markdown(
                 '<span class="qa-tile qa-emerald" style="display:none;"></span>',
@@ -13926,7 +13947,10 @@ show_case_password=True,
             )
         with qa_cases:
             if st.button("📝  DS160 Pending", key="q_btn_ds160_pending", use_container_width=True):
-                ds160_pending_dialog()
+                _open_admin_panel("📝 DS160 Pending", ds160_pending_dialog)
+
+        if panel:
+            _render_admin_panel()
     elif active_admin_view == "records":
         rec_s_name = st.session_state.get("records_sheet", default_act_s)
         if rec_s_name not in sheets:
