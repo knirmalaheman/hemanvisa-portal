@@ -13115,23 +13115,26 @@ if st.session_state.get("logged_in"):
                 btn.classList.toggle("open", !!open);
             }, 250);
 
-            // accordion: opening one sidebar menu auto-closes the others
-            if (!window.parent.__hvAccordion) {
-                window.parent.__hvAccordion = true;
-                doc.addEventListener("click", function(e) {
-                    const sum = e.target.closest && e.target.closest('section[data-testid="stSidebar"] [data-testid="stExpander"] summary');
-                    if (!sum) return;
-                    const me = sum.parentElement;
-                    if (!me || me.open) return;            // only when this one is about to OPEN
-                    setTimeout(function() {
-                        doc.querySelectorAll('section[data-testid="stSidebar"] [data-testid="stExpander"] details[open]').forEach(function(d) {
-                            if (d === me) return;
-                            const sm = d.querySelector("summary");
-                            if (sm) sm.click();             // goes through Streamlit's own toggle
-                        });
-                    }, 0);
-                }, true);
-            }
+            // accordion: opening one sidebar menu auto-closes the others.
+            // Listener ni parent window lo create chestam: ee iframe poyina pani chestundi
+            const P = window.parent;
+            if (P.__hvAccFn) doc.removeEventListener("click", P.__hvAccFn, true);
+            new P.Function(`
+            window.__hvAccFn = function(e) {
+                const sum = e.target.closest && e.target.closest('section[data-testid="stSidebar"] [data-testid="stExpander"] summary');
+                if (!sum) return;
+                const me = sum.parentElement;
+                if (!me || me.open) return;
+                setTimeout(function() {
+                    document.querySelectorAll('section[data-testid="stSidebar"] [data-testid="stExpander"] details[open]').forEach(function(d) {
+                        if (d === me) return;
+                        const sm = d.querySelector("summary");
+                        if (sm) sm.click();
+                    });
+                }, 0);
+            };
+            document.addEventListener("click", window.__hvAccFn, true);
+            `)();
             doc.body.appendChild(b);
         })();
         </script>
