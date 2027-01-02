@@ -12933,6 +12933,12 @@ if st.session_state.get("logged_in"):
     /* remove the empty sticky strip (grey line + gap) above the Admin Control Panel banner */
     .sticky-control-panel{display:none!important}
     [data-testid="stElementContainer"]:has(.sticky-control-panel){display:none!important}
+    /* phone "Desktop site" / tablet: header okate chinna bar, buttons ni kappakunda */
+    @media screen and (max-width:1200px){
+        .sticky-top-banner .banner-middle,.sticky-top-banner .banner-info{display:none!important}
+        .sticky-top-banner{justify-content:center!important}
+        [data-testid="stMain"] .block-container,.stMainBlockContainer.block-container{padding-top:calc(86px + env(safe-area-inset-top,0px))!important}
+    }
     /* ===== MOBILE: Add / Refresh / Logout okate line lo, header kindha ===== */
     @media screen and (max-width:900px){
         [data-testid="stMain"] .block-container,.stMainBlockContainer.block-container{padding-top:calc(86px + env(safe-area-inset-top,0px))!important}
@@ -13224,8 +13230,44 @@ if not st.session_state["logged_in"]:
                 st.success("✅ Thank you! Our expert will contact you shortly.")
 
     elif selected_page == "🔐 Portal Login":
-        col_l1, col_l2, col_l3 = st.columns([1, 1.4, 1])
-        with col_l2:
+        # Split login card: ediam blue welcome panel, kudi form
+        wave = "".join(
+            f"<circle cx='{x}' cy='{y}' r='{r}'/>"
+            for x, y, r in [(40,20,26),(46,70,30),(34,118,24),(44,165,32),(38,215,25),
+                            (48,262,29),(36,312,27),(45,362,31),(38,405,26)]
+        )
+        st.markdown("""<style>
+        .st-key-hv_login{max-width:820px;margin:24px auto;background:#fff;border-radius:6px;overflow:hidden;box-shadow:0 24px 60px rgba(13,71,161,.25)}
+        .st-key-hv_login [data-testid="stHorizontalBlock"]{gap:0!important;align-items:stretch}
+        .hv-welcome{position:relative;min-height:440px;height:100%;padding:36px 56px 36px 32px;color:#fff;text-align:center;
+            background:linear-gradient(170deg,#0a4a9f,#1e8ff2);display:flex;flex-direction:column;justify-content:center;gap:18px}
+        .hv-welcome div{color:#fff}
+        .hv-welcome .t{font-weight:800;letter-spacing:1px}
+        .hv-welcome .n{font-size:28px;font-weight:800}
+        .hv-welcome p{color:#dbeafe;font-size:13px;margin:0}
+        .hv-welcome svg{position:absolute;top:0;right:-1px;height:100%;width:48px;fill:#fff}
+        .st-key-hv_form{padding:36px 40px;color:#1e293b}
+        .st-key-hv_form h4{text-align:center;color:#1e293b;font-size:17px}
+        .st-key-hv_form [data-testid="stForm"]{border:0;padding:0}
+        .st-key-hv_form label p{color:#475569!important}
+        .st-key-hv_form [data-baseweb="input"]{border:0!important;border-bottom:2px solid #93c5fd!important;border-radius:0!important;background:#fff!important}
+        .st-key-hv_form [data-baseweb="input"]:focus-within{border-bottom-color:#1d4ed8!important}
+        .st-key-hv_form input{background:#fff!important;color:#0f172a!important;-webkit-text-fill-color:#0f172a}
+        .st-key-hv_form [data-baseweb="base-input"]{background:#fff!important}
+        .st-key-hv_form [data-testid="stFormSubmitButton"] button{background:#1e88f0!important;border:0!important;border-radius:3px!important;margin-top:16px}
+        .st-key-hv_form [data-testid="stFormSubmitButton"] button p{color:#fff!important}
+        @media(max-width:640px){.hv-welcome{min-height:0;padding:24px}.hv-welcome svg,.hv-welcome p{display:none}.st-key-hv_form{padding:24px 20px}}
+        </style>""", unsafe_allow_html=True)
+        login_card = st.container(key="hv_login")
+        col_l1, col_l2 = login_card.columns([1, 1.15])
+        with col_l1:
+            st.markdown(
+                "<div class='hv-welcome'><div class='t'>WELCOME TO</div><div class='n'>✈️ HemanVisa</div>"
+                "<p>Study, Work, Residency and Worldwide Mobility. Sign in to manage your visa cases.</p>"
+                f"<svg viewBox='0 0 48 420' preserveAspectRatio='xMidYMid slice' aria-hidden='true'>{wave}</svg></div>",
+                unsafe_allow_html=True,
+            )
+        with col_l2, st.container(key="hv_form"):
             if st.session_state.get("force_logged_out_msg"):
                 st.error(
                     "⚠️ Your session was terminated because Admin blocked your account."
@@ -13236,9 +13278,9 @@ if not st.session_state["logged_in"]:
                 st.session_state["session_expired_msg"] = ""
             if handle_five_minute_auto_refresh():
                 st.rerun()
-            with st.container(border=True):
+            with st.container():
                 st.markdown(
-                    "<h3 style='text-align:center; color:#1e293b;'>🔐 Portal Login</h3>",
+                    "<h4>SIGN IN TO YOUR ACCOUNT</h4>",
                     unsafe_allow_html=True,
                 )
                 with st.form("login_form"):
