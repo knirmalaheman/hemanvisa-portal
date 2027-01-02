@@ -1,3 +1,4 @@
+import html
 import streamlit as st
 from PIL import Image, ImageDraw, ImageFont
 import streamlit.components.v1 as components
@@ -14016,6 +14017,58 @@ show_case_password=True,
             if st.button("📝  DS160 Pending", key="q_btn_ds160_pending", use_container_width=True):
                 _open_admin_panel("📝 DS160 Pending", ds160_pending_dialog)
 
+        if not panel and not dash_search_query:
+            # Category tiles + recent files + donut (File Manager style)
+            sel_lead = str(st.session_state.get("admin_selected_lead", "All")).strip().lower()
+            fm_frames = {}
+            for s_name in visible_dash_sheets:
+                d = all_sheets_map.get(s_name, pd.DataFrame())
+                l_col = next((c for c in d.columns if "lead" in str(c).strip().lower()), None)
+                if sel_lead != "all":
+                    d = d[d[l_col].astype(str).str.lower().str.contains(sel_lead, regex=False)] if l_col else d.iloc[0:0]
+                fm_frames[s_name] = d
+            counts = sorted(((n, len(d)) for n, d in fm_frames.items()), key=lambda x: -x[1])
+            total = sum(n for _, n in counts)
+            colors = ["#7c5cff", "#3b9dff", "#ff6b6b", "#ffc53d", "#c7c9d9"]
+
+            st.markdown("<h4 class='fm-h'>Category</h4>", unsafe_allow_html=True)
+            st.markdown("<div class='fm-tiles'>" + "".join(
+                f"<div class='fm-tile'><i style='background:{colors[i % 4]}'>📁</i><div><b>{html.escape(str(n))}</b><span>{c} cases</span></div></div>"
+                for i, (n, c) in enumerate(counts[:4])) + "</div>", unsafe_allow_html=True)
+
+            fm_l, fm_r = st.columns([2.2, 1])
+            with fm_l:
+                st.markdown("<h4 class='fm-h'>Recent Cases</h4>", unsafe_allow_html=True)
+                rows = []
+                for n, d in fm_frames.items():
+                    if d.empty or "Updated_At" not in d.columns:
+                        continue
+                    w_col = next((c for c in d.columns if "worker" in str(c).lower()), None)
+                    for _, r in d.iterrows():
+                        ts = pd.to_datetime(str(r.get("Updated_At", "")), errors="coerce")
+                        if pd.notna(ts):
+                            rows.append((ts, str(r.get("Case_ID", "")), n, str(r.get(w_col, "")) if w_col else ""))
+                rows.sort(key=lambda x: x[0], reverse=True)
+                body = "".join(
+                    f"<tr><td>📄 {html.escape(cid)}</td><td>{html.escape(str(n))}</td><td>{html.escape(w)}</td><td>{ts:%d %b %Y}</td></tr>"
+                    for ts, cid, n, w in rows[:6]) or "<tr><td colspan='4'>Inka updates levu.</td></tr>"
+                st.markdown("<div class='fm-card'><table class='fm-t'><tr><th>Case ID</th><th>Sheet</th><th>Case Worker</th><th>Updated</th></tr>"
+                            + body + "</table></div>", unsafe_allow_html=True)
+            with fm_r:
+                st.markdown("<h4 class='fm-h'>Case Details</h4>", unsafe_allow_html=True)
+                parts = counts[:4] + ([("Others", sum(c for _, c in counts[4:]))] if len(counts) > 4 else [])
+                stops, at = [], 0.0
+                for i, (_, c) in enumerate(parts):
+                    end = at + (c * 100 / total if total else 0)
+                    stops.append(f"{colors[i]} {at:.2f}% {end:.2f}%")
+                    at = end
+                legend = "".join(
+                    f"<li><i style='background:{colors[i]}'></i>{html.escape(str(n))}<b>{c}</b></li>"
+                    for i, (n, c) in enumerate(parts))
+                ring = ", ".join(stops) if total else "#e5e7eb 0 100%"
+                st.markdown(f"<div class='fm-card'><div class='fm-donut' style='background:conic-gradient({ring})'><div>{total}<small>cases</small></div></div><ul class='fm-leg'>{legend}</ul></div>",
+                            unsafe_allow_html=True)
+
         if panel:
             _render_admin_panel()
     elif active_admin_view == "records":
@@ -14770,4 +14823,34 @@ else:
         allow_edit=can_update,
         show_case_password=True,
     )
-                        
+
+
+# ===== FILE MANAGER THEME (login tarvata matrame) =====
+if st.session_state.get("logged_in"):
+    st.markdown("""<style>
+    .stApp{background:#f6f6fb!important}
+    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid],html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] > div{background:#1d1c2b!important}
+    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] div[data-testid="stElementContainer"] div button[kind][kind]{background:#2b2a40!important;border-color:#3a3956!important;box-shadow:none!important}
+    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] div[data-testid="stElementContainer"] div button[kind][kind] *{color:#eceaf8!important;-webkit-text-fill-color:#eceaf8}
+    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] [data-testid="stExpander"] summary *{color:#23223a!important;-webkit-text-fill-color:#23223a}
+    html body section[data-testid="stSidebar"][data-testid="stSidebar"][data-testid="stSidebar"][data-testid][data-testid] [data-testid="stElementContainer"]:has(.nav-tab-active) + [data-testid="stElementContainer"] div button[kind][kind]{background:linear-gradient(90deg,#8b5cf6,#6d4aff)!important}
+    .section-banner{background:#fff!important;border:0!important;border-radius:14px!important;box-shadow:0 4px 16px rgba(60,50,120,.07)!important}
+    [data-testid="stMain"] .st-key-admin_top_add_case button,[data-testid="stMain"] .st-key-w_btn_add button{background:#7c5cff!important;border-color:#7c5cff!important}
+    .fm-h{margin:14px 0 8px;color:#23223a;font-size:18px}
+    .fm-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:12px}
+    .fm-tile,.fm-card{background:#fff;border-radius:14px;padding:14px;box-shadow:0 4px 16px rgba(60,50,120,.07);color:#23223a}
+    .fm-tile{display:flex;gap:12px;align-items:center}
+    .fm-tile i{font-style:normal;width:42px;height:42px;border-radius:11px;display:grid;place-items:center;flex:none}
+    .fm-tile span{display:block;font-size:12px;color:#8a89a0}
+    .fm-card{overflow-x:auto}
+    .fm-t{width:100%;border-collapse:collapse;font-size:13px}
+    .fm-t th,.fm-t td{border:0!important;border-bottom:1px solid #eeedf6!important;padding:10px 6px!important;text-align:left;color:#23223a}
+    .fm-t th{color:#8a89a0;font-weight:600}
+    .fm-donut{width:150px;height:150px;border-radius:50%;margin:4px auto 12px;display:grid;place-items:center}
+    .fm-donut div{width:108px;height:108px;border-radius:50%;background:#fff;display:grid;place-content:center;text-align:center;font-size:24px;font-weight:800}
+    .fm-donut small{display:block;font-size:11px;color:#8a89a0}
+    .fm-leg{list-style:none;padding:0;margin:0;font-size:13px}
+    .fm-leg li{display:flex;align-items:center;gap:8px;margin:6px 0}
+    .fm-leg i{width:10px;height:10px;border-radius:3px}
+    .fm-leg b{margin-left:auto}
+    </style>""", unsafe_allow_html=True)
