@@ -285,6 +285,19 @@ DS160_NUMBER_COL_CANDIDATES = [
 ]
 
 
+def _ds160_key(val):
+    return re.sub(r"[^A-Z0-9]", "", str(val).upper())
+
+
+def _ds160_number_cols(df):
+    names = {_norm_key(x) for x in DS160_NUMBER_COL_CANDIDATES}
+    return [
+        c for c in df.columns
+        if _norm_key(c) in names
+        or ("ds160" in _norm_key(c) and not any(x in _norm_key(c) for x in ("status", "sqa", "worker")))
+    ]
+
+
 def _row_ds160_number(row_data):
     """Row lo own DS160 number column unte adi istundi (status column ni skip chestundi)."""
     if row_data is None:
@@ -315,8 +328,7 @@ def _build_ds160_index(all_sheets):
         key=lambda t: 0 if "ds160" in re.sub(r"[^a-z0-9]", "", str(t[0]).lower()) else 1,
     )
     for _n, df_s in ordered:
-        ds_cols = [c for c in df_s.columns
-                   if "ds160" in _norm_key(c) and not any(x in _norm_key(c) for x in ("status", "sqa", "worker"))]
+        ds_cols = _ds160_number_cols(df_s)
         if not ds_cols:
             continue
         u_col = _detect_case_username_col(df_s)
@@ -4387,6 +4399,8 @@ def find_ds160_columns(df):
         c_norm = col.strip().lower().replace("-", "").replace("_", "").replace(" ", "")
         if "ds160" in c_norm or "ds 160" in col.strip().lower():
             ds_cols.append(col)
+    # "D160 NUMBERS" laanti column perlu kuda search lo raavali
+    ds_cols += [c for c in _ds160_number_cols(df) if c not in ds_cols]
     return ds_cols
 
 
@@ -10458,19 +10472,6 @@ def _reschedule_from_add_dialog(worker_name, is_admin, matches):
         return
     st.session_state["open_dialog"] = None
     st.rerun()
-
-
-def _ds160_key(val):
-    return re.sub(r"[^A-Z0-9]", "", str(val).upper())
-
-
-def _ds160_number_cols(df):
-    names = {_norm_key(x) for x in DS160_NUMBER_COL_CANDIDATES}
-    return [
-        c for c in df.columns
-        if _norm_key(c) in names
-        or ("ds160" in _norm_key(c) and not any(x in _norm_key(c) for x in ("status", "sqa", "worker")))
-    ]
 
 
 def find_cases_by_ds160_number(ds_number):
