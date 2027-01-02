@@ -13256,6 +13256,21 @@ if not st.session_state["logged_in"]:
         .st-key-hv_form [data-baseweb="base-input"]{background:#fff!important}
         .st-key-hv_form [data-testid="stFormSubmitButton"] button{background:#1e88f0!important;border:0!important;border-radius:3px!important;margin-top:16px}
         .st-key-hv_form [data-testid="stFormSubmitButton"] button p{color:#fff!important}
+        /* login page: full width, full height */
+        [data-testid="stMain"] .block-container{max-width:100%!important;padding-left:0!important;padding-right:0!important;padding-bottom:0!important}
+        [data-testid="stMain"] [data-testid="stRadio"]{padding:0 16px}
+        .st-key-hv_login{max-width:100%;width:100%;margin:0;border-radius:0;box-shadow:none;min-height:calc(100dvh - 160px);display:flex;flex-direction:column}
+        .st-key-hv_login > div{flex:1}
+        .st-key-hv_login [data-testid="stHorizontalBlock"]{min-height:calc(100dvh - 160px)}
+        .st-key-hv_login [data-testid="stColumn"]:first-child [data-testid="stElementContainer"],
+        .st-key-hv_login [data-testid="stColumn"]:first-child :is([data-testid="stVerticalBlock"],[data-testid="stMarkdown"],[data-testid="stMarkdownContainer"],[data-testid="stMarkdownContainer"] > div){flex:1;height:100%;display:flex;flex-direction:column}
+        .hv-welcome{min-height:calc(100dvh - 137px)}
+        @media(min-width:641px){.st-key-hv_form{padding-top:max(36px,calc((100dvh - 137px - 340px) / 2))}}
+        @media(max-width:640px){.hv-welcome{min-height:0}}
+        .hv-welcome .n{font-size:44px}
+        .hv-welcome p{font-size:16px}
+        .st-key-hv_form{max-width:520px;width:100%;margin:auto}
+        @media(max-width:640px){.st-key-hv_login,.st-key-hv_login [data-testid="stHorizontalBlock"]{min-height:0}.hv-welcome .n{font-size:28px}}
         @media(max-width:640px){.hv-welcome{min-height:0;padding:24px}.hv-welcome svg,.hv-welcome p{display:none}.st-key-hv_form{padding:24px 20px}}
         </style>""", unsafe_allow_html=True)
         login_card = st.container(key="hv_login")
