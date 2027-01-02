@@ -10460,12 +10460,55 @@ def _reschedule_from_add_dialog(worker_name, is_admin, matches):
     st.rerun()
 
 
+def _ds160_key(val):
+    return re.sub(r"[^A-Z0-9]", "", str(val).upper())
+
+
+def _ds160_number_cols(df):
+    names = {_norm_key(x) for x in DS160_NUMBER_COL_CANDIDATES}
+    return [
+        c for c in df.columns
+        if _norm_key(c) in names
+        or ("ds160" in _norm_key(c) and not any(x in _norm_key(c) for x in ("status", "sqa", "worker")))
+    ]
+
+
+def find_cases_by_ds160_number(ds_number):
+    """Anni sheets lo ee DS160 number unna rows."""
+    key = _ds160_key(ds_number)
+    found = []
+    if not key:
+        return found
+    for s_name, df_s in (load_all_sheets_cached(_get_file_mtime()) or {}).items():
+        if str(s_name).strip() in SYSTEM_SHEETS or df_s is None or df_s.empty:
+            continue
+        ds_cols = _ds160_number_cols(df_s)
+        if not ds_cols:
+            continue
+        u_col = _detect_case_username_col(df_s)
+        for _, row in df_s.iterrows():
+            if str(row.get("Booking_Status", "")).strip().lower() == "rescheduled":
+                continue
+            if str(row.get("Action_Type", "")).strip().lower() == "rescheduled case":
+                continue
+            if not any(_ds160_key(row.get(c, "")) == key for c in ds_cols):
+                continue
+            uname = str(row.get(u_col, "")).strip() if u_col else ""
+            cid = str(row.get("Case_ID", "")).strip()
+            found.append({
+                "sheet": str(s_name),
+                "case_id": "" if cid.lower() == "nan" else cid,
+                "username": uname if _is_valid_case_username(uname) else "",
+            })
+    return found
+
+
 @st.dialog("➕ Add New Case", width="large")
 def add_case_dialog(worker_name, is_admin=False):
     # STEP 1: Case type select chese varaku inkem kanipinchadu
     case_type = st.radio(
         "Em case add cheyali?",
-        ["Fresh Case", "Reschedule Case"],
+        ["Fresh Case", "Reschedule Case", "DS160 2026-27"],
         index=None,
         horizontal=True,
         key="dlg_case_type",
@@ -10473,25 +10516,57 @@ def add_case_dialog(worker_name, is_admin=False):
     if not case_type:
         return
 
-    # STEP 2: Username enter cheyagane ekkada unna mundu chupinchali
-    entered_username = st.text_input(
-        "👤 Username (type chesi Enter nokkandi)", key="dlg_case_username"
-    ).strip()
-    if not entered_username:
-        return
-    if not _is_valid_case_username(entered_username):
-        st.warning("⚠️ Correct Username enter cheyandi.")
-        return
-    matches = find_username_everywhere(entered_username)
-    if matches:
-        st.warning(f"🔎 `{entered_username}` already {len(matches)} chota undi:")
-        st.dataframe(
-            pd.DataFrame(matches).drop(columns=["_idx"]),
-            hide_index=True,
-            use_container_width=True,
-        )
+    # STEP 2: DS160 option lo DS160 number, migata vaatiki Username
+    ds_number = ""
+    if case_type == "DS160 2026-27":
+        ds_number = st.text_input(
+            "🔢 DS160 Number (type chesi Enter nokkandi)", key="dlg_case_ds160"
+        ).strip().upper()
+        if not _ds160_key(ds_number):
+            return
+        hits = find_cases_by_ds160_number(ds_number)
+        if any("ds160" in _norm_key(h["sheet"]) for h in hits):
+            st.dataframe(pd.DataFrame(hits), hide_index=True, use_container_width=True)
+            st.error(f"🚫 **DUPLICATE CASE!** `{ds_number}` already DS160 sheet lo undi.")
+            return
+        # Username unna row ki priority
+        hit = next((h for h in hits if h["username"]), hits[0] if hits else None)
+        entered_username = hit["username"] if hit else ""
+        if hit:
+            st.dataframe(pd.DataFrame(hits), hide_index=True, use_container_width=True)
+            st.success(f"🔎 DS160 number dorikindi. Same Case ID `{hit['case_id'] or 'kotha ID'}` vaadutundi.")
+        else:
+            st.info("🆕 Ee DS160 number ekkada ledu.")
+        if entered_username:
+            st.text_input("👤 Username (auto)", value=entered_username, disabled=True,
+                          key=f"dlg_ds_user_{_ds160_key(ds_number)}")
+        else:
+            entered_username = st.text_input(
+                "👤 Username (unte ivvandi, lekapote khaali ga vadileyandi)", key="dlg_ds_username"
+            ).strip()
+        if entered_username and not _is_valid_case_username(entered_username):
+            st.warning("⚠️ Correct Username enter cheyandi.")
+            return
+        matches = []
     else:
-        st.success(f"✅ `{entered_username}` ekkada ledu.")
+        entered_username = st.text_input(
+            "👤 Username (type chesi Enter nokkandi)", key="dlg_case_username"
+        ).strip()
+        if not entered_username:
+            return
+        if not _is_valid_case_username(entered_username):
+            st.warning("⚠️ Correct Username enter cheyandi.")
+            return
+        matches = find_username_everywhere(entered_username)
+        if matches:
+            st.warning(f"🔎 `{entered_username}` already {len(matches)} chota undi:")
+            st.dataframe(
+                pd.DataFrame(matches).drop(columns=["_idx"]),
+                hide_index=True,
+                use_container_width=True,
+            )
+        else:
+            st.success(f"✅ `{entered_username}` ekkada ledu.")
 
     if case_type == "Reschedule Case":
         _reschedule_from_add_dialog(worker_name, is_admin, matches)
@@ -10507,18 +10582,38 @@ def add_case_dialog(worker_name, is_admin=False):
             default_idx = idx_s
             break
 
-    selected_target_sheet = st.selectbox(
-        "Select Target Sheet for New Case",
-        options=sheets,
-        index=default_idx,
-        key="dlg_target_sheet",
-    )
+    if case_type == "DS160 2026-27":
+        # DS160 option: target sheet direct ga DS160 2026-27, migata flow Fresh Case laage
+        selected_target_sheet = next(
+            (
+                s for s in all_visible_sheets
+                if "ds160" in _norm_key(s) and "202627" in _norm_key(s)
+            ),
+            None,
+        )
+        if not selected_target_sheet:
+            st.error("❌ DS160 2026-27 sheet dorakaledu. Google Sheet lo tab peru check cheyandi.")
+            return
+        st.info(f"📝 Ee case `{selected_target_sheet}` sheet lo add avtundi.")
+        case_type = "Fresh Case"
+    else:
+        selected_target_sheet = st.selectbox(
+            "Select Target Sheet for New Case",
+            options=sheets,
+            index=default_idx,
+            key="dlg_target_sheet",
+        )
     target_df = load_data(sheet_name=selected_target_sheet)
     if target_df is None:
         target_df = pd.DataFrame(columns=["Case_ID", "Username", "USERNAME", "Password", "Lead"])
     t_login_col = find_login_user_column(target_df)
     t_pass_col = find_password_column(target_df)
     preview_next_id = generate_next_case_id()
+    ds_col_target = None
+    if ds_number:
+        ds_col_target = next(iter(_ds160_number_cols(target_df)), "DS160 Numbers")
+        _known_cid = (hit or {}).get("case_id") or find_existing_case_id_in_core_sheets(entered_username)
+        preview_next_id = _known_cid or preview_next_id
 
     if is_admin:
         available_usernames = ["Not Assigned"] + [
@@ -10594,6 +10689,7 @@ def add_case_dialog(worker_name, is_admin=False):
                 "Booked_Date",
                 "Add_Mode",
                 _detect_case_username_col(target_df),
+                ds_col_target,
             ]
         ]
         for col_name in cols:
@@ -10709,6 +10805,8 @@ def add_case_dialog(worker_name, is_admin=False):
                 for k, v in form_data.items():
                     new_row[k] = v
                 new_row["Add_Mode"] = case_type.replace(" Case", "")
+                if ds_number:
+                    new_row[ds_col_target] = ds_number
 
                 # DS160 sheet lo Case Name ichunte Active/Booked/Issues check chesi aa Case_ID tho replace cheyadam; lekapothe new ID
                 disp_col_t = _detect_case_username_col(target_df)
@@ -10717,6 +10815,17 @@ def add_case_dialog(worker_name, is_admin=False):
                     matched_cid = find_existing_case_id_in_core_sheets(added_case_name)
                     if matched_cid:
                         new_row["Case_ID"] = matched_cid
+
+                if ds_number:
+                    # Latest data lo malli check: duplicate block, lekapote same Case_ID
+                    _hits = find_cases_by_ds160_number(ds_number)
+                    if any("ds160" in _norm_key(h["sheet"]) for h in _hits):
+                        st.error(f"🚫 **DUPLICATE CASE!** `{ds_number}` already DS160 sheet lo undi.")
+                        st.stop()
+                    _best = next((h for h in _hits if h["username"] and h["case_id"]),
+                                 next((h for h in _hits if h["case_id"]), None))
+                    if _best:
+                        new_row["Case_ID"] = _best["case_id"]
 
                 updated_target_df = pd.concat(
                     [target_df, pd.DataFrame([new_row])], ignore_index=True
